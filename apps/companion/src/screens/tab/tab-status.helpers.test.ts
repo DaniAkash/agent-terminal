@@ -112,6 +112,14 @@ describe('dotClass', () => {
     )
   })
 
+  test('a failed agent turn is destructive too, not the finished green', () => {
+    const visual = tabVisualFor(
+      tab({ agent_id: 'claude-code', agent_state: 'error' }),
+      NOW,
+    )
+    expect(dotClass(visual)).toBe('bg-destructive')
+  })
+
   test('idle is deliberately low contrast', () => {
     expect(dotClass(tabVisualFor(undefined, NOW))).toBe(
       'bg-muted-foreground/40',

@@ -114,11 +114,13 @@ describe('deriveTabVisual, agent tabs', () => {
   })
 
   test('maps each wire state onto one badge', () => {
+    // `done` and `error` are deliberately distinct: an agent that reports
+    // its own failure is a witness OSC 133 never was.
     const cases: Array<[WireTabState, string]> = [
       ['awaiting', 'awaiting'],
       ['running', 'in-progress'],
       ['done', 'completed'],
-      ['error', 'completed'],
+      ['error', 'error'],
       ['idle', 'idle'],
     ]
     for (const [wire, expected] of cases) {

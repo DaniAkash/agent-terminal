@@ -89,6 +89,7 @@ export function doneExpiresAt(
 export function dotClass(visual: TabVisual): string {
   if (visual.kind === 'agent') {
     if (visual.state === 'awaiting') return 'bg-warning'
+    if (visual.state === 'error') return 'bg-destructive'
     if (visual.state === 'in-progress' || visual.state === 'completed') {
       return 'bg-success'
     }

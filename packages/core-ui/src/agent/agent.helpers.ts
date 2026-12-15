@@ -39,15 +39,17 @@ function isFullPermissionFlag(token: string): boolean {
  * The badge an agent's mark wears, from the one state the wire carries.
  *
  * Nothing is lost collapsing through `WireTabState`: `running` is a turn
- * in flight, `awaiting` is a question on screen, and both `done` and
- * `error` are a finished turn. That last pair is deliberate. There is no
- * reliable way to tell a clean agent exit from a failed one at the OSC
- * 133 level, so claiming failure would be a guess dressed as a fact.
+ * in flight, `awaiting` is a question on screen, `done` is a turn that
+ * finished and `error` is one that did not. The last two were a single
+ * badge while OSC 133 was the only witness, which cannot tell a clean
+ * agent exit from a failed one. An agent reporting its own `error` can,
+ * so the guess is no longer necessary.
  */
 function agentStateFor(state: WireTabState): AgentGlyphState {
   if (state === 'awaiting') return 'awaiting'
   if (state === 'running') return 'in-progress'
-  if (state === 'done' || state === 'error') return 'completed'
+  if (state === 'error') return 'error'
+  if (state === 'done') return 'completed'
   return 'idle'
 }
 

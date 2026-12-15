@@ -45,6 +45,7 @@ function SparkleFallback({
  *   in-progress → full-opacity mark + pulsing brand-tinted ring
  *   completed   → mark scaled down + green check badge (bottom-right)
  *   awaiting    → mark scaled down + amber chat-bubble badge (top-right)
+ *   error       → mark scaled down + red exclamation badge (bottom-right)
  * -------------------------------------------------------------------------*/
 
 export function AgentGlyph({
@@ -76,7 +77,8 @@ export function AgentGlyph({
         ? `drop-shadow(0 0 5px ${glow})`
         : 'none'
   // Shrink the mark slightly when a corner badge needs room
-  const hasBadge = state === 'completed' || state === 'awaiting'
+  const hasBadge =
+    state === 'completed' || state === 'awaiting' || state === 'error'
   const badgeSize = Math.max(8, Math.round(size * 0.46))
 
   return (
@@ -123,6 +125,7 @@ export function AgentGlyph({
 
       {state === 'completed' && <CompletedBadge size={badgeSize} />}
       {state === 'awaiting' && <AwaitingBadge size={badgeSize} />}
+      {state === 'error' && <ErrorBadge size={badgeSize} />}
     </span>
   )
 }
@@ -163,6 +166,56 @@ function CompletedBadge({ size }: { size: number }) {
         aria-hidden="true"
       >
         <path d="M20 6 9 17l-5-5" />
+      </svg>
+    </span>
+  )
+}
+
+/**
+ * Red exclamation, bottom-right.
+ *
+ * Geometry is the completed badge's, because both are terminal states
+ * and a finished turn's badge belongs in the same corner whichever way
+ * it finished. Static for the same reason: an error is not waiting on
+ * you, so it does not breathe the way `awaiting` does.
+ */
+function ErrorBadge({ size }: { size: number }) {
+  const glyph = Math.round(size * 0.65)
+  return (
+    <span
+      style={{
+        position: 'absolute',
+        right: -Math.round(size * 0.15),
+        bottom: -Math.round(size * 0.15),
+        width: size,
+        height: size,
+        borderRadius: size,
+        background: 'var(--destructive)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: '0 0 0 1.5px var(--background)',
+        color: 'var(--background)',
+      }}
+    >
+      <svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        // Same cmdk sizing rule as CompletedBadge: attributes alone lose
+        // to its descendant-SVG selector inside the TabSwitcher.
+        style={{ width: glyph, height: glyph }}
+        aria-hidden="true"
+      >
+        <path d="M12 6.5v7" />
+        {/* Zero-length, so a round cap renders it as a dot at the same
+            stroke weight as the bar above it. */}
+        <path d="M12 17.6h.01" />
       </svg>
     </span>
   )

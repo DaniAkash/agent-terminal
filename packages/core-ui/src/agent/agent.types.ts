@@ -8,8 +8,8 @@
  *
  * It loses nothing. The desktop collapses into it with
  * `resolveSyncAgentState`, and every collapsed value maps back to exactly
- * one glyph state: `running` is a turn in flight, `done` and `error` are
- * both a finished turn, `awaiting` is a question on screen.
+ * one glyph state: `running` is a turn in flight, `done` is a finished
+ * turn, `error` is one that failed, `awaiting` is a question on screen.
  */
 export type WireTabState = 'idle' | 'running' | 'done' | 'error' | 'awaiting'
 
@@ -17,7 +17,12 @@ export type WireTabState = 'idle' | 'running' | 'done' | 'error' | 'awaiting'
 export const DONE_LINGER_MS = 10_000
 
 /** Badge drawn over an agent's brand mark. */
-export type AgentGlyphState = 'idle' | 'in-progress' | 'completed' | 'awaiting'
+export type AgentGlyphState =
+  | 'idle'
+  | 'in-progress'
+  | 'completed'
+  | 'awaiting'
+  | 'error'
 
 /** The dot drawn for a plain shell tab, which has no brand mark. */
 export type ShellDot = 'running' | 'done' | 'error' | 'idle'
