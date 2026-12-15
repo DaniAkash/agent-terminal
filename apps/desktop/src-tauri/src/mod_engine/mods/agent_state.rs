@@ -21,9 +21,10 @@
 //! { state, message? })` with `state ∈ {idle, in-progress, awaiting,
 //! completed, error}`.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::agents::{self, OscState, OscView};
 use crate::hook_server::HookPayload;
@@ -43,6 +44,10 @@ const PTY_SILENCE: Duration = Duration::from_secs(20);
 /// Spec cap on OSC 7501 records held per terminal. Past it the
 /// least-recently-updated record is evicted.
 const MAX_PS_RECORDS: usize = 256;
+/// How many subagent records cross the wire per tab. The records map holds up
+/// to `MAX_PS_RECORDS`, but a sidebar shows a handful and the whole tree would
+/// ride a projects-sync frame for every tab on every change.
+const MAX_WIRE_CHILDREN: usize = 16;
 
 // ─── State model ──────────────────────────────────────────────────────────────
 
@@ -130,6 +135,16 @@ struct PsRecord {
     /// body falls back to a generic string mid-sentence.
     last_msg: Option<String>,
     updated_at: Instant,
+}
+
+/// What the tab is currently saying about itself, drawn from whichever record
+/// won the rollup. Separate from the state so the arbiter stays a pure
+/// function over states alone.
+struct Detail {
+    message: Option<String>,
+    kind: Option<PsKind>,
+    title: Option<String>,
+    progress: Option<u8>,
 }
 
 /// Fold every record for a tab into one state. `None` when the tab has no
@@ -274,27 +289,77 @@ impl TabState {
         self.ps.values().filter(|r| r.state == state).max_by_key(|r| r.updated_at)
     }
 
-    /// Body and blocking reason for the state about to be emitted.
+    /// What the tab says about itself for the state about to be emitted.
     ///
     /// The agent's own words win wherever it reports them. The hook fields are
     /// the fallback, for the agents that do not speak the protocol.
-    fn detail_for(&self, state: AgentState) -> (Option<String>, Option<PsKind>) {
+    fn detail_for(&self, state: AgentState) -> Detail {
         if let Some(record) = self.ps_winner(state) {
-            let msg = match state {
-                // Claude Code sends no msg on done, so the turn's last activity
-                // line stands in for the final answer the Stop hook used to
-                // read out of the transcript.
-                AgentState::Completed => record.msg.clone().or_else(|| record.last_msg.clone()),
-                _ => record.msg.clone(),
+            let message = match state {
+                // A blocked record's own words are the only ones that can name
+                // what it is waiting for. A line carried over from the working
+                // phase would read as the reason and be wrong.
+                AgentState::Blocked => record.msg.clone(),
+                // Claude Code sends no msg on done, and drops it from a later
+                // report in the same turn, so the turn's last activity line
+                // stands in for both the final answer the Stop hook used to
+                // read out of the transcript and the status line that would
+                // otherwise blink out mid-turn.
+                _ => record.msg.clone().or_else(|| record.last_msg.clone()),
             };
-            return (msg.filter(|m| !m.trim().is_empty()), record.kind);
+            return Detail {
+                message: message.filter(|m| !m.trim().is_empty()),
+                kind: record.kind,
+                title: record.title.clone(),
+                progress: record.progress,
+            };
         }
-        let msg = match state {
+        let message = match state {
             AgentState::Blocked => self.awaiting_message.clone(),
             AgentState::Completed => self.completed_message.clone(),
             _ => None,
         };
-        (msg, None)
+        Detail { message, kind: None, title: None, progress: None }
+    }
+
+    /// Subagent records, most recently reported first and capped for the wire.
+    ///
+    /// Flat, keyed by the agent's own slash path. The spec allows 256 records
+    /// per terminal and 8 levels of nesting; every one of them riding a
+    /// projects-sync frame for every tab is not worth the bytes, and nothing
+    /// renders more than a handful.
+    fn ps_children(&self, now: Instant) -> Vec<serde_json::Value> {
+        let wall_now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let mut children: Vec<(&String, &PsRecord)> =
+            self.ps.iter().filter(|(id, _)| !id.is_empty()).collect();
+        children.sort_unstable_by_key(|(_, r)| Reverse(r.updated_at));
+        children
+            .into_iter()
+            .take(MAX_WIRE_CHILDREN)
+            .map(|(id, r)| {
+                // The records hold a monotonic instant, which means nothing to
+                // another process. Age does.
+                let age = now.saturating_duration_since(r.updated_at).as_millis() as u64;
+                let mut child = serde_json::json!({
+                    "id": id,
+                    "state": r.state.wire(),
+                    "updatedAt": wall_now.saturating_sub(age),
+                });
+                if let Some(title) = &r.title {
+                    child["title"] = serde_json::Value::String(title.clone());
+                }
+                if let Some(msg) = r.msg.as_ref().or(r.last_msg.as_ref()) {
+                    child["msg"] = serde_json::Value::String(msg.clone());
+                }
+                if let Some(progress) = r.progress {
+                    child["progress"] = serde_json::Value::Number(progress.into());
+                }
+                child
+            })
+            .collect()
     }
 
     fn inputs(&self) -> Inputs {
@@ -407,19 +472,35 @@ fn reconcile(
     }
     st.emitted = Some(eff);
 
-    let (message, kind) = st.detail_for(eff);
+    let detail = st.detail_for(eff);
 
     let mut data = serde_json::json!({ "state": eff.wire() });
-    if let Some(m) = &message {
+    if let Some(m) = &detail.message {
         data["message"] = serde_json::Value::String(m.clone());
     }
-    if let Some(k) = kind {
+    if let Some(k) = detail.kind {
         data["kind"] = serde_json::Value::String(k.slug().to_string());
+    }
+    if let Some(t) = &detail.title {
+        data["title"] = serde_json::Value::String(t.clone());
+    }
+    if let Some(p) = detail.progress {
+        data["progress"] = serde_json::Value::Number(p.into());
+    }
+    let children = st.ps_children(now);
+    if !children.is_empty() {
+        data["children"] = serde_json::Value::Array(children);
     }
     emitter.emit("agent_turn", "agent_state_changed", data);
 
     if let Some(svc) = notifications {
-        svc.clone().maybe_notify(emitter.tab_id.clone(), agent_id, eff.notify(), message, kind);
+        svc.clone().maybe_notify(
+            emitter.tab_id.clone(),
+            agent_id,
+            eff.notify(),
+            detail.message,
+            detail.kind,
+        );
     }
 }
 
@@ -1077,9 +1158,9 @@ mod tests {
         st.apply_program_status(report("state=done:app=claude-code"), now);
 
         assert!(st.ps[""].msg.is_none(), "the record itself still follows the spec");
-        let (message, kind) = st.detail_for(AgentState::Completed);
-        assert_eq!(message.as_deref(), Some("Counting files in directory"));
-        assert!(kind.is_none());
+        let detail = st.detail_for(AgentState::Completed);
+        assert_eq!(detail.message.as_deref(), Some("Counting files in directory"));
+        assert!(detail.kind.is_none());
     }
 
     #[test]
@@ -1088,8 +1169,8 @@ mod tests {
         let mut st = TabState::new(now);
         st.apply_program_status(report("state=working:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"), now);
         st.apply_program_status(report("state=done:msg=MjcgZmlsZXM="), now);
-        let (message, _) = st.detail_for(AgentState::Completed);
-        assert_eq!(message.as_deref(), Some("27 files"));
+        let detail = st.detail_for(AgentState::Completed);
+        assert_eq!(detail.message.as_deref(), Some("27 files"));
     }
 
     #[test]
@@ -1098,13 +1179,13 @@ mod tests {
         let mut st = TabState::new(now);
         st.apply_program_status(report("state=working:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"), now);
         st.apply_program_status(report("state=done"), now);
-        assert!(st.detail_for(AgentState::Completed).0.is_some());
+        assert!(st.detail_for(AgentState::Completed).message.is_some());
 
         // The next turn starts with no msg of its own, so the previous turn's
         // line must not be presented as this one's result.
         st.apply_program_status(report("state=working"), now);
         st.apply_program_status(report("state=done"), now);
-        assert!(st.detail_for(AgentState::Completed).0.is_none());
+        assert!(st.detail_for(AgentState::Completed).message.is_none());
     }
 
     #[test]
@@ -1112,9 +1193,9 @@ mod tests {
         let now = Instant::now();
         let mut st = TabState::new(now);
         st.apply_program_status(report("state=blocked:kind=permission:id=startup/hooks"), now);
-        let (message, kind) = st.detail_for(AgentState::Blocked);
-        assert!(message.is_none(), "codex names a reason but sends no text");
-        assert_eq!(kind, Some(PsKind::Permission));
+        let detail = st.detail_for(AgentState::Blocked);
+        assert!(detail.message.is_none(), "codex names a reason but sends no text");
+        assert_eq!(detail.kind, Some(PsKind::Permission));
 
         // A second blocked record, reported later. The newest is the one the
         // user just watched happen, so it is the one that gets the body.
@@ -1122,9 +1203,9 @@ mod tests {
             report("state=blocked:kind=question:id=ask:msg=V2hpY2ggb25lPw=="),
             now + Duration::from_millis(5),
         );
-        let (message, kind) = st.detail_for(AgentState::Blocked);
-        assert_eq!(message.as_deref(), Some("Which one?"));
-        assert_eq!(kind, Some(PsKind::Question));
+        let detail = st.detail_for(AgentState::Blocked);
+        assert_eq!(detail.message.as_deref(), Some("Which one?"));
+        assert_eq!(detail.kind, Some(PsKind::Question));
     }
 
     #[test]
@@ -1134,14 +1215,76 @@ mod tests {
         st.awaiting_message = Some("Allow edit to src/lib.rs?".to_string());
         st.completed_message = Some("Done, 3 files changed".to_string());
 
-        assert_eq!(
-            st.detail_for(AgentState::Blocked),
-            (Some("Allow edit to src/lib.rs?".to_string()), None)
+        let blocked = st.detail_for(AgentState::Blocked);
+        assert_eq!(blocked.message.as_deref(), Some("Allow edit to src/lib.rs?"));
+        assert!(blocked.kind.is_none());
+        let completed = st.detail_for(AgentState::Completed);
+        assert_eq!(completed.message.as_deref(), Some("Done, 3 files changed"));
+    }
+
+    // ── Program status: the wire ───────────────────────────────────
+
+    #[test]
+    fn children_are_newest_first_and_capped_for_the_wire() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=working:app=claude-code"), now);
+        for i in 0..(MAX_WIRE_CHILDREN + 4) {
+            st.apply_program_status(
+                report(&format!("state=working:id=c{i}")),
+                now + Duration::from_millis(i as u64),
+            );
+        }
+
+        let children = st.ps_children(now + Duration::from_secs(1));
+        assert_eq!(children.len(), MAX_WIRE_CHILDREN);
+        assert_eq!(children[0]["id"], format!("c{}", MAX_WIRE_CHILDREN + 3));
+        assert!(
+            children.iter().all(|c| c["id"] != ""),
+            "the root record is the tab itself, never one of its children"
         );
-        assert_eq!(
-            st.detail_for(AgentState::Completed),
-            (Some("Done, 3 files changed".to_string()), None)
+    }
+
+    #[test]
+    fn a_child_carries_its_title_status_and_age() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(
+            report("state=working:id=child:title=Q291bnQgZmlsZXM=:msg=aGk=:progress=40"),
+            now,
         );
+
+        let children = st.ps_children(now);
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0]["id"], "child");
+        assert_eq!(children[0]["state"], "in-progress");
+        assert_eq!(children[0]["title"], "Count files");
+        assert_eq!(children[0]["msg"], "hi");
+        assert_eq!(children[0]["progress"], 40);
+        // A monotonic instant means nothing to another process, so the wire
+        // gets a wall clock derived from the record's age.
+        let updated_at = children[0]["updatedAt"].as_u64().expect("epoch ms");
+        assert!(updated_at > 1_700_000_000_000, "{updated_at}");
+    }
+
+    #[test]
+    fn the_report_reaches_the_frontend_payload() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        drain_states(&mut rx);
+
+        m.on_output(
+            b"\x1b]7501;state=working:app=claude-code:progress=40:msg=aGk=\x07",
+            &h.ctx("proj:tab-1"),
+        );
+        let data = drain_payloads(&mut rx).pop().expect("one transition");
+        assert_eq!(data["state"], "in-progress");
+        assert_eq!(data["message"], "hi");
+        assert_eq!(data["progress"], 40);
+        assert!(data.get("children").is_none(), "no subagents yet");
+        assert!(data.get("title").is_none(), "a root agent titles nothing");
     }
 
     #[test]
@@ -1388,6 +1531,16 @@ this line is not json at all
         let state = Arc::new(Mutex::new(TabState::new(Instant::now())));
         m.tabs.insert(tab_id.to_string(), TabHandle { state, emitter, tick: None });
         rx
+    }
+
+    fn drain_payloads(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<serde_json::Value> {
+        let mut out = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if ev.event == "agent_state_changed" {
+                out.push(ev.data);
+            }
+        }
+        out
     }
 
     fn drain_kinds(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<Option<String>> {

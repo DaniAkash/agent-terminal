@@ -1,5 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import {
+  type AgentBlockedKind,
+  type AgentChild,
   type AgentTurnState,
   clearTabMeta,
   type GitInfo,
@@ -142,13 +144,25 @@ function dispatch({
       break
     }
     case 'agent_state_changed': {
-      const { state, message } = data as {
+      const { state, message, kind, title, progress, children } = data as {
         state: AgentTurnState
         message?: string
+        kind?: AgentBlockedKind
+        title?: string
+        progress?: number
+        children?: AgentChild[]
       }
+      // Every field is reset on each transition, including to undefined. A
+      // report replaces its record wholesale on the Rust side, so a value
+      // kept here because the next payload omitted it would outlive the
+      // record it came from.
       updateTabMeta(tabId, {
         agentState: state,
         agentMessage: message ?? undefined,
+        agentKind: kind ?? undefined,
+        agentTitle: title ?? undefined,
+        agentProgress: progress ?? undefined,
+        agentChildren: children ?? undefined,
       })
       break
     }

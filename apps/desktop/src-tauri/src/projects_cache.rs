@@ -19,7 +19,7 @@
 // objects with explicit ids, and sleeping tabs (in projects.json but not
 // yet spawned) never had a PtyHandle at all.
 
-use crate::protocol::{ProjectSummary, TabSummary};
+use crate::protocol::{AgentChild, ProjectSummary, TabSummary};
 use crate::pty_manager::PtyMap;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -213,6 +213,19 @@ pub(crate) struct StoredTab {
     /// agent command; the command itself never travels.
     #[serde(default, rename = "fullPermissions", skip_serializing_if = "Option::is_none")]
     full_permissions: Option<bool>,
+    /// Renderer-only, from the agent's own OSC 7501 reports: why it is
+    /// blocked, what it calls the work, the one-line status, the percent
+    /// and the subagents under it.
+    #[serde(default, rename = "agentKind", skip_serializing_if = "Option::is_none")]
+    agent_kind: Option<String>,
+    #[serde(default, rename = "agentTitle", skip_serializing_if = "Option::is_none")]
+    agent_title: Option<String>,
+    #[serde(default, rename = "agentMsg", skip_serializing_if = "Option::is_none")]
+    agent_msg: Option<String>,
+    #[serde(default, rename = "agentProgress", skip_serializing_if = "Option::is_none")]
+    agent_progress: Option<u8>,
+    #[serde(default, rename = "agentChildren", skip_serializing_if = "Vec::is_empty")]
+    agent_children: Vec<AgentChild>,
 }
 
 fn default_true() -> bool {
@@ -282,6 +295,11 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_state: t.agent_state,
         agent_state_at: t.agent_state_at,
         last_active_at: t.last_active_at,
+        agent_kind: t.agent_kind,
+        agent_title: t.agent_title,
+        agent_msg: t.agent_msg,
+        agent_progress: t.agent_progress,
+        agent_children: t.agent_children,
     }
 }
 
@@ -556,6 +574,59 @@ mod tests {
         assert_eq!(tab.tab_id, "p1:t1", "tab_id stays the composed key");
     }
 
+    /// The same seam for what the agent reports about itself. The child
+    /// records cross three boundaries unchanged (agent to Rust, Rust to the
+    /// renderer, renderer back to Rust), so a rename anywhere in that chain
+    /// loses the subagent rows silently.
+    #[test]
+    fn renderer_sync_payload_carries_the_agents_own_report() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "browseros",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "agentState": "awaiting",
+                "agentKind": "permission",
+                "agentTitle": "Count files in directory",
+                "agentMsg": "Allow edit to src/lib.rs?",
+                "agentProgress": 40,
+                "agentChildren": [{
+                    "id": "startup/hooks",
+                    "state": "awaiting",
+                    "title": "Approve hooks",
+                    "msg": "Allow?",
+                    "progress": 10,
+                    "updatedAt": 1_700_000_000_123_u64
+                }]
+            }]
+        });
+
+        let stored: StoredProject =
+            serde_json::from_value(json).expect("renderer payload must deserialise");
+        let summary: ProjectSummary = stored.into();
+        let tab = &summary.tabs[0];
+
+        assert_eq!(tab.agent_kind.as_deref(), Some("permission"));
+        assert_eq!(tab.agent_title.as_deref(), Some("Count files in directory"));
+        assert_eq!(tab.agent_msg.as_deref(), Some("Allow edit to src/lib.rs?"));
+        assert_eq!(tab.agent_progress, Some(40));
+        assert_eq!(tab.agent_children.len(), 1);
+
+        let child = &tab.agent_children[0];
+        assert_eq!(child.id, "startup/hooks");
+        assert_eq!(child.state, "awaiting");
+        assert_eq!(child.title.as_deref(), Some("Approve hooks"));
+        assert_eq!(child.progress, Some(10));
+        assert_eq!(child.updated_at, 1_700_000_000_123);
+
+        // Outbound it is snake_case like every other wire field, whatever
+        // the renderer called it on the way in.
+        let wire = serde_json::to_value(child).expect("a child must serialise");
+        assert!(wire.get("updated_at").is_some(), "{wire}");
+        assert!(wire.get("updatedAt").is_none(), "{wire}");
+    }
+
     /// The agent id vocabulary is shared with the Rust agent registry:
     /// mobile looks the id up in a brand table keyed by exactly these
     /// strings, so a tab carrying an id no profile knows would render as
@@ -598,5 +669,8 @@ mod tests {
         assert!(tab.last_active_at.is_none());
         assert!(tab.agent_id.is_none());
         assert!(tab.full_permissions.is_none());
+        assert!(tab.agent_kind.is_none());
+        assert!(tab.agent_msg.is_none());
+        assert!(tab.agent_children.is_empty());
     }
 }

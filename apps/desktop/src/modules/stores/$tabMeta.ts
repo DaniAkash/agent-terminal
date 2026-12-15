@@ -8,7 +8,32 @@ export type TabType = 'shell' | 'task' | 'agent'
  * Matches the AgentState type in agent.helpers.ts so deriveAgentState can
  * return it directly: `if (meta.agentState) return meta.agentState`.
  */
-export type AgentTurnState = 'idle' | 'in-progress' | 'awaiting' | 'completed'
+export type AgentTurnState =
+  | 'idle'
+  | 'in-progress'
+  | 'awaiting'
+  | 'completed'
+  | 'error'
+
+/** Why an agent is waiting, when it says. OSC 7501 `kind`. */
+export type AgentBlockedKind = 'permission' | 'question' | 'auth'
+
+/**
+ * One subagent record, carried through unchanged from the agent's own
+ * report to the companion. The desktop reads it for the sidebar preview
+ * and otherwise only passes it along, so the shape is the wire's, not
+ * this store's.
+ */
+export type AgentChild = {
+  /** The agent's own slash-nested id. Random per run, never stable. */
+  id: string
+  state: AgentTurnState
+  title?: string
+  msg?: string
+  progress?: number
+  /** Epoch ms of the record's last report. */
+  updatedAt: number
+}
 
 export type PrState = 'OPEN' | 'MERGED' | 'CLOSED'
 
@@ -123,9 +148,17 @@ export type TabMeta = {
   /**
    * Optional message associated with the current agentState.
    * `awaiting`: the question or permission text the agent needs answered.
-   * `completed`: the last assistant message (truncated to ~200 chars).
+   * `completed`: the turn's last activity line, in the agent's own words.
    */
   agentMessage?: string
+  /** Why an `awaiting` agent is waiting, when it named a reason. */
+  agentKind?: AgentBlockedKind
+  /** The agent's own short label for the work in flight. */
+  agentTitle?: string
+  /** Completion percent, when the agent reports one. */
+  agentProgress?: number
+  /** Subagents under this tab, most recently reported first. */
+  agentChildren?: AgentChild[]
 }
 
 const defaultMeta: TabMeta = { status: 'idle', type: 'shell' }
