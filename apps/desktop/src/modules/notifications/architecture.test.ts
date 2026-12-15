@@ -17,7 +17,7 @@
  *
  * If this test fails, do NOT add the agent ID to a switch / map here.
  * Push the variability into the per-agent mod (so it emits the value on
- * the event) or into the registry (`AGENT_HOOK_CONFIGS`).
+ * the event) or into the agent registry (`agents::AGENTS`).
  */
 
 import { describe, expect, test } from 'bun:test'
@@ -163,7 +163,7 @@ describe('push escalation — agent-agnosticism guard', () => {
         .join('')
       throw new Error(
         `push escalation must remain agent-agnostic. Found:${report}\n\n` +
-          'Fix: resolve the display name through AGENT_HOOK_CONFIGS and ' +
+          'Fix: resolve the display name through agents::by_id and ' +
           'pass the agent id through opaquely, as notifications.rs does.',
       )
     }

@@ -110,7 +110,7 @@ function dispatch({
         })
       } else {
         // agentDisplayName comes from the per-agent mod (which sources it
-        // from AGENT_HOOK_CONFIGS). We never look it up consumer-side —
+        // from the agent registry). We never look it up consumer-side,
         // adding a new agent must work with zero changes here.
         updateTabMeta(tabId, { type, agentId, agentDisplayName, agentCmd: cmd })
       }

@@ -118,7 +118,7 @@ export type TabMeta = {
   agentId?: string
   /**
    * Human-readable agent name for UI — `"Claude Code"`, `"Codex CLI"`, etc.
-   * Comes from the `AGENT_HOOK_CONFIGS` registry on the Rust side; flows
+   * Comes from the agent registry on the Rust side; flows
    * directly on the `tab_type_changed` event so consumers (badges, OS
    * notifications, status bar widgets) never need their own
    * `agent_id → name` lookup table — they read this field as-is.

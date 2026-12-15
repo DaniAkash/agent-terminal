@@ -196,11 +196,14 @@ onMount(() => {
         </div>
         <h3>How detection works</h3>
         <p>
-          Agent Terminal identifies a running agent and combines available
-          signals such as lifecycle hooks, terminal titles, and process
-          activity. Integration methods differ by agent: for example, Claude
-          Code and Codex use native hooks, while opencode uses a session plugin.
-          Amp uses terminal-title signals.
+          Agent Terminal identifies a running agent and reads its live state
+          from whatever the agent offers. Claude Code, Codex CLI, and opencode
+          report their own state over the OSC 7501 Program Status Protocol,
+          which also carries a status line, the reason a turn is blocked, and
+          any subagents the turn spawned. Kilo Code, Kimi CLI, and Mastra use
+          lifecycle hooks instead, and Amp uses terminal-title signals. A
+          process-and-prompt floor sits under all of them, so a badge never
+          sticks after an agent exits.
         </p>
         <p>
           Agent support is independent of provider usage in Agent Usage limits.
@@ -436,8 +439,8 @@ onMount(() => {
         <p>
           The agent registry lives under
           <code>apps/desktop/src-tauri/src/agents/</code>. The contribution
-          guide explains how profiles, hooks, plugins, and terminal signals fit
-          together when adding an integration.
+          guide explains how profiles, the OSC 7501 report, hooks, and terminal
+          signals fit together when adding an integration.
         </p>
         <div class="docs-end-links">
           <a

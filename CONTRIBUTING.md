@@ -158,21 +158,22 @@ agent-terminal/
 │   └── src/
 │       ├── agents/             # Agent registry (single source of truth)
 │       │   ├── mod.rs          # AgentProfile + AGENTS registry + lookups
-│       │   ├── claude_code.rs  # one profile per agent (identity, hooks, OSC)
+│       │   ├── claude_code.rs  # one profile per agent (identity, state signals)
 │       │   ├── codex.rs
 │       │   ├── opencode.rs
-│       │   └── assets/         # plugin assets for plugin-based agents
+│       │   └── assets/         # plugin assets for the agents still on hooks
 │       ├── mod_engine/         # MOD system core
 │       │   ├── engine.rs       # ModEngine: wires PTY output to registered MODs
 │       │   ├── context.rs      # ModContext: per-tab context passed to each MOD
 │       │   └── mods/           # Individual MOD implementations
 │       │       ├── agent_identity.rs  # registry-driven agent detection -> badges
-│       │       ├── agent_state.rs     # fused state engine (hooks + OSC + floor)
+│       │       ├── agent_state.rs     # state engine (OSC 7501 records, hooks, title, floor)
 │       │       ├── shell_process.rs   # process scan + registry-based identity
 │       │       ├── process_tracker.rs
 │       │       ├── dir_tracker.rs
 │       │       └── git_monitor.rs
-│       ├── hook_config.rs      # installs agent hooks/plugins from the registry
+│       ├── program_status.rs   # OSC 7501 report parser + capability probe
+│       ├── hook_config.rs      # installs and retires agent hooks from the registry
 │       ├── pty_manager.rs      # PTY lifecycle (spawn, write, resize, close)
 │       ├── shell_integration.rs # Writes OSC 7 / OSC 133 shell hook scripts
 │       └── commands.rs         # Tauri IPC command handlers
@@ -245,34 +246,62 @@ chore: update tauri to 2.1.0
 
 ## Adding a new agent (agent registry)
 
-Agent support is declarative. A single registry in `apps/desktop/src-tauri/src/agents/` is the source of truth for how each agent is identified, how its hook integration is installed, and how its live state is detected. Identity detection, hook installation, and OSC state detection all read the registry, so adding an agent is mostly one profile entry plus (for plugin-based agents) one plugin asset. There is no per-agent MOD to write and no `lib.rs` change.
+Agent support is declarative. A single registry in `apps/desktop/src-tauri/src/agents/` is the source of truth for how each agent is identified and how its live state is detected. Identity detection, state fusion, and (for the agents that still need one) hook installation all read the registry, so adding an agent is usually one profile entry. There is no per-agent MOD to write and no `lib.rs` change.
 
-How the state engine works, in one paragraph: each agent tab gets a fused state from three signals. **Hooks** (the agent's own lifecycle events, POSTed to a local server) give precise transitions. **OSC** (the agent's window title / progress) corrects a stale hook for agents that emit it. An agent-agnostic **process/prompt floor** (process liveness plus shell-prompt return) releases any stuck state back to idle, so a missed hook never leaves a badge stuck. You supply the per-agent facts; the engine does the fusing.
+### How state arrives
+
+Most agents now report their own state. Claude Code, Codex CLI, and opencode all emit the **OSC 7501 Program Status Protocol** on the stream the terminal already owns:
+
+```
+ESC ] 7501 ; state=working:app=claude-code:msg=<base64> ST
+```
+
+Agent Terminal answers the capability probe from the PTY reader thread, parses every report in `src-tauri/src/program_status.rs`, and keeps one record per reported id in `agent_state.rs`. A report replaces its record wholesale, `state=clear` removes a record and all of its descendants, and a nested id gives a tab's subagents their own rows in the sidebar preview. Nothing is installed on the user's machine for these agents, and the reports never leave the process.
+
+Four signals feed the state engine:
+
+| Signal | What it is | Who it serves |
+|---|---|---|
+| **OSC 7501** | the agent's own report: state, blocked kind, status message, title, progress, subagents | Claude Code, Codex CLI, opencode |
+| **Hooks** | lifecycle events the agent POSTs to a local server | Kilo Code, Kimi CLI, Mastra |
+| **OSC title** | the agent's window title or progress marker | Amp, plus builds of the reporting agents that predate the protocol |
+| **Process / prompt floor** | process liveness plus shell-prompt return | every agent |
+
+A 7501 record wins wherever one exists for the tab. The floor is agent-agnostic and always applies underneath: a killed agent emits nothing, so process liveness is what releases a badge that would otherwise stick.
+
+Kilo Code, Kimi CLI, and Mastra stay on hooks because they neither emit the protocol nor derive state from terminal output, so hooks are their only signal. The hook server, the local HTTP transport, `HookSpec`, and `HookInstall` all remain in the tree for them. Amp has neither hooks nor 7501 and runs on the OSC title signature alone.
+
+### Five glyph states
+
+A tab's badge has five states, not four. `error` is its own state with a red exclamation badge, fed by a `state=error` report; it is no longer folded into `completed`:
+
+| Report | Wire word | Glyph |
+|---|---|---|
+| `idle` | `idle` | plain mark |
+| `working` | `in-progress` | pulse ring |
+| `blocked` | `awaiting` | amber bubble |
+| `done` | `completed` | green check |
+| `error` | `error` | red exclamation |
+
+### The frontend emit and the notification are separate
+
+`agent_state_changed` is not paired one-to-one with a notification any more. The frontend emit fires whenever the **state or the detail** changed, so a revised status line, a new subagent, or a progress bump reaches the sidebar mid-turn. `maybe_notify` fires only on a **state** change, because a notification is an interruption and a detail change is not. If you add a signal, keep that asymmetry: feeding every detail revision into the notification path would repeat the same alert for every line the agent rewrites inside one turn.
 
 ### Step 1: add an agent profile
 
 Create `apps/desktop/src-tauri/src/agents/<agent>.rs` and register it in `AGENTS` in `apps/desktop/src-tauri/src/agents/mod.rs`:
 
 ```rust
-use super::{AgentProfile, EventRole, HookEvent, HookInstall, HookSpec};
-
-static EVENTS: &[HookEvent] = &[
-    HookEvent { name: "SessionStart", role: EventRole::SessionStart },
-    HookEvent { name: "UserPromptSubmit", role: EventRole::Working },
-    HookEvent { name: "Stop", role: EventRole::Completed },
-];
+use super::AgentProfile;
 
 pub static PROFILE: AgentProfile = AgentProfile {
-    id: "my-agent",               // stable id used on the hook wire and as the frontend agent_id
+    id: "my-agent",               // stable id used as the frontend agent_id and on the hook wire
     display_name: "My Agent",
     process_names: &["my-agent"], // foreground process basename(s) that identify this agent
     runtime_wrapped: false,       // true if it runs under node/bun/python (identity then walks argv)
-    hook: Some(HookSpec {
-        install: HookInstall::NativeConfig { config_tilde_path: "~/.my-agent/settings.json" },
-        events: EVENTS,
-        timeout_ms: 5_000,
-    }),
-    osc: None,                    // Some(fn) if the agent reports state via its OSC title/progress
+    hook: None,                   // Some(HookSpec) only if the agent cannot report its own state
+    osc: None,                    // Some(fn) if the agent paints its state into the terminal title
+    interrupt_ends_turn: false,   // true if ESC / Ctrl-C is the only signal that the turn is over
 };
 ```
 
@@ -287,20 +316,33 @@ pub static AGENTS: &[&AgentProfile] = &[
 ];
 ```
 
-That alone makes identity detection and hook install pick up the agent.
+That alone makes identity detection pick up the agent.
 
-### Step 2: choose how the hook installs
+### Step 2: check whether it reports OSC 7501
 
-Map each hook event name to an `EventRole` (`SessionStart`, `Working`, `Blocked`, `Completed`, `SessionEnd`). The engine is role-driven, so an agent can use whatever event names it emits. Pick the install kind:
+Run the agent under the reference harness at `apps/desktop/src-tauri/tests/tools/probe_harness.py`, which opens a PTY, answers the probe, and logs every report with its base64 decoded:
 
-- **`HookInstall::NativeConfig`** for agents with their own hooks settings file (like Claude's `~/.claude/settings.json`). Agent Terminal merges its hook command in non-destructively, preserving existing entries.
-- **`HookInstall::Plugin`** for agents that load plugins from a directory (like opencode's `~/.config/opencode/plugin/`). Add a fresh plugin asset under `apps/desktop/src-tauri/src/agents/assets/` and reference it with `include_str!`. The plugin POSTs `{ "agent", "event", "tab_id", "session_id"? }` to the local hook server; the hook port is provided to the shell as `AGENT_TERMINAL_HOOK_PORT` and the tab id as `AGENT_TERMINAL_TAB_ID`. Omit `session_id` when unknown (never send an empty string).
+```sh
+python3 -I apps/desktop/src-tauri/tests/tools/probe_harness.py \
+  --seconds 55 --delay 8 --send "list the files here" -- my-agent
+```
 
-An agent with no hook at all is fine too (`hook: None`): it is still detected by process name and gets working/idle from the floor.
+If reports come back, you are done: `hook: None`, `osc: None`, and the state engine picks the agent up with no further work. This is the whole recipe for a modern agent. Save the capture as a fixture under `tests/fixtures/osc7501/` if it shows something the existing captures do not, such as a new nesting shape or a state the parser has not seen.
 
-### Step 3: OSC state signature (optional)
+Note that the probe is not a precondition. Claude Code probes before it starts reporting and Codex reports unconditionally, so parsing is never gated on a probe having been answered.
 
-If the agent paints its state into the terminal title or progress (like Claude's Braille spinner glyph), add a pure function and set `osc: Some(...)`:
+### Step 3: fall back to hooks or the title, only if it does not report
+
+If the harness logs nothing, the agent needs one of the older signals.
+
+**Hooks.** Add a `HookSpec`, mapping each hook event name the agent emits to an `EventRole` (`SessionStart`, `Working`, `Blocked`, `Completed`, `SessionEnd`). The engine is role-driven, so the event names can be whatever the agent calls them. Pick the install kind:
+
+- **`HookInstall::NativeConfig`** for agents with their own hooks settings file. Agent Terminal merges its hook command in non-destructively, preserving existing entries.
+- **`HookInstall::Plugin`** for agents that load plugins from a directory. Add a plugin asset under `apps/desktop/src-tauri/src/agents/assets/` and reference it with `include_str!`. The plugin POSTs `{ "agent", "event", "tab_id", "session_id"? }` to the local hook server; the hook port reaches the shell as `AGENT_TERMINAL_HOOK_PORT` and the tab id as `AGENT_TERMINAL_TAB_ID`. Omit `session_id` when unknown, never send an empty string.
+
+Hooks cost the agent a subprocess spawn per event and need a file on the user's machine, so treat them as the fallback they are. If the agent later ships OSC 7501, set `hook: None`: the startup migration removes the entries it installed, from both the release and dev namespaces.
+
+**OSC title.** If the agent paints its state into the terminal title or progress instead, add a pure function and set `osc: Some(...)`:
 
 ```rust
 use super::{is_braille, OscState, OscView};
@@ -314,7 +356,9 @@ fn state_from_osc(view: &OscView) -> Option<OscState> {
 }
 ```
 
-This corrects a stale hook without any screen scraping. Reference the agent's actual title output; do not scrape arbitrary screen text.
+Reference the agent's actual title output; do not scrape arbitrary screen text. Return `None` for "no opinion" rather than guessing, since a wrong opinion staled is worse than silence.
+
+An agent with none of the three is still fine: it is detected by process name and gets working/idle from the floor.
 
 ### Step 4: frontend glyph
 
@@ -343,7 +387,7 @@ cargo test --manifest-path apps/desktop/Cargo.toml --lib -- agents::
 bun run tauri:dev
 ```
 
-Launch the agent in a tab and verify the badge cycles idle -> in-progress -> awaiting -> completed. Then kill the agent mid-turn (Ctrl-C or close the pane) and confirm the badge returns to idle within a couple seconds rather than sticking. That is the floor doing its job.
+Launch the agent in a tab and verify the badge cycles idle -> in-progress -> awaiting -> completed, and that hovering the sidebar row shows the agent's own status line and any subagents. Then kill the agent mid-turn (Ctrl-C or close the pane) and confirm the badge returns to idle within a couple seconds rather than sticking. That is the floor doing its job.
 
 ---
 

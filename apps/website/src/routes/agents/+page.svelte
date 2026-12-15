@@ -17,7 +17,7 @@ const agents = [
     logo: claude,
     status: 'Supported',
     command: 'claude',
-    integration: 'Native hooks + terminal signals',
+    integration: 'OSC 7501 program status',
     url: 'https://code.claude.com/docs/en/quickstart',
   },
   {
@@ -25,7 +25,7 @@ const agents = [
     logo: codex,
     status: 'Supported',
     command: 'codex',
-    integration: 'Native hooks + terminal signals',
+    integration: 'OSC 7501 program status',
     url: 'https://developers.openai.com/codex/cli',
   },
   {
@@ -33,7 +33,7 @@ const agents = [
     logo: opencode,
     status: 'Supported',
     command: 'opencode',
-    integration: 'Session plugin',
+    integration: 'OSC 7501 program status',
     url: 'https://opencode.ai/docs/',
   },
   {
