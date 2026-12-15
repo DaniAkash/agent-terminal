@@ -759,6 +759,10 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
     // would make the agent fail that hook on every event.
     let mut retired: Vec<&'static str> = Vec::new();
     let mut attempted = false;
+    // Every target that was tried came back clean. A refused config leaves our
+    // entries live, and recording the pass over it would skip the retry they
+    // need forever.
+    let mut all_clean = true;
     for target in HOOK_REMOVAL_TARGETS {
         let default_root = home.join(target.root_fallback);
         let Some(root) = agent_config_root(target, home) else {
@@ -776,10 +780,13 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
                     eprintln!("[hook_config] retired {} hook entries", target.agent_name);
                 }
             }
-            Err(e) => eprintln!(
-                "[hook_config] left {} hook entries in place: {e}",
-                target.agent_name
-            ),
+            Err(e) => {
+                all_clean = false;
+                eprintln!(
+                    "[hook_config] left {} hook entries in place, retrying next launch: {e}",
+                    target.agent_name
+                );
+            }
         }
     }
 
@@ -802,10 +809,13 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
                     eprintln!("[hook_config] retired {} hook entries", target.agent_name);
                 }
             }
-            Err(e) => eprintln!(
-                "[hook_config] left {} hook entries in place: {e}",
-                target.agent_name
-            ),
+            Err(e) => {
+                all_clean = false;
+                eprintln!(
+                    "[hook_config] left {} hook entries in place, retrying next launch: {e}",
+                    target.agent_name
+                );
+            }
         }
     }
 
@@ -818,8 +828,10 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
     }
 
     // A dev build with no root to migrate has done nothing worth recording, and
-    // marking the pass done would skip the rehearsal it is pointed at later.
-    if attempted {
+    // marking the pass done would skip the rehearsal it is pointed at later. A
+    // pass that refused a target is safe to repeat: every removal here is
+    // idempotent, and a config with nothing of ours left in it is not rewritten.
+    if attempted && all_clean {
         record_migration_version(marker, HOOK_MIGRATION_VERSION);
     }
 }
@@ -2427,6 +2439,37 @@ mod tests {
             home.join(".kimi-code/hooks/agent-terminal-state").exists(),
             "entries that survived a refused removal still run this script"
         );
+    }
+
+    // ── M24: a refused target is not a finished pass ─────────────────────────
+    #[test]
+    fn m24_a_refused_target_leaves_the_marker_for_the_next_launch() {
+        if a_config_root_is_overridden() || cfg!(feature = "dev-instance") {
+            return;
+        }
+
+        let home = temp_dir("m24");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(home.join(".claude/settings.json"), "{ not json }").unwrap();
+        let marker = home.join(".config/agent-terminal/hook-migration.json");
+
+        remove_installed_hooks(&home, &marker);
+
+        assert_eq!(
+            applied_migration_version(&marker),
+            0,
+            "our entries are still live, so the pass has to run again"
+        );
+
+        // The retry, with the config parsing this time. Repeating the pass is
+        // safe because every removal in it is idempotent.
+        write_json(&home.join(".claude/settings.json"), &claude_on_disk(&home));
+
+        remove_installed_hooks(&home, &marker);
+
+        let raw = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+        assert!(!raw.contains("agent-terminal"), "the retry finished the job");
+        assert_eq!(applied_migration_version(&marker), HOOK_MIGRATION_VERSION);
     }
 
     // ── M14: the marker keeps the pass to one run ────────────────────────────
