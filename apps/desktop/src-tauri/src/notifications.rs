@@ -27,7 +27,7 @@
 //! ## Agent-agnosticism
 //!
 //! The service knows nothing about specific agents. It receives an `agent_id`
-//! string and looks up the display name from `AGENT_HOOK_CONFIGS`. Adding a
+//! string and looks up the display name from the agent registry. Adding a
 //! new agent = one entry in the registry + one new mod that calls into here.
 //! Architecture-conformance test enforces no agent-specific code in the
 //! frontend bridge module.
@@ -37,7 +37,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
-use crate::hook_config::config_for_agent_id;
 use crate::program_status::PsKind;
 use crate::projects_cache::ProjectsCache;
 use crate::push::PushService;
@@ -324,8 +323,8 @@ impl NotificationService {
                 .unwrap_or_else(|| project_id.clone());
 
             // Resolve display name from registry — agent-agnostic lookup.
-            let display_name = config_for_agent_id(&agent_id)
-                .map(|c| c.agent_name.to_string())
+            let display_name = crate::agents::by_id(&agent_id)
+                .map(|a| a.display_name.to_string())
                 .unwrap_or_else(|| agent_id.clone());
 
             let body = match message {

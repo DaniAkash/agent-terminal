@@ -7,14 +7,25 @@
 //!
 //! Design goals:
 //! - **Idempotent**: calling it N times has the same effect as calling it once.
-//! - **Non-destructive**: never removes or modifies existing hook entries.
+//! - **Non-destructive**: the installer never removes or modifies existing hook
+//!   entries.
 //! - **Silent**: all errors are logged to stderr and swallowed. Never crashes
 //!   the app, never shows a prompt.
 //! - **Atomic writes**: config changes go through a temp-file rename so a
 //!   crash mid-write can't produce a corrupt config.
+//!
+//! `migrate_away_from_hooks()` is the one path that does remove entries. The
+//! agents that report their own state over OSC 7501 no longer need a hook, so
+//! the entries we once wrote into their config files are retired. It matches by
+//! hook-script path across both the prod and dev namespaces, runs once per
+//! install, holds an exclusive lock for the whole pass, and keeps a backup
+//! beside every file it rewrites. Entries belonging to the user or to any other
+//! tool are preserved, and any shape the installer would have refused aborts
+//! the removal with the file untouched.
 
 use crate::agents::{self, HookInstall};
 use serde_json::Value;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -22,14 +33,17 @@ use std::sync::LazyLock;
 //
 // The agent registry (`crate::agents`) is the single source of truth. This
 // module materialises the subset of agents whose hooks install via a settings
-// -file merge (Claude, Codex) into `AGENT_HOOK_CONFIGS`. Both speak the same
-// hook protocol: nested matcher+hooks JSON entries with
-// `{type:"command", command:"…", timeout:N}`. Codex's engine is literally named
-// `ClaudeHooksEngine` and reads the same shape from `~/.codex/hooks.json` that
-// Claude reads from `~/.claude/settings.json`.
+// -file merge into `AGENT_HOOK_CONFIGS`: nested matcher+hooks JSON entries with
+// `{type:"command", command:"…", timeout:N}`, written into the agent's own
+// config file.
 //
-// Plugin-based agents (opencode) install differently and are handled by
-// `install_plugin_agents`, not this list.
+// Claude and Codex were the two that used it, and both now report their state
+// over OSC 7501 instead, so the list is currently empty and the merge runs for
+// nobody. The install mode stays supported, and covered, because it is the
+// shape any future settings-file agent would arrive in.
+//
+// Plugin, TOML-block and flat-JSON agents install differently and are handled by
+// `install_registry_hook_agents`, not this list.
 
 pub struct AgentHookEvent {
     /// Name used as the key in the agent's config (e.g. `"UserPromptSubmit"`).
@@ -51,8 +65,7 @@ pub struct AgentHookConfig {
 }
 
 /// The native-config install view, derived from the agent registry. Only agents
-/// with a `HookInstall::NativeConfig` appear here (Claude, Codex). Order follows
-/// the registry, so index 0 is Claude and index 1 is Codex.
+/// with a `HookInstall::NativeConfig` appear here, in registry order.
 pub static AGENT_HOOK_CONFIGS: LazyLock<Vec<AgentHookConfig>> = LazyLock::new(|| {
     agents::AGENTS
         .iter()
@@ -78,17 +91,6 @@ pub static AGENT_HOOK_CONFIGS: LazyLock<Vec<AgentHookConfig>> = LazyLock::new(||
         })
         .collect()
 });
-
-// ─── Registry lookup ──────────────────────────────────────────────────────────
-
-/// Looks up an `AgentHookConfig` by its `agent_id` (e.g. `"claude-code"`).
-///
-/// Resolves the native-config view for consumers that need an agent's display
-/// name or event list. For display name alone, `crate::agents::by_id` is the
-/// direct path.
-pub fn config_for_agent_id(agent_id: &str) -> Option<&'static AgentHookConfig> {
-    AGENT_HOOK_CONFIGS.iter().find(|c| c.agent_id == agent_id)
-}
 
 // ─── Public entry point ───────────────────────────────────────────────────────
 
@@ -625,6 +627,350 @@ fn expand_tilde(path: &str, home: &Path) -> PathBuf {
     }
 }
 
+// ─── Hook removal migration ───────────────────────────────────────────────────
+
+/// Bumped when a new removal pass must run on machines that already applied the
+/// previous one. The marker file records the highest version applied.
+const HOOK_MIGRATION_VERSION: u32 = 1;
+
+/// Namespaces whose entries the migration removes. Both, always:
+/// `identity::NAMESPACE` is fixed at compile time, so a prod build that cleaned
+/// only its own entries would leave the dev build's behind forever, and a dev
+/// build the reverse.
+const INSTALL_NAMESPACES: [&str; 2] = ["agent-terminal", "agent-terminal-dev"];
+
+/// Whether this build may migrate an agent's default config root. False for a
+/// dev build: it shares those files with any installed prod build, and the
+/// removal clears both namespaces by design, so migrating the default root would
+/// disarm a prod install that still depends on its hooks. A dev build migrates
+/// only a root it was pointed at explicitly, and never deletes the shared hook
+/// scripts or plugin assets.
+#[cfg(feature = "dev-instance")]
+const MIGRATES_DEFAULT_ROOTS: bool = false;
+#[cfg(not(feature = "dev-instance"))]
+const MIGRATES_DEFAULT_ROOTS: bool = true;
+
+/// One agent config file the migration cleans.
+struct HookRemovalTarget {
+    agent_name: &'static str,
+    /// Env var the agent itself honours for its config root.
+    root_env_var: &'static str,
+    /// Directory under the home dir used when the env var is unset.
+    root_fallback: &'static str,
+    config_file: &'static str,
+    /// Stem of the hook script we installed: `<stem>-hook`.
+    hook_stem: &'static str,
+}
+
+/// Deliberately literal rather than derived from `AGENT_HOOK_CONFIGS`: the
+/// registry lists only the events the current build installs, while entries
+/// written by older builds outlive it on disk. Matching on the registry would
+/// leave a since-removed event registered forever.
+static HOOK_REMOVAL_TARGETS: &[HookRemovalTarget] = &[
+    HookRemovalTarget {
+        agent_name: "Claude Code",
+        root_env_var: "CLAUDE_CONFIG_DIR",
+        root_fallback: ".claude",
+        config_file: "settings.json",
+        hook_stem: "claude",
+    },
+    HookRemovalTarget {
+        agent_name: "Codex CLI",
+        root_env_var: "CODEX_HOME",
+        root_fallback: ".codex",
+        config_file: "hooks.json",
+        hook_stem: "codex",
+    },
+];
+
+const OPENCODE_PLUGIN_TILDE_DIR: &str = "~/.config/opencode/plugin";
+const OPENCODE_PLUGIN_NAME: &str = "agent-terminal-state.js";
+const BACKUP_SUFFIX: &str = ".agent-terminal-backup";
+
+/// Removes the hook entries, scripts and plugin assets belonging to the agents
+/// that now report their own state over OSC 7501. Called once at app startup;
+/// the marker file keeps it to a single pass per install.
+pub async fn migrate_away_from_hooks() {
+    let (Some(home), Some(marker)) = (dirs::home_dir(), migration_marker_path()) else {
+        eprintln!("[hook_config] could not determine home directory, skipping hook migration");
+        return;
+    };
+    let _ = tokio::task::spawn_blocking(move || remove_installed_hooks(&home, &marker)).await;
+}
+
+fn remove_installed_hooks(home: &Path, marker: &Path) {
+    if applied_migration_version(marker) >= HOOK_MIGRATION_VERSION {
+        return;
+    }
+    let Some(_lock) = acquire_migration_lock(marker) else {
+        eprintln!("[hook_config] could not lock the hook migration, retrying next launch");
+        return;
+    };
+    // Another instance may have finished the pass while we waited on the lock.
+    if applied_migration_version(marker) >= HOOK_MIGRATION_VERSION {
+        return;
+    }
+
+    // Stems whose script nothing references any more. A script lives under the
+    // home dir while the config root can be pointed elsewhere, so a stem earns
+    // its place here only when the default root is the one we just cleaned and
+    // the clean did not abort. Deleting a script a surviving entry still names
+    // would make the agent fail that hook on every event.
+    let mut retired: Vec<&'static str> = Vec::new();
+    let mut attempted = false;
+    for target in HOOK_REMOVAL_TARGETS {
+        let default_root = home.join(target.root_fallback);
+        let Some(root) = agent_config_root(target, home) else {
+            continue;
+        };
+        attempted = true;
+        let config_path = root.join(target.config_file);
+        let scripts = our_hook_script_paths(home, target.hook_stem);
+        match remove_hooks_from_config(&config_path, &scripts) {
+            Ok(changed) => {
+                if root == default_root {
+                    retired.push(target.hook_stem);
+                }
+                if changed {
+                    eprintln!("[hook_config] retired {} hook entries", target.agent_name);
+                }
+            }
+            Err(e) => eprintln!(
+                "[hook_config] left {} hook entries in place: {e}",
+                target.agent_name
+            ),
+        }
+    }
+
+    remove_orphaned_hook_scripts(home, &retired);
+    if MIGRATES_DEFAULT_ROOTS {
+        remove_plugin_asset(
+            &expand_tilde(OPENCODE_PLUGIN_TILDE_DIR, home),
+            OPENCODE_PLUGIN_NAME,
+        );
+    }
+
+    // A dev build with no root to migrate has done nothing worth recording, and
+    // marking the pass done would skip the rehearsal it is pointed at later.
+    if attempted {
+        record_migration_version(marker, HOOK_MIGRATION_VERSION);
+    }
+}
+
+/// Resolves an agent's config root from its own override env var, falling back
+/// to the default root under the home dir.
+fn agent_config_root(target: &HookRemovalTarget, home: &Path) -> Option<PathBuf> {
+    resolve_config_root(
+        std::env::var_os(target.root_env_var).as_deref(),
+        &home.join(target.root_fallback),
+    )
+}
+
+/// `None` means "do not migrate this root": either the override is a relative
+/// path, which a removal must not guess at, or this build is not allowed to
+/// touch the default root.
+fn resolve_config_root(override_value: Option<&OsStr>, default_root: &Path) -> Option<PathBuf> {
+    match override_value {
+        Some(value) if !value.is_empty() => {
+            let path = PathBuf::from(value);
+            path.is_absolute().then_some(path)
+        }
+        _ => MIGRATES_DEFAULT_ROOTS.then(|| default_root.to_path_buf()),
+    }
+}
+
+/// Every hook-script path whose commands are ours, across both namespaces.
+fn our_hook_script_paths(home: &Path, hook_stem: &str) -> Vec<String> {
+    INSTALL_NAMESPACES
+        .iter()
+        .map(|ns| {
+            home.join(format!(".{ns}"))
+                .join("hooks")
+                .join(format!("{hook_stem}-hook"))
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect()
+}
+
+/// True when `command` runs one of our hook scripts, bare or followed by its
+/// event argument. Requiring the boundary keeps a sibling path that merely
+/// starts with the same characters from matching.
+fn is_our_hook_command(command: &str, scripts: &[String]) -> bool {
+    scripts.iter().any(|script| {
+        command
+            .strip_prefix(script.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    })
+}
+
+/// Strips our hook commands out of a parsed agent config, in place, and reports
+/// whether anything was removed.
+///
+/// Fails closed on every shape the installer also refuses: a non-object root, a
+/// non-object `hooks`, a non-array event value. Pruning happens at the innermost
+/// command level, so an entry that bundles our command alongside another tool's
+/// keeps theirs.
+fn strip_our_hook_entries(root: &mut Value, scripts: &[String]) -> Result<bool, String> {
+    let root_obj = root.as_object_mut().ok_or("root is not a JSON object")?;
+    let Some(hooks) = root_obj.get_mut("hooks") else {
+        return Ok(false);
+    };
+    let hooks_obj = hooks
+        .as_object_mut()
+        .ok_or("\"hooks\" is not a JSON object")?;
+
+    let mut removed = false;
+    for (event, value) in hooks_obj.iter_mut() {
+        let entries = value
+            .as_array_mut()
+            .ok_or_else(|| format!("\"hooks.{event}\" is not a JSON array"))?;
+        entries.retain_mut(|entry| {
+            if let Some(inner) = entry.get_mut("hooks").and_then(Value::as_array_mut) {
+                let before = inner.len();
+                inner.retain(|h| !command_is_ours(h, scripts));
+                removed |= inner.len() != before;
+                return !inner.is_empty();
+            }
+            let ours = command_is_ours(entry, scripts);
+            removed |= ours;
+            !ours
+        });
+    }
+
+    if !removed {
+        return Ok(false);
+    }
+    hooks_obj.retain(|_, value| !value.as_array().is_some_and(|a| a.is_empty()));
+    if hooks_obj.is_empty() {
+        root_obj.remove("hooks");
+    }
+    Ok(true)
+}
+
+fn command_is_ours(entry: &Value, scripts: &[String]) -> bool {
+    entry
+        .get("command")
+        .and_then(Value::as_str)
+        .is_some_and(|c| is_our_hook_command(c, scripts))
+}
+
+/// Reads `config_path`, strips our entries and writes the result back
+/// atomically. Reports whether the file was rewritten; a missing file is not an
+/// error, there is simply nothing to remove.
+fn remove_hooks_from_config(config_path: &Path, scripts: &[String]) -> Result<bool, String> {
+    let raw = match std::fs::read_to_string(config_path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("could not read {}: {e}", config_path.display())),
+    };
+    let mut root: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("invalid JSON in {}: {e}", config_path.display()))?;
+    let changed = strip_our_hook_entries(&mut root, scripts)
+        .map_err(|e| format!("{}: {e}", config_path.display()))?;
+    if !changed {
+        return Ok(false);
+    }
+
+    back_up_once(config_path, raw.as_bytes())?;
+    let serialized = serde_json::to_string_pretty(&root)
+        .map_err(|e| format!("could not serialise {}: {e}", config_path.display()))?;
+    let tmp_path =
+        config_path.with_extension(format!("agent-terminal-{}.tmp", std::process::id()));
+    std::fs::write(&tmp_path, format!("{serialized}\n"))
+        .map_err(|e| format!("could not write {}: {e}", tmp_path.display()))?;
+    std::fs::rename(&tmp_path, config_path)
+        .map_err(|e| format!("could not replace {}: {e}", config_path.display()))?;
+    Ok(true)
+}
+
+/// Keeps the pre-removal file recoverable by hand. Written once: a backup that
+/// is already there came from an earlier pass and is closer to the original.
+fn back_up_once(config_path: &Path, original: &[u8]) -> Result<(), String> {
+    let mut backup = config_path.as_os_str().to_os_string();
+    backup.push(BACKUP_SUFFIX);
+    let backup = PathBuf::from(backup);
+    if backup.exists() {
+        return Ok(());
+    }
+    std::fs::write(&backup, original)
+        .map_err(|e| format!("could not back up {}: {e}", config_path.display()))
+}
+
+/// Deletes the `<stem>-hook` scripts nothing references any more, in both
+/// namespaces, and the hooks directory itself once nothing is left in it. The
+/// agents that keep hooks write their scripts into their own config trees, so an
+/// empty directory here means no agent still needs one.
+fn remove_orphaned_hook_scripts(home: &Path, stems: &[&str]) {
+    if stems.is_empty() {
+        return;
+    }
+    for ns in INSTALL_NAMESPACES {
+        let hooks_dir = home.join(format!(".{ns}")).join("hooks");
+        for stem in stems {
+            let _ = std::fs::remove_file(hooks_dir.join(format!("{stem}-hook")));
+        }
+        if std::fs::read_dir(&hooks_dir).is_ok_and(|mut entries| entries.next().is_none()) {
+            let _ = std::fs::remove_dir(&hooks_dir);
+        }
+    }
+}
+
+/// Removes an installed plugin asset. Only the file we wrote is touched: the
+/// plugin directory belongs to the agent and may hold other plugins.
+fn remove_plugin_asset(plugin_dir: &Path, name: &str) {
+    let _ = std::fs::remove_file(plugin_dir.join(name));
+}
+
+fn migration_marker_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| {
+        home.join(".config")
+            .join(crate::identity::NAMESPACE)
+            .join("hook-migration.json")
+    })
+}
+
+/// Highest migration version already applied on this machine, 0 when none is
+/// recorded or the marker is unreadable.
+fn applied_migration_version(marker: &Path) -> u32 {
+    std::fs::read_to_string(marker)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("version").and_then(Value::as_u64))
+        .unwrap_or(0)
+        .try_into()
+        .unwrap_or(u32::MAX)
+}
+
+fn record_migration_version(marker: &Path, version: u32) {
+    if let Some(parent) = marker.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(marker, format!("{{\n  \"version\": {version}\n}}\n"));
+}
+
+/// Serialises the whole pass against another instance of this app.
+///
+/// The lock lives in our own config dir rather than on the agent's config file
+/// because the write finishes with a rename, which would leave a waiting
+/// instance holding a lock on the replaced inode and reading stale content.
+/// Advisory locking only coordinates writers that take the lock, so what this
+/// guards is our own instances, which are the ones that would both remove.
+fn acquire_migration_lock(marker: &Path) -> Option<std::fs::File> {
+    let path = marker.with_file_name("hook-migration.lock");
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .ok()?;
+    // Fully qualified because `File` has since gained an inherent `lock` that
+    // would shadow the trait and needs a newer toolchain than our MSRV.
+    fs4::FileExt::lock(&file).ok()?;
+    Some(file)
+}
+
 // ─── Unit tests ───────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -632,12 +978,50 @@ mod tests {
     use super::*;
     use std::fs;
 
+    /// The settings-file install shapes Claude and Codex used before they moved
+    /// to OSC 7501. They are spelled out here rather than read from the registry
+    /// because the registry no longer carries them, and the merge contract these
+    /// cover is what any future settings-file agent inherits.
+    static CLAUDE_INSTALL: LazyLock<AgentHookConfig> = LazyLock::new(|| AgentHookConfig {
+        agent_name: "Claude Code",
+        hook_stem: "claude",
+        agent_id: "claude-code",
+        config_tilde_path: "~/.claude/settings.json",
+        timeout_ms: 10_000,
+        events: [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PreToolUse",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "PermissionRequest",
+            "Notification",
+            "Stop",
+            "SessionEnd",
+        ]
+        .into_iter()
+        .map(|event_name| AgentHookEvent { event_name })
+        .collect(),
+    });
+
+    static CODEX_INSTALL: LazyLock<AgentHookConfig> = LazyLock::new(|| AgentHookConfig {
+        agent_name: "Codex CLI",
+        hook_stem: "codex",
+        agent_id: "codex",
+        config_tilde_path: "~/.codex/hooks.json",
+        timeout_ms: 5_000,
+        events: ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop"]
+            .into_iter()
+            .map(|event_name| AgentHookEvent { event_name })
+            .collect(),
+    });
+
     fn claude_config() -> &'static AgentHookConfig {
-        &AGENT_HOOK_CONFIGS[0]
+        &CLAUDE_INSTALL
     }
 
     fn codex_config() -> &'static AgentHookConfig {
-        &AGENT_HOOK_CONFIGS[1]
+        &CODEX_INSTALL
     }
 
     fn temp_dir(suffix: &str) -> PathBuf {
@@ -1151,18 +1535,13 @@ mod tests {
         );
     }
 
-    // ── Registry: native list derives from the registry ──────────────────────
+    // ── Registry: nothing installs into a settings file any more ─────────────
     #[test]
-    fn native_configs_derive_from_registry() {
-        // Only NativeConfig agents appear, in registry order: Claude then Codex.
-        assert_eq!(AGENT_HOOK_CONFIGS.len(), 2);
-        assert_eq!(claude_config().agent_id, "claude-code");
-        assert_eq!(codex_config().agent_id, "codex");
-        // opencode is plugin-based and must not appear in the native list.
-        assert!(config_for_agent_id("opencode").is_none());
-        // Event names round-trip from the registry.
-        assert!(claude_config().events.iter().any(|e| e.event_name == "Stop"));
-        assert!(codex_config().events.iter().any(|e| e.event_name == "PermissionRequest"));
+    fn no_agent_installs_via_a_settings_file() {
+        // Claude and Codex were the two NativeConfig agents and both now report
+        // their own state, so the installer must add nothing to either file.
+        // Anything here would undo the migration on the next launch.
+        assert!(AGENT_HOOK_CONFIGS.is_empty());
     }
 
     // ── P1: plugin installed when the agent's config dir exists ──────────────
@@ -1321,5 +1700,446 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fs::read_to_string(&cfg).unwrap(), before, "idempotent");
+    }
+
+    // ── Hook removal migration ───────────────────────────────────────────────
+
+    /// The nine events the installer registered for Claude, plus `SubagentStop`,
+    /// which a build stopped registering months ago and never cleaned off disk.
+    /// A removal list read from the registry would leave that one behind for
+    /// good, which is why the migration matches on the script path instead.
+    const CLAUDE_DISK_EVENTS: [&str; 10] = [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PermissionRequest",
+        "Notification",
+        "Stop",
+        "SessionEnd",
+        "SubagentStop",
+    ];
+
+    const CODEX_DISK_EVENTS: [&str; 4] =
+        ["SessionStart", "UserPromptSubmit", "PermissionRequest", "Stop"];
+
+    fn nested_entry(command: &str, timeout: u64) -> Value {
+        serde_json::json!({
+            "matcher": "",
+            "hooks": [{ "type": "command", "command": command, "timeout": timeout }]
+        })
+    }
+
+    /// One entry per namespace, matching what a machine that ran both a prod and
+    /// a dev build ends up with.
+    fn our_entries(home: &Path, stem: &str, event: &str, timeout: u64) -> Vec<Value> {
+        INSTALL_NAMESPACES
+            .iter()
+            .map(|ns| {
+                let script = home
+                    .join(format!(".{ns}"))
+                    .join("hooks")
+                    .join(format!("{stem}-hook"));
+                nested_entry(&format!("{} {event}", script.display()), timeout)
+            })
+            .collect()
+    }
+
+    fn claude_on_disk(home: &Path) -> Value {
+        let mut hooks = serde_json::Map::new();
+        for event in CLAUDE_DISK_EVENTS {
+            hooks.insert(
+                event.to_string(),
+                Value::Array(our_entries(home, "claude", event, 10_000)),
+            );
+        }
+        // The user's own hook, on an event we never registered.
+        hooks.insert(
+            "PreCompact".into(),
+            Value::Array(vec![nested_entry("/opt/local-tools/snapshot.sh", 5_000)]),
+        );
+        // An event key an earlier edit left empty.
+        hooks.insert("PreApiCall".into(), Value::Array(vec![]));
+        serde_json::json!({
+            "attribution": { "coAuthoredBy": false },
+            "permissions": { "allow": ["Bash(ls:*)"] },
+            "enabledPlugins": { "example-pack@marketplace": true },
+            "hooks": Value::Object(hooks),
+        })
+    }
+
+    fn codex_on_disk(home: &Path) -> Value {
+        let mut hooks = serde_json::Map::new();
+        for event in CODEX_DISK_EVENTS {
+            hooks.insert(
+                event.to_string(),
+                Value::Array(our_entries(home, "codex", event, 5_000)),
+            );
+        }
+        hooks.insert(
+            "SessionEnd".into(),
+            Value::Array(vec![nested_entry("/opt/local-tools/codex-audit.sh", 2_000)]),
+        );
+        serde_json::json!({ "hooks": Value::Object(hooks) })
+    }
+
+    fn write_json(path: &Path, value: &Value) {
+        fs::write(path, format!("{}\n", serde_json::to_string_pretty(value).unwrap())).unwrap();
+    }
+
+    fn backup_path(config_path: &Path) -> PathBuf {
+        let mut backup = config_path.as_os_str().to_os_string();
+        backup.push(BACKUP_SUFFIX);
+        PathBuf::from(backup)
+    }
+
+    // ── M1: ours go, everything else stays byte-identical ────────────────────
+    #[test]
+    fn m1_removes_both_namespaces_and_preserves_the_rest() {
+        let home = temp_dir("m1");
+        let config = home.join("settings.json");
+        let before = claude_on_disk(&home);
+        write_json(&config, &before);
+
+        let scripts = our_hook_script_paths(&home, "claude");
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+
+        let after = read_json(&config);
+        let keys: Vec<&str> = after["hooks"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        // Every key we ever wrote is gone, the stale SubagentStop included, and
+        // the key that was already empty goes with them.
+        assert_eq!(keys, vec!["PreCompact"]);
+        assert_eq!(after["hooks"]["PreCompact"], before["hooks"]["PreCompact"]);
+        for key in ["attribution", "permissions", "enabledPlugins"] {
+            assert_eq!(after[key], before[key], "{key} must be untouched");
+        }
+        assert!(
+            !fs::read_to_string(&config).unwrap().contains("agent-terminal"),
+            "no entry of ours may survive in either namespace"
+        );
+    }
+
+    // ── M2: second run changes nothing ───────────────────────────────────────
+    #[test]
+    fn m2_second_run_is_a_no_op() {
+        let home = temp_dir("m2");
+        let config = home.join("settings.json");
+        write_json(&config, &claude_on_disk(&home));
+        let scripts = our_hook_script_paths(&home, "claude");
+
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+        let after_first = fs::read_to_string(&config).unwrap();
+
+        assert!(!remove_hooks_from_config(&config, &scripts).unwrap());
+        assert_eq!(fs::read_to_string(&config).unwrap(), after_first);
+    }
+
+    // ── M3: Codex, same contract against its own file ────────────────────────
+    #[test]
+    fn m3_codex_entries_are_removed_in_both_namespaces() {
+        let home = temp_dir("m3");
+        let config = home.join("hooks.json");
+        let before = codex_on_disk(&home);
+        write_json(&config, &before);
+
+        let scripts = our_hook_script_paths(&home, "codex");
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+
+        let after = read_json(&config);
+        let keys: Vec<&str> = after["hooks"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, vec!["SessionEnd"]);
+        assert_eq!(after["hooks"]["SessionEnd"], before["hooks"]["SessionEnd"]);
+    }
+
+    // ── M4: an all-ours file loses its hooks object entirely ─────────────────
+    #[test]
+    fn m4_empty_hooks_object_is_dropped() {
+        let home = temp_dir("m4");
+        let config = home.join("settings.json");
+        write_json(
+            &config,
+            &serde_json::json!({
+                "model": "sonnet",
+                "hooks": { "Stop": Value::Array(our_entries(&home, "claude", "Stop", 10_000)) }
+            }),
+        );
+
+        let scripts = our_hook_script_paths(&home, "claude");
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+
+        let after = read_json(&config);
+        assert!(after.get("hooks").is_none(), "an empty hooks object must go");
+        assert_eq!(after["model"].as_str(), Some("sonnet"));
+    }
+
+    // ── M5: a foreign command bundled inside our entry survives ──────────────
+    #[test]
+    fn m5_keeps_a_foreign_command_bundled_in_our_entry() {
+        let home = temp_dir("m5");
+        let config = home.join("settings.json");
+        let script = home.join(".agent-terminal/hooks/claude-hook");
+        write_json(
+            &config,
+            &serde_json::json!({
+                "hooks": {
+                    "Stop": [{
+                        "matcher": "",
+                        "hooks": [
+                            { "type": "command", "command": format!("{} Stop", script.display()) },
+                            { "type": "command", "command": "/opt/local-tools/notify.sh" }
+                        ]
+                    }]
+                }
+            }),
+        );
+
+        let scripts = our_hook_script_paths(&home, "claude");
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+
+        let after = read_json(&config);
+        let inner = after["hooks"]["Stop"][0]["hooks"].as_array().unwrap();
+        assert_eq!(inner.len(), 1, "only our command should be pruned");
+        assert_eq!(inner[0]["command"].as_str(), Some("/opt/local-tools/notify.sh"));
+    }
+
+    // ── M6: fail closed, file untouched, no backup written ───────────────────
+    #[test]
+    fn m6_fails_closed_without_touching_the_file() {
+        let home = temp_dir("m6");
+        let scripts = our_hook_script_paths(&home, "claude");
+        let refused = [
+            ("invalid.json", "{ this is not json }"),
+            ("array-root.json", "[]"),
+            ("hooks-not-object.json", r#"{"hooks":[]}"#),
+            ("event-not-array.json", r#"{"hooks":{"Stop":"my-hook"}}"#),
+        ];
+
+        for (name, content) in refused {
+            let path = home.join(name);
+            fs::write(&path, content).unwrap();
+            assert!(
+                remove_hooks_from_config(&path, &scripts).is_err(),
+                "{name} should fail closed"
+            );
+            assert_eq!(
+                fs::read_to_string(&path).unwrap(),
+                content,
+                "{name} must not be modified"
+            );
+            assert!(!backup_path(&path).exists(), "{name} must not be backed up");
+        }
+    }
+
+    // ── M7: the backup is written once, with the original bytes ──────────────
+    #[test]
+    fn m7_backs_up_the_original_once() {
+        let home = temp_dir("m7");
+        let config = home.join("settings.json");
+        write_json(&config, &claude_on_disk(&home));
+        let original = fs::read_to_string(&config).unwrap();
+        let scripts = our_hook_script_paths(&home, "claude");
+
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+        let backup = backup_path(&config);
+        assert_eq!(fs::read_to_string(&backup).unwrap(), original);
+
+        // A later pass must not overwrite the earliest backup.
+        write_json(&config, &claude_on_disk(&home));
+        assert!(remove_hooks_from_config(&config, &scripts).unwrap());
+        assert_eq!(fs::read_to_string(&backup).unwrap(), original);
+    }
+
+    // ── M8: a missing config file is nothing to do, not an error ─────────────
+    #[test]
+    fn m8_missing_config_file_is_not_an_error() {
+        let home = temp_dir("m8");
+        let scripts = our_hook_script_paths(&home, "claude");
+        assert!(!remove_hooks_from_config(&home.join("settings.json"), &scripts).unwrap());
+    }
+
+    // ── M9: command matching cannot over-match ───────────────────────────────
+    #[test]
+    fn m9_matches_our_script_path_and_nothing_adjacent() {
+        let scripts = our_hook_script_paths(Path::new("/placeholder-home"), "claude");
+        let ours = "/placeholder-home/.agent-terminal/hooks/claude-hook";
+        assert!(is_our_hook_command(ours, &scripts));
+        assert!(is_our_hook_command(&format!("{ours} SubagentStop"), &scripts));
+        assert!(is_our_hook_command(
+            "/placeholder-home/.agent-terminal-dev/hooks/claude-hook Stop",
+            &scripts
+        ));
+        // A sibling script that merely shares the prefix is somebody else's.
+        assert!(!is_our_hook_command(&format!("{ours}-wrapper Stop"), &scripts));
+        assert!(!is_our_hook_command("/placeholder-home/.agent-terminal/hooks/codex-hook Stop", &scripts));
+        assert!(!is_our_hook_command("cmux claude-hook prompt-submit", &scripts));
+    }
+
+    // ── M10: config root resolution ──────────────────────────────────────────
+    #[test]
+    fn m10_an_absolute_override_wins_and_a_relative_one_is_refused() {
+        let default_root = Path::new("/placeholder-home/.claude");
+        assert_eq!(
+            resolve_config_root(Some(OsStr::new("/fixtures/claude")), default_root),
+            Some(PathBuf::from("/fixtures/claude"))
+        );
+        // A removal must not guess where a half-configured root lives.
+        assert_eq!(
+            resolve_config_root(Some(OsStr::new("relative/claude")), default_root),
+            None
+        );
+    }
+
+    // ── M11: the dev gate ────────────────────────────────────────────────────
+    #[test]
+    fn m11_only_a_prod_build_migrates_the_default_root() {
+        let default_root = Path::new("/placeholder-home/.claude");
+        let resolved = resolve_config_root(None, default_root);
+        if cfg!(feature = "dev-instance") {
+            assert_eq!(resolved, None, "a dev build must leave the prod install armed");
+        } else {
+            assert_eq!(resolved, Some(default_root.to_path_buf()));
+        }
+        // An empty override is the same as none.
+        assert_eq!(resolve_config_root(Some(OsStr::new("")), default_root), resolved);
+    }
+
+    // ── M12: orphaned scripts and the directory they leave behind ────────────
+    #[test]
+    fn m12_removes_orphaned_scripts_and_the_empty_hooks_dir() {
+        let home = temp_dir("m12");
+        for ns in INSTALL_NAMESPACES {
+            let dir = home.join(format!(".{ns}")).join("hooks");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("claude-hook"), "#!/bin/sh\n").unwrap();
+            fs::write(dir.join("codex-hook"), "#!/bin/sh\n").unwrap();
+        }
+        // One namespace also holds a script we must not strand the dir on.
+        let kept = home.join(".agent-terminal-dev/hooks/some-other-hook");
+        fs::write(&kept, "#!/bin/sh\n").unwrap();
+
+        remove_orphaned_hook_scripts(&home, &["claude", "codex"]);
+
+        assert!(!home.join(".agent-terminal/hooks").exists(), "empty hooks dir should go");
+        assert!(kept.exists(), "another tenant's script keeps its directory");
+        assert!(!home.join(".agent-terminal-dev/hooks/claude-hook").exists());
+    }
+
+    // ── M13: the opencode plugin asset ───────────────────────────────────────
+    #[test]
+    fn m13_removes_only_our_opencode_plugin() {
+        let plugin_dir = temp_dir("m13").join("plugin");
+        fs::create_dir_all(&plugin_dir).unwrap();
+        fs::write(plugin_dir.join(OPENCODE_PLUGIN_NAME), "export const Plugin = 1\n").unwrap();
+        fs::write(plugin_dir.join("someone-elses.js"), "export const Other = 1\n").unwrap();
+
+        remove_plugin_asset(&plugin_dir, OPENCODE_PLUGIN_NAME);
+
+        assert!(!plugin_dir.join(OPENCODE_PLUGIN_NAME).exists());
+        assert!(plugin_dir.join("someone-elses.js").exists());
+        assert!(plugin_dir.exists(), "the plugin dir belongs to the agent");
+    }
+
+    // ── M15: one whole pass, against a fixture tree ──────────────────────────
+    #[test]
+    fn m15_one_pass_cleans_the_tree_and_records_the_marker() {
+        // The resolver reads the real override env vars, so a machine that sets
+        // one would send this pass at that root. Skip rather than touch it.
+        if HOOK_REMOVAL_TARGETS
+            .iter()
+            .any(|t| std::env::var_os(t.root_env_var).is_some())
+        {
+            return;
+        }
+        if cfg!(feature = "dev-instance") {
+            // A dev build deliberately migrates no default root, which m11 pins.
+            return;
+        }
+
+        let home = temp_dir("m15");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::create_dir_all(home.join(".codex")).unwrap();
+        write_json(&home.join(".claude/settings.json"), &claude_on_disk(&home));
+        write_json(&home.join(".codex/hooks.json"), &codex_on_disk(&home));
+        for ns in INSTALL_NAMESPACES {
+            let dir = home.join(format!(".{ns}")).join("hooks");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("claude-hook"), "#!/bin/sh\n").unwrap();
+            fs::write(dir.join("codex-hook"), "#!/bin/sh\n").unwrap();
+        }
+        let plugin_dir = home.join(".config/opencode/plugin");
+        fs::create_dir_all(&plugin_dir).unwrap();
+        fs::write(plugin_dir.join(OPENCODE_PLUGIN_NAME), "export const Plugin = 1\n").unwrap();
+        let marker = home.join(".config/agent-terminal/hook-migration.json");
+
+        remove_installed_hooks(&home, &marker);
+
+        for file in [".claude/settings.json", ".codex/hooks.json"] {
+            let raw = fs::read_to_string(home.join(file)).unwrap();
+            assert!(!raw.contains("agent-terminal"), "{file} still carries our entries");
+            assert!(fs::read_to_string(format!("{}{BACKUP_SUFFIX}", home.join(file).display())).is_ok());
+        }
+        assert!(!home.join(".agent-terminal/hooks").exists());
+        assert!(!plugin_dir.join(OPENCODE_PLUGIN_NAME).exists());
+        assert_eq!(applied_migration_version(&marker), HOOK_MIGRATION_VERSION);
+
+        // A second pass is skipped outright by the marker: nothing is rewritten.
+        let settled = fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+        remove_installed_hooks(&home, &marker);
+        assert_eq!(fs::read_to_string(home.join(".claude/settings.json")).unwrap(), settled);
+    }
+
+    // ── M16: a refused config keeps the script its entries still name ────────
+    #[test]
+    fn m16_a_refused_config_keeps_its_hook_script() {
+        if HOOK_REMOVAL_TARGETS
+            .iter()
+            .any(|t| std::env::var_os(t.root_env_var).is_some())
+        {
+            return;
+        }
+        if cfg!(feature = "dev-instance") {
+            return;
+        }
+
+        let home = temp_dir("m16");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(home.join(".claude/settings.json"), "{ not json }").unwrap();
+        let hooks_dir = home.join(".agent-terminal/hooks");
+        fs::create_dir_all(&hooks_dir).unwrap();
+        fs::write(hooks_dir.join("claude-hook"), "#!/bin/sh\n").unwrap();
+        fs::write(hooks_dir.join("codex-hook"), "#!/bin/sh\n").unwrap();
+
+        remove_installed_hooks(&home, &home.join(".config/at/hook-migration.json"));
+
+        assert!(
+            hooks_dir.join("claude-hook").exists(),
+            "entries that survived a refused removal still name this script"
+        );
+        // Codex has no config file at all, so nothing names its script.
+        assert!(!hooks_dir.join("codex-hook").exists());
+    }
+
+    // ── M14: the marker keeps the pass to one run ────────────────────────────
+    #[test]
+    fn m14_marker_round_trips_the_applied_version() {
+        let marker = temp_dir("m14").join("hook-migration.json");
+        assert_eq!(applied_migration_version(&marker), 0, "absent marker reads as 0");
+
+        record_migration_version(&marker, HOOK_MIGRATION_VERSION);
+        assert_eq!(applied_migration_version(&marker), HOOK_MIGRATION_VERSION);
+
+        fs::write(&marker, "not json").unwrap();
+        assert_eq!(applied_migration_version(&marker), 0, "unreadable marker reads as 0");
     }
 }

@@ -1,11 +1,10 @@
 //! Codex CLI agent profile.
 //!
-//! Hooks: native config merge into `~/.codex/hooks.json` (Codex implements
-//! Claude's hook protocol verbatim). `PermissionRequest` is Codex's equivalent
-//! of Claude's `Notification` (blocked, awaiting approval). OSC signature is
-//! wired in the OSC-signatures step.
+//! No hooks: Codex reports its own state over OSC 7501, unconditionally and
+//! without probing. The OSC title signature stays as a corrector for builds
+//! that predate the protocol.
 
-use super::{is_braille, AgentProfile, EventRole, HookEvent, HookInstall, HookSpec, OscState, OscView};
+use super::{is_braille, AgentProfile, OscState, OscView};
 
 /// Codex's OSC signature (reference: herdr `src/detect/manifests/codex.toml`,
 /// facts re-implemented fresh):
@@ -26,23 +25,12 @@ fn state_from_osc(view: &OscView) -> Option<OscState> {
     None
 }
 
-static EVENTS: &[HookEvent] = &[
-    HookEvent { name: "SessionStart", role: EventRole::SessionStart },
-    HookEvent { name: "UserPromptSubmit", role: EventRole::TurnStart },
-    HookEvent { name: "PermissionRequest", role: EventRole::Blocked },
-    HookEvent { name: "Stop", role: EventRole::Completed },
-];
-
 pub static PROFILE: AgentProfile = AgentProfile {
     id: "codex",
     display_name: "Codex CLI",
     process_names: &["codex"],
     runtime_wrapped: false,
-    hook: Some(HookSpec {
-        install: HookInstall::NativeConfig { config_tilde_path: "~/.codex/hooks.json" },
-        events: EVENTS,
-        timeout_ms: 5_000,
-    }),
+    hook: None,
     osc: Some(state_from_osc),
     interrupt_ends_turn: false,
 };

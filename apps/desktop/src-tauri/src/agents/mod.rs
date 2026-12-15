@@ -245,13 +245,30 @@ mod tests {
 
     #[test]
     fn hook_event_roles_resolve() {
-        let claude = by_id("claude-code").unwrap();
-        assert_eq!(claude.event_role("SessionStart"), Some(EventRole::SessionStart));
-        assert_eq!(claude.event_role("Stop"), Some(EventRole::Completed));
-        assert_eq!(claude.event_role("Notification"), Some(EventRole::Blocked));
-        assert_eq!(claude.event_role("NotAnEvent"), None);
+        let kilo = by_id("kilo").unwrap();
+        assert_eq!(kilo.event_role("session_start"), Some(EventRole::SessionStart));
+        assert_eq!(kilo.event_role("working"), Some(EventRole::TurnStart));
+        assert_eq!(kilo.event_role("turn_end"), Some(EventRole::Completed));
+        assert_eq!(kilo.event_role("NotAnEvent"), None);
 
-        let codex = by_id("codex").unwrap();
-        assert_eq!(codex.event_role("PermissionRequest"), Some(EventRole::Blocked));
+        let mastra = by_id("mastracode").unwrap();
+        assert_eq!(mastra.event_role("blocked"), Some(EventRole::Blocked));
+
+        // A migrated agent has no hook spec, so no event name resolves at all.
+        assert_eq!(by_id("claude-code").unwrap().event_role("Stop"), None);
+    }
+
+    /// The agents that report their own state over OSC 7501 install no hook, so
+    /// nothing re-adds the entries the migration removes. The three that have no
+    /// 7501 support keep theirs: hooks are their only state source, and dropping
+    /// them would leave the badge with nothing to read.
+    #[test]
+    fn only_agents_without_program_status_still_install_hooks() {
+        for id in ["claude-code", "codex", "opencode", "amp"] {
+            assert!(by_id(id).unwrap().hook.is_none(), "{id} should install no hook");
+        }
+        for id in ["kilo", "kimi", "mastracode"] {
+            assert!(by_id(id).unwrap().hook.is_some(), "{id} still needs its hook");
+        }
     }
 }

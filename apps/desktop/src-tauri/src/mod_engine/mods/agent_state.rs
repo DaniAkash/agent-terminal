@@ -1645,6 +1645,19 @@ this line is not json at all
         rx
     }
 
+    /// Puts a tab on the hook channel directly, with no hook event.
+    ///
+    /// The profiles that opt into `interrupt_ends_turn` or carry an OSC title
+    /// signature are the same ones that moved to OSC 7501 and install no hook,
+    /// so no hook event can set these cases up any more.
+    fn seed_hook_state(m: &AgentStateMod, tab_id: &str, agent: &str, state: AgentState) {
+        let handle = m.tabs.get(tab_id).expect("tab must be registered");
+        let mut st = handle.state.lock().unwrap();
+        st.agent_id = Some(agent.to_string());
+        st.proc_alive = true;
+        st.hook_state = state;
+    }
+
     fn drain_payloads(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<serde_json::Value> {
         let mut out = Vec::new();
         while let Ok(ev) = rx.try_recv() {
@@ -1707,7 +1720,7 @@ this line is not json at all
     fn gate_accepts_known_tab_and_emits_idle() {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(m.session_tabs.get("s-y").map(String::as_str), Some("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
     }
@@ -1719,7 +1732,7 @@ this line is not json at all
         // and no tab_id could mis-route across tabs.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("opencode", "session_start", Some("proj:tab-1"), Some("")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("")));
         assert!(m.session_tabs.is_empty(), "empty session id must not be mapped");
         // The event still resolved via tab_id and drove state.
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
@@ -1729,9 +1742,9 @@ this line is not json at all
     fn session_id_fallback_after_session_start() {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
         // Later event lost the env var: session_id alone must still resolve.
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", None, Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", None, Some("s-y")));
         let states = drain_states(&mut rx);
         assert_eq!(states, vec!["idle", "in-progress"]);
     }
@@ -1740,27 +1753,27 @@ this line is not json at all
 
     #[test]
     fn dropped_stop_self_heals_to_idle() {
-        // SessionStart + UserPromptSubmit, then the agent exits WITHOUT a Stop.
-        // The process-gone floor must return the tab to idle.
+        // Session start + turn start, then the agent exits WITHOUT its
+        // completion event. The process-gone floor must return the tab to idle.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
 
-        // No Stop hook fires; the process disappears.
+        // No completion hook fires; the process disappears.
         let h = CtxHarness::new();
-        m.on_agent_cleared("claude-code", &h.ctx("proj:tab-1"));
+        m.on_agent_cleared("kilo", &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"], "must self-heal to idle");
     }
 
     #[test]
     fn dropped_session_start_still_reaches_working() {
-        // The SessionStart POST is lost; the first event we see is a Working
+        // The session-start POST is lost; the first event we see is a turn-start
         // event carrying only tab_id. It must still advance, not stick at idle.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["in-progress"]);
         // And the session mapping was repaired for later session-only events.
         assert_eq!(m.session_tabs.get("s-y").map(String::as_str), Some("proj:tab-1"));
@@ -1768,12 +1781,11 @@ this line is not json at all
 
     #[test]
     fn osc_working_corrects_idle_hook_end_to_end() {
-        // Hook says idle (just SessionStart), but Claude paints a Braille
-        // spinner in its title. OSC must correct the tab to working.
+        // The tab reads idle with no program-status record, but Claude paints a
+        // Braille spinner in its title. OSC must correct the tab to working.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+        seed_hook_state(&m, "proj:tab-1", "claude-code", AgentState::Idle);
 
         // OSC 0 title with a U+2802 Braille prefix (spinner frame).
         let bytes = b"\x1b]0;\xe2\xa0\x82 Claude\x07";
@@ -1783,68 +1795,44 @@ this line is not json at all
     }
 
     #[tokio::test]
-    async fn trailing_progress_does_not_reopen_a_completed_turn() {
-        // Observed in the wild: Claude fired SubagentStop 8.5s after Stop. With
-        // that mapped to progress the tab flipped back to in-progress while the
-        // completion tick was still on screen, so it pulsed and showed a green
-        // check at once.
-        let mut m = AgentStateMod::new();
-        let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
-
-        m.on_hook_event(&payload("claude-code", "Stop", Some("proj:tab-1"), Some("s-y")));
-        tokio::time::sleep(Duration::from_millis(120)).await;
-        assert_eq!(drain_states(&mut rx), vec!["completed"]);
-
-        // Late progress from the finished turn must be ignored.
-        m.on_hook_event(&payload("claude-code", "PostToolUse", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "PreToolUse", Some("proj:tab-1"), Some("s-y")));
-        assert!(drain_states(&mut rx).is_empty(), "completed tab must stay completed");
-    }
-
-    #[tokio::test]
     async fn a_new_prompt_reopens_a_completed_turn() {
         // The guard must not strand the tab: the next turn has to start.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "Stop", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "turn_end", Some("proj:tab-1"), Some("s-y")));
         tokio::time::sleep(Duration::from_millis(120)).await;
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress", "completed"]);
 
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["in-progress"]);
     }
 
     #[tokio::test]
     async fn single_signal_agents_still_start_their_next_turn() {
-        // opencode's only progress event doubles as its turn start, so it is
+        // Kilo's only progress event doubles as its turn start, so it is
         // TurnStart. If it were a mid-turn heartbeat the guard would strand the
         // tab in completed forever after turn_end.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("opencode", "session_start", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("opencode", "working", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("opencode", "turn_end", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "turn_end", Some("proj:tab-1"), Some("s-y")));
         tokio::time::sleep(Duration::from_millis(120)).await;
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress", "completed"]);
 
-        m.on_hook_event(&payload("opencode", "working", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["in-progress"]);
     }
 
     #[test]
     fn interrupt_key_releases_a_cancelled_turn() {
-        // Claude does not fire Stop when the user interrupts, so without this
+        // Claude reports no completion when the user interrupts, so without this
         // channel the tab pulses as in-progress until the next prompt.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
+        seed_hook_state(&m, "proj:tab-1", "claude-code", AgentState::Working);
 
         let h = CtxHarness::new();
         m.on_input(b"\x1b", &h.ctx("proj:tab-1"));
@@ -1855,9 +1843,7 @@ this line is not json at all
     fn ctrl_c_also_releases_a_cancelled_turn() {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
+        seed_hook_state(&m, "proj:tab-1", "claude-code", AgentState::Working);
 
         let h = CtxHarness::new();
         m.on_input(b"\x03", &h.ctx("proj:tab-1"));
@@ -1870,9 +1856,7 @@ this line is not json at all
         // movement would clear a live turn.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
+        seed_hook_state(&m, "proj:tab-1", "claude-code", AgentState::Working);
 
         let h = CtxHarness::new();
         for seq in [&b"\x1b[A"[..], b"\x1b[B", b"\x1bOP", b"hello"] {
@@ -1883,12 +1867,12 @@ this line is not json at all
 
     #[test]
     fn interrupt_is_ignored_for_agents_that_report_their_own_cancel() {
-        // Opt-in per agent: opencode is not flagged, so its hook stays the sole
+        // Opt-in per agent: kilo is not flagged, so its hook stays the sole
         // authority and ESC must not move the tab.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("opencode", "session_start", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("opencode", "working", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
 
         let h = CtxHarness::new();
@@ -1900,8 +1884,7 @@ this line is not json at all
     fn interrupt_does_not_disturb_an_idle_tab() {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+        seed_hook_state(&m, "proj:tab-1", "claude-code", AgentState::Idle);
 
         let h = CtxHarness::new();
         m.on_input(b"\x1b", &h.ctx("proj:tab-1"));
@@ -1915,8 +1898,8 @@ this line is not json at all
         // Stop hook.
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
-        m.on_hook_event(&payload("claude-code", "SessionStart", Some("proj:tab-1"), Some("s-y")));
-        m.on_hook_event(&payload("claude-code", "UserPromptSubmit", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "session_start", Some("proj:tab-1"), Some("s-y")));
+        m.on_hook_event(&payload("kilo", "working", Some("proj:tab-1"), Some("s-y")));
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
 
         let h = CtxHarness::new();

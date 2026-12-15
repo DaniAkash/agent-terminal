@@ -138,6 +138,10 @@ agentstat = { version = "=0.1.1", default-features = false, features = ["codex",
 reqwest12 = { package = "reqwest", version = "0.12", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 regex = "1"
+# Advisory file locking for the hook-removal migration. The additive installer
+# can lose a read-modify-write race and self-heal on the next launch; a removal
+# cannot, so the migration serialises cooperating writers around it.
+fs4 = "1.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Read Claude sessions silently; explicit user actions may authorize access.
