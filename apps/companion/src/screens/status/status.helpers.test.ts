@@ -45,6 +45,73 @@ describe('sessionStatus', () => {
     expect(s?.state).toBe('needs you · 2m')
   })
 
+  test('a named reason replaces the generic word in the header', () => {
+    const s = sessionStatus(
+      project({
+        agent_id: 'claude-code',
+        agent_state: 'awaiting',
+        agent_state_at: NOW - 120_000,
+        agent_kind: 'permission',
+      }),
+      TAB_ID,
+      undefined,
+      NOW,
+    )
+    expect(s?.state).toBe('needs approval · 2m')
+  })
+
+  test("the agent's own activity becomes a row, with its progress", () => {
+    const s = sessionStatus(
+      project({
+        agent_id: 'claude-code',
+        agent_state: 'running',
+        agent_msg: 'Counting files in directory',
+        agent_progress: 40,
+      }),
+      TAB_ID,
+      undefined,
+      NOW,
+    )
+    expect(fieldValue(s, 'Activity')).toBe('Counting files in directory · 40%')
+  })
+
+  test('an agent that reports nothing gets no activity row at all', () => {
+    // Not "not set": an agent that does not speak the protocol has no
+    // activity to be missing, and a row saying so is noise on every
+    // session the user has.
+    const s = sessionStatus(
+      project({ agent_id: 'kimi', agent_state: 'running' }),
+      TAB_ID,
+      undefined,
+      NOW,
+    )
+    expect(fieldValue(s, 'Activity')).toBeUndefined()
+  })
+
+  test('subagents come through while the turn is in flight', () => {
+    const s = sessionStatus(
+      project({
+        agent_id: 'claude-code',
+        agent_state: 'running',
+        agent_children: [
+          {
+            id: 'a317',
+            state: 'in-progress',
+            title: 'Count files in directory',
+            updated_at: NOW - 12_000,
+          },
+        ],
+      }),
+      TAB_ID,
+      undefined,
+      NOW,
+    )
+    expect(s?.children.map((c) => c.title)).toEqual([
+      'Count files in directory',
+    ])
+    expect(s?.childOverflow).toBe(0)
+  })
+
   test('omits the age when the desktop never stamped one', () => {
     const s = sessionStatus(
       project({ agent_state: 'running' }),

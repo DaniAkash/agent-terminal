@@ -1,13 +1,9 @@
 import { orderByRecency, toRecentRows } from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { useMemo } from 'react'
+import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import { TabChip } from '@/components/TabChip/TabChip'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { PreviewCard } from '@/components/ui/preview-card'
 import { cn } from '@/lib/utils'
 import {
   $activeProjectId,
@@ -26,8 +22,8 @@ import { toSessionNodes } from './sidebar.helpers'
  * Same data source as the Cmd+P palette (`buildSwitcherRows`). The
  * palette optimizes for filtered search and shows rank / project /
  * cwd / relative time; the sidebar optimizes for at-a-glance recall
- * and shows only the tab label + TabChip, with the project name
- * available on hover via Tooltip.
+ * and shows only the tab label + TabChip, with the workspace, the
+ * directory and whatever the agent is saying available on hover.
  *
  * Rows never visited during the tracked window are filtered out
  * (`toRecentSidebarRows`), so this view stays useful when the project
@@ -72,46 +68,40 @@ export function SidebarRecent() {
   }
 
   return (
-    <TooltipProvider delay={400}>
+    <>
       {rows.map((row) => (
-        <Tooltip key={row.key}>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                onClick={() => {
-                  if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
-                }}
-                className={cn(
-                  'mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
-                  row.isCurrent
-                    ? 'bg-sidebar-active text-sidebar-fg-strong'
-                    : 'text-sidebar-fg hover:bg-sidebar-hover',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex-1 truncate',
-                    row.isCurrent && 'font-medium',
-                  )}
-                  style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
-                >
-                  {row.label}
-                </span>
-                <TabChip
-                  tabId={row.key}
-                  density="compact"
-                  showDanger
-                  active={row.isCurrent}
-                />
-              </button>
-            }
+        <PreviewCard
+          key={row.key}
+          content={<SessionPreviewCard node={row} />}
+          render={
+            <button
+              type="button"
+              onClick={() => {
+                if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
+              }}
+              className={cn(
+                'mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
+                row.isCurrent
+                  ? 'bg-sidebar-active text-sidebar-fg-strong'
+                  : 'text-sidebar-fg hover:bg-sidebar-hover',
+              )}
+            />
+          }
+        >
+          <span
+            className={cn('flex-1 truncate', row.isCurrent && 'font-medium')}
+            style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
+          >
+            {row.label}
+          </span>
+          <TabChip
+            tabId={row.key}
+            density="compact"
+            showDanger
+            active={row.isCurrent}
           />
-          <TooltipContent side="right" sideOffset={6}>
-            {row.projectName}
-          </TooltipContent>
-        </Tooltip>
+        </PreviewCard>
       ))}
-    </TooltipProvider>
+    </>
   )
 }

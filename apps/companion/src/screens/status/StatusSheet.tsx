@@ -1,7 +1,13 @@
+import {
+  type AgentChildReport,
+  childLabel,
+  childStatus,
+} from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { Text, View } from 'react-native'
 import { $session } from '@/modules/stores/$session'
 import { $tabState } from '@/modules/stores/$tabState'
+import { relativeAge } from '@/screens/switcher/switcher.helpers'
 import { dotClass } from '@/screens/tab/tab-status.helpers'
 import { type StatusField, sessionStatus } from './status.helpers'
 
@@ -16,8 +22,9 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
   const session = useStore($session)
   const states = useStore($tabState)
 
+  const now = Date.now()
   const project = session.projects.find((p) => p.project_id === projectId)
-  const status = sessionStatus(project, tabId, states[tabId], Date.now())
+  const status = sessionStatus(project, tabId, states[tabId], now)
 
   if (!status) {
     return (
@@ -49,6 +56,57 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
           <FieldRow key={field.label} field={field} />
         ))}
       </View>
+
+      <SubagentList
+        items={status.children}
+        overflow={status.childOverflow}
+        now={now}
+      />
+    </View>
+  )
+}
+
+/**
+ * The subagents a session has out, or nothing.
+ *
+ * Returns null for the empty case itself rather than making the sheet
+ * above ask, so the sheet holds one list of rows and no conditionals.
+ */
+function SubagentList({
+  items,
+  overflow,
+  now,
+}: {
+  items: AgentChildReport[]
+  overflow: number
+  now: number
+}) {
+  if (items.length === 0) return null
+  return (
+    <View className="border-border gap-2 border-t pt-3">
+      <Text className="text-muted-foreground text-[11px] uppercase">
+        Subagents
+      </Text>
+      {items.map((child) => (
+        <ChildRow key={child.id} child={child} now={now} />
+      ))}
+      {overflow > 0 && (
+        <Text className="text-muted-foreground text-xs">+{overflow} more</Text>
+      )}
+    </View>
+  )
+}
+
+/** One subagent: what it is called and what it is doing. */
+function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
+  return (
+    <View className="gap-0.5">
+      <Text numberOfLines={1} className="text-foreground text-xs">
+        {childLabel(child)}
+      </Text>
+      <Text numberOfLines={1} className="text-muted-foreground text-[11px]">
+        {childStatus(child, relativeAge(child.updatedAt, now))}
+      </Text>
     </View>
   )
 }

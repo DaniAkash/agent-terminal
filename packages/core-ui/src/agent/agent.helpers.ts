@@ -88,12 +88,25 @@ export function agentArt(agentId: string): AgentArt | null {
   return brand && mark ? { brand, mark } : null
 }
 
-const LABELS: Record<WireTabState, string> = {
+/**
+ * The word for each badge state, which is also the word for the wire
+ * state that produces it.
+ *
+ * Keyed by the badge state rather than the wire one so a surface holding
+ * a subagent record, which never had a wire state, reads the same words
+ * as the session above it.
+ */
+const LABELS: Record<AgentGlyphState, string> = {
   awaiting: 'needs you',
-  running: 'running',
-  done: 'done',
+  'in-progress': 'running',
+  completed: 'done',
   error: 'failed',
   idle: 'idle',
+}
+
+/** The word a badge state is shown as. */
+export function glyphLabel(state: AgentGlyphState): string {
+  return LABELS[state]
 }
 
 /**
@@ -108,7 +121,7 @@ const LABELS: Record<WireTabState, string> = {
  * and the agent branch ignoring it, and it is now what mobile does too.
  */
 export function deriveTabVisual(input: TabVisualInput, now: number): TabVisual {
-  const label = LABELS[input.state]
+  const label = LABELS[agentStateFor(input.state)]
 
   if (input.agentId === undefined || input.agentId === '') {
     const dot = shellDotFor(input.state, input.stateAt, now)

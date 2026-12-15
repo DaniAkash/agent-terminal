@@ -1,5 +1,5 @@
 import type { AgentArt, TabVisual } from '@agent-terminal/core-ui'
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { Animated, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { Icon } from '@/components/ui/Icon'
@@ -153,11 +153,27 @@ function PulseRing({ size, color }: { size: number; color: string }) {
   )
 }
 
-/** Green circle with a tick, bottom-right. */
-function CompletedBadge({ size }: { size: number }) {
+/**
+ * The filled circle a terminal state's mark sits in, bottom-right.
+ *
+ * Both terminal states share it, so they share one definition: a turn
+ * that finished belongs in the same corner at the same size whichever
+ * way it finished, and two copies of that geometry is two chances for
+ * one of them to drift.
+ */
+function CornerBadge({
+  tint,
+  size,
+  children,
+}: {
+  /** Uniwind background class, which is what makes the badge theme-aware. */
+  tint: string
+  size: number
+  children: ReactNode
+}) {
   return (
     <View
-      className="border-background bg-success absolute items-center justify-center rounded-full"
+      className={`border-background absolute items-center justify-center rounded-full ${tint}`}
       style={{
         right: -Math.round(size * 0.15),
         bottom: -Math.round(size * 0.15),
@@ -170,62 +186,58 @@ function CompletedBadge({ size }: { size: number }) {
       }}
     >
       <Svg width={size * 0.65} height={size * 0.65} viewBox="0 0 24 24">
-        <Path
-          d="M20 6 9 17l-5-5"
-          stroke="#0e0f10"
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
+        {children}
       </Svg>
     </View>
   )
 }
 
+/** Green circle with a tick. */
+function CompletedBadge({ size }: { size: number }) {
+  return (
+    <CornerBadge tint="bg-success" size={size}>
+      <Path
+        d="M20 6 9 17l-5-5"
+        stroke="#0e0f10"
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </CornerBadge>
+  )
+}
+
 /**
- * Red circle with an exclamation, bottom-right.
+ * Red circle with an exclamation.
  *
- * Shares the completed badge's corner and geometry, and its border
- * stands in for the desktop's box-shadow ring the same way. The mark is
- * tinted from the palette rather than a literal, so unlike the two
- * badges above it this one is correct in the light theme too.
+ * Static where `awaiting` breathes: an error is not waiting on you. The
+ * mark is tinted from the palette rather than a literal, so unlike the
+ * two badges beside it this one is correct in the light theme too.
  */
 function ErrorBadge({ size }: { size: number }) {
   const palette = usePalette()
   return (
-    <View
-      className="border-background bg-destructive absolute items-center justify-center rounded-full"
-      style={{
-        right: -Math.round(size * 0.15),
-        bottom: -Math.round(size * 0.15),
-        width: size,
-        height: size,
-        borderRadius: size,
-        borderWidth: 1.5,
-      }}
-    >
-      <Svg width={size * 0.65} height={size * 0.65} viewBox="0 0 24 24">
-        <Path
-          d="M12 6.5v7"
-          stroke={palette.background}
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {/* Zero-length, so the round cap draws a dot at the bar's own
-            stroke weight rather than mixing in a filled circle. */}
-        <Path
-          d="M12 17.6h.01"
-          stroke={palette.background}
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      </Svg>
-    </View>
+    <CornerBadge tint="bg-destructive" size={size}>
+      <Path
+        d="M12 6.5v7"
+        stroke={palette.background}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      {/* Zero-length, so the round cap draws a dot at the bar's own
+          stroke weight rather than mixing in a filled circle. */}
+      <Path
+        d="M12 17.6h.01"
+        stroke={palette.background}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </CornerBadge>
   )
 }
 

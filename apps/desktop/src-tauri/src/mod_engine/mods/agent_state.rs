@@ -18,11 +18,15 @@
 //! event arrives. The arbiter (`effective_state`) is a pure function.
 //!
 //! Frontend contract: emits `("agent_turn", "agent_state_changed",
-//! { state, message? })` with `state ∈ {idle, in-progress, awaiting,
-//! completed, error}`.
+//! { state, message?, kind?, title?, progress?, children? })` with
+//! `state ∈ {idle, in-progress, awaiting, completed, error}`, whenever the
+//! state or any of the detail beside it changes. A notification fires on the
+//! state edge alone.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -51,7 +55,7 @@ const MAX_WIRE_CHILDREN: usize = 16;
 
 // ─── State model ──────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum AgentState {
     Idle,
     Working,
@@ -117,15 +121,8 @@ impl AgentState {
 struct PsRecord {
     state: AgentState,
     kind: Option<PsKind>,
-    /// Identity the agent claims. Read by nothing yet: the tab already knows
-    /// which agent occupies it from process detection, and a child inherits
-    /// that. Kept because the spec lets a child name a different app.
-    #[allow(dead_code)]
-    app: Option<String>,
-    #[allow(dead_code)]
     title: Option<String>,
     msg: Option<String>,
-    #[allow(dead_code)]
     progress: Option<u8>,
     /// The last non-empty `msg` this record carried during the current turn.
     ///
@@ -183,6 +180,8 @@ struct TabState {
 
     // last state pushed to the frontend
     emitted: Option<AgentState>,
+    // fingerprint of the detail pushed alongside it
+    emitted_detail: Option<u64>,
 }
 
 impl TabState {
@@ -202,6 +201,7 @@ impl TabState {
             prompt_returned: false,
             last_activity: now,
             emitted: None,
+            emitted_detail: None,
         }
     }
 
@@ -250,12 +250,15 @@ impl TabState {
             (false, Some(msg)) => Some(msg),
             (false, None) => previous.and_then(|p| p.last_msg.clone()),
         };
+        // `report.app` is deliberately dropped. The tab already knows which
+        // agent occupies it from process detection, and every surface draws a
+        // subagent as its ancestor, so a second claim of identity per record
+        // would only be a value nothing reads.
         self.ps.insert(
             key,
             PsRecord {
                 state,
                 kind: report.kind,
-                app: report.app,
                 title: report.title,
                 msg: report.msg,
                 progress: report.progress,
@@ -386,6 +389,7 @@ impl TabState {
         self.ps.clear();
         self.prompt_returned = false;
         self.emitted = None;
+        self.emitted_detail = None;
         // Drop any half-parsed OSC sequence so bytes buffered at agent exit
         // cannot leak into the next session's parse.
         self.parser = OscParser::new();
@@ -455,8 +459,43 @@ fn is_interrupt_key(data: &[u8]) -> bool {
     matches!(data, [0x1b] | [0x03])
 }
 
-/// Recompute the effective state and, if it changed, push it to the frontend
-/// and fire a notification. Shared by the sync callbacks and the reconcile tick.
+/// Everything the frontend payload carries past the state itself, reduced to
+/// one comparable value.
+///
+/// Over the records rather than over the JSON they serialise to, because a
+/// child's `updatedAt` is a wall clock derived from the tick's own instant:
+/// hashing the payload would see a new value every tick and emit forever.
+///
+/// The root record is left out on purpose. Whatever of it the payload carries
+/// has already been resolved into `detail`, and hashing it again would make an
+/// unchanged turn look different every time the agent revises a field the
+/// winner is not reading.
+fn detail_fingerprint(detail: &Detail, records: &HashMap<String, PsRecord>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    detail.message.hash(&mut hasher);
+    detail.title.hash(&mut hasher);
+    detail.kind.map(PsKind::slug).hash(&mut hasher);
+    detail.progress.hash(&mut hasher);
+    // Sorted, because a HashMap hands them over in whatever order it likes and
+    // the same set of records must fingerprint the same way twice.
+    let mut ids: Vec<&String> = records.keys().filter(|id| !id.is_empty()).collect();
+    ids.sort_unstable();
+    for id in ids {
+        let Some(record) = records.get(id) else { continue };
+        id.hash(&mut hasher);
+        record.state.hash(&mut hasher);
+        record.title.hash(&mut hasher);
+        record.msg.hash(&mut hasher);
+        record.last_msg.hash(&mut hasher);
+        record.progress.hash(&mut hasher);
+        record.kind.map(PsKind::slug).hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Recompute the effective state and push what changed. The frontend gets an
+/// update when the state or the detail moved; a notification fires only on a
+/// state edge. Shared by the sync callbacks and the reconcile tick.
 fn reconcile(
     st: &mut TabState,
     emitter: &AsyncEmitter,
@@ -467,12 +506,14 @@ fn reconcile(
     let Some(agent_id) = st.agent_id.clone() else { return };
 
     let eff = effective_state(&st.inputs(), now);
-    if st.emitted == Some(eff) {
+    let detail = st.detail_for(eff);
+    let fingerprint = detail_fingerprint(&detail, &st.ps);
+    let state_changed = st.emitted != Some(eff);
+    if !state_changed && st.emitted_detail == Some(fingerprint) {
         return;
     }
     st.emitted = Some(eff);
-
-    let detail = st.detail_for(eff);
+    st.emitted_detail = Some(fingerprint);
 
     let mut data = serde_json::json!({ "state": eff.wire() });
     if let Some(m) = &detail.message {
@@ -493,6 +534,13 @@ fn reconcile(
     }
     emitter.emit("agent_turn", "agent_state_changed", data);
 
+    // Deliberately not paired with the emit above. A notification is an
+    // interruption and belongs to a state edge; a detail change is neither,
+    // and firing on one would repeat the same alert for every status line the
+    // agent revises inside one turn.
+    if !state_changed {
+        return;
+    }
     if let Some(svc) = notifications {
         svc.clone().maybe_notify(
             emitter.tab_id.clone(),
@@ -919,7 +967,6 @@ mod tests {
         PsRecord {
             state,
             kind: None,
-            app: None,
             title: None,
             msg: None,
             progress: None,
@@ -1059,7 +1106,6 @@ mod tests {
             now,
         );
         assert_eq!(st.ps[""].msg.as_deref(), Some("Counting files in directory"));
-        assert_eq!(st.ps[""].app.as_deref(), Some("claude-code"));
 
         // The root re-reports working with no msg, exactly as captured.
         st.apply_program_status(report("state=working:app=claude-code"), now);
@@ -1446,6 +1492,72 @@ mod tests {
 
         m.on_output(b"\x1b]7501;state=error:app=claude-code\x07", &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["error"]);
+    }
+
+    #[test]
+    fn a_subagent_inside_one_working_state_still_reaches_the_frontend() {
+        const CAPTURE: &[u8] =
+            include_bytes!("../../../tests/fixtures/osc7501/raw/claude-subagent.osc");
+
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        drain_payloads(&mut rx);
+
+        let mut payloads = Vec::new();
+        for seq in sequences(CAPTURE) {
+            m.on_output(&seq, &h.ctx("proj:tab-1"));
+            payloads.extend(drain_payloads(&mut rx));
+        }
+
+        // The whole subagent appears and is cleared inside one unchanged
+        // `in-progress`, so an emit gated on the state alone would have said
+        // nothing about it at any point in the turn.
+        let with_children: Vec<&serde_json::Value> =
+            payloads.iter().filter(|p| p.get("children").is_some()).collect();
+        assert!(!with_children.is_empty(), "the subagent reached the frontend");
+        for payload in &with_children {
+            assert_eq!(payload["state"], "in-progress", "all inside one working state");
+            let children = payload["children"].as_array().expect("an array");
+            assert_eq!(children.len(), 1);
+            assert_eq!(children[0]["title"], "Count files in directory");
+        }
+
+        // And so does its removal, or the row would hang around until the
+        // next state edge.
+        assert!(
+            payloads
+                .iter()
+                .rev()
+                .any(|p| p["state"] == "in-progress" && p.get("children").is_none()),
+            "the clear reached the frontend too"
+        );
+
+        // The states the tab passes through are what they were before the
+        // detail channel existed.
+        let states: Vec<&str> = payloads.iter().filter_map(|p| p["state"].as_str()).collect();
+        assert_eq!(states.first(), Some(&"in-progress"));
+        assert_eq!(states.last(), Some(&"completed"));
+        assert_eq!(states.iter().filter(|s| **s == "completed").count(), 1);
+    }
+
+    #[test]
+    fn a_report_that_changes_nothing_emits_nothing() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        drain_payloads(&mut rx);
+
+        const REPORT: &[u8] = b"\x1b]7501;state=working:app=claude-code:msg=aGk=\x07";
+        m.on_output(REPORT, &h.ctx("proj:tab-1"));
+        assert_eq!(drain_payloads(&mut rx).len(), 1);
+
+        // An agent re-sending the same thing, or the reconcile tick running
+        // over an unchanged tab, must not become a stream of frontend updates.
+        m.on_output(REPORT, &h.ctx("proj:tab-1"));
+        assert!(drain_payloads(&mut rx).is_empty());
     }
 
     #[test]

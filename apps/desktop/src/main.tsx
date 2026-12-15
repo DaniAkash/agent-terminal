@@ -6,6 +6,7 @@ import { startCwdPersist } from '@/modules/mods/cwd-persist'
 import { startModListener } from '@/modules/mods/mod-listener'
 import { startNotificationsBridge } from '@/modules/notifications/notificationsBridge'
 import { syncNotificationsEnabledToBackend } from '@/modules/notifications/preferences'
+import { initHomeDir } from '@/modules/stores/$homeDir'
 import { initNavigation } from '@/modules/stores/$navigation'
 import { $projects } from '@/modules/stores/$projects'
 import { initSidebarViewFromStorage } from '@/modules/stores/$sidebarView'
@@ -54,6 +55,9 @@ async function bootstrap() {
   await installMobileOpsListener()
 
   initNavigation()
+  // Not awaited: the sidebar preview shows a full path until it lands and a
+  // shortened one afterwards, which is not worth delaying first paint for.
+  void initHomeDir()
   initThemeFromStorage()
   initSidebarVisibleFromStorage()
   initSidebarViewFromStorage()

@@ -27,6 +27,44 @@ export type AgentGlyphState =
 /** The dot drawn for a plain shell tab, which has no brand mark. */
 export type ShellDot = 'running' | 'done' | 'error' | 'idle'
 
+/** Why a waiting agent is waiting, when it names a reason. */
+export type AgentBlockedKind = 'permission' | 'question' | 'auth'
+
+/**
+ * One subagent, in the words its parent reported it with.
+ *
+ * `state` is the badge vocabulary rather than the wire one: a subagent
+ * never goes through the desktop's collapse onto `WireTabState`, so it
+ * arrives already in the words the state engine emits.
+ */
+export interface AgentChildReport {
+  /** The agent's own id for the record. Random per run, never stable. */
+  id: string
+  state: AgentGlyphState
+  /** The agent's own short label for this piece of work. */
+  title?: string | undefined
+  msg?: string | undefined
+  progress?: number | undefined
+  /** Epoch ms of the record's last report. */
+  updatedAt: number
+}
+
+/**
+ * What an agent last said about its own turn, beyond the one state word.
+ *
+ * Every field is optional and means "it did not say", never "it has
+ * none": only the agents that report program status can fill any of it.
+ */
+export interface AgentReport {
+  kind?: AgentBlockedKind | undefined
+  title?: string | undefined
+  /** One-line status, in the agent's words. */
+  msg?: string | undefined
+  progress?: number | undefined
+  /** Subagents, most recently reported first. */
+  children?: readonly AgentChildReport[] | undefined
+}
+
 /** Brand colours for one agent. Fixed values: these are brand marks, not theme. */
 export interface AgentBrand {
   /** Mark tint. */

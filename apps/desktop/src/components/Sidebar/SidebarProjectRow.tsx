@@ -276,7 +276,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             strategy={verticalListSortingStrategy}
           >
             {orderedTabs.map((t) => (
-              <SidebarTabItem key={t.id} tab={t} projectId={project.id} />
+              <SidebarTabItem key={t.id} tab={t} project={project} />
             ))}
           </SortableContext>
         </DndContext>
