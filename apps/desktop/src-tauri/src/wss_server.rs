@@ -158,6 +158,7 @@ fn handle_register_push(
         device_id,
         &body.token,
         &body.platform,
+        &body.app_version,
         body.delay_seconds,
         body.redact_names,
     ) {

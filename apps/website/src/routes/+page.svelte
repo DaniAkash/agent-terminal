@@ -410,7 +410,7 @@ async function copyInstall() {
         </summary>
         <p>
           Claude Code, Codex CLI, and opencode are supported. Amp, Kilo Code,
-          Kimi CLI, and Mastra are experimental. Install each agent separately.
+          Kimi Code, and Mastra are experimental. Install each agent separately.
           <a href="/agents">See all integrations</a>.
         </p>
       </details>

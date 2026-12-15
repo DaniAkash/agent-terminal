@@ -77,23 +77,27 @@ Always-on context for the focused tab — refreshed every couple of seconds, nev
 
 ### Supported agents
 
-| Agent | Status |
+Most agents now tell the terminal what they are doing. They emit the **OSC 7501 program status protocol** on the stream the terminal already owns, so Agent Terminal reads their state directly: nothing to install, no config file of yours to edit, nothing leaving your machine.
+
+| Agent | How state arrives |
 |---|---|
-| [Claude Code](https://claude.ai/code) | ✅ Supported |
-| [Codex CLI](https://github.com/openai/codex) | ✅ Supported |
-| [opencode](https://github.com/sst/opencode) | ✅ Supported |
-| [Amp](https://ampcode.com) | 🧪 Experimental |
-| [Kilo Code](https://kilo.ai) | 🧪 Experimental |
-| [Kimi CLI](https://www.kimi.com) | 🧪 Experimental |
-| [Mastra](https://mastra.ai) | 🧪 Experimental |
+| [Claude Code](https://claude.ai/code) | ✅ Reports its own state |
+| [Codex CLI](https://github.com/openai/codex) | ✅ Reports its own state |
+| [opencode](https://github.com/sst/opencode) | ✅ Reports its own state |
+| [Amp](https://ampcode.com) | ✅ Reports its own state |
+| [Kimi Code](https://www.kimi.com) | ✅ Reports its own state |
+| [Kilo Code](https://kilo.ai) | 🧪 Hook integration |
+| [Mastra](https://mastra.ai) | 🧪 Hook integration |
 | [Cursor](https://www.cursor.com) | 🔜 Planned |
 | [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned |
-| [Factory Droid](https://factory.ai) | 🔜 Planned |
-| [Qoder](https://qoder.com) | 🔜 Planned |
 
-**Status key:** ✅ Supported = primary, well tested. 🧪 Experimental = detection works, still being tested. 🔜 Planned = coming soon.
+**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet.
 
-Want support for another agent? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
+**The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
+
+What being on the list adds is polish, not capability: the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. A brand mark is not on that list, because artwork is matched on the name a program reports and needs no entry here at all; several of the programs above already wear their own. Anything with no artwork falls back to a generic sparkle, which costs it nothing else.
+
+Want your agent on the list, or found one the badge gets wrong? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
 
 ### Find your way back
 `Cmd+P` opens a switcher for your recently used tabs — type a few letters, hit Enter, you're there.
@@ -138,8 +142,8 @@ If you're interested, [open an issue](https://github.com/DaniAkash/agent-termina
 Already shipped:
 - ✅ Project-scoped workspaces with persistent tabs
 - ✅ Live status bar (process, git, cwd, ports, model)
-- ✅ Claude Code, Codex, and opencode detection and agent badges
-- ✅ Agent turn detection (idle / in-progress / awaiting / done)
+- ✅ Agent detection and badges for any program that reports its own state
+- ✅ Agent turn detection (idle / in-progress / awaiting / done / error)
 - ✅ Keyboard shortcuts
 - ✅ Universal macOS binary (Apple Silicon + Intel)
 - ✅ Theme toggle with light / dark / system support

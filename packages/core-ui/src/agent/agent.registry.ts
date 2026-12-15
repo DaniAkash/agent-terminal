@@ -38,7 +38,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   kimi: {
     color: '#027aff',
     glow: 'rgba(2,122,255,0.5)',
-    displayName: 'Kimi CLI',
+    displayName: 'Kimi Code',
     fullPermissionFlags: [],
   },
   amp: {
@@ -51,6 +51,54 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
     color: '#e6e8eb',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Mastra',
+    fullPermissionFlags: [],
+  },
+  'qwen-code': {
+    color: '#615ced',
+    glow: 'rgba(97,92,237,0.5)',
+    displayName: 'Qwen Code',
+    fullPermissionFlags: [],
+  },
+  fx: {
+    color: '#e6e8eb',
+    glow: 'rgba(230,232,235,0.45)',
+    displayName: 'fx',
+    fullPermissionFlags: [],
+  },
+  'docker-agent': {
+    color: '#008fe2',
+    glow: 'rgba(0,143,226,0.5)',
+    displayName: 'Docker Agent',
+    fullPermissionFlags: [],
+  },
+  vibe: {
+    color: '#ee792f',
+    glow: 'rgba(238,121,47,0.5)',
+    displayName: 'Mistral Vibe',
+    fullPermissionFlags: [],
+  },
+  openclaw: {
+    color: '#ff4d4d',
+    glow: 'rgba(255,77,77,0.5)',
+    displayName: 'OpenClaw',
+    fullPermissionFlags: [],
+  },
+  pi: {
+    color: '#4d9abf',
+    glow: 'rgba(77,154,191,0.5)',
+    displayName: 'Pi',
+    fullPermissionFlags: [],
+  },
+  grok: {
+    color: '#e6e8eb',
+    glow: 'rgba(230,232,235,0.45)',
+    displayName: 'Grok Build',
+    fullPermissionFlags: [],
+  },
+  antigravity: {
+    color: '#3186ff',
+    glow: 'rgba(49,134,255,0.5)',
+    displayName: 'Antigravity CLI',
     fullPermissionFlags: [],
   },
 }

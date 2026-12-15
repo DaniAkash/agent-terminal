@@ -1,4 +1,4 @@
-import type { TabVisual } from '../agent/agent.types'
+import type { AgentReport, TabVisual } from '../agent/agent.types'
 
 /**
  * One session, in the shape both apps can produce and neither has to
@@ -29,6 +29,13 @@ export interface SessionNode {
   lastActiveAt?: number | undefined
   isCurrent: boolean
   visual: TabVisual
+  /**
+   * Where the session is, for the surfaces that show more than a name.
+   * Absent for a session whose shell has not reported one yet.
+   */
+  cwd?: string | undefined
+  /** What the agent said about its own turn, for the agents that can. */
+  report?: AgentReport | undefined
 }
 
 /** A session in a flat, recency-ordered list. */

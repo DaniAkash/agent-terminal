@@ -11,7 +11,7 @@ import {
 import { Icon } from '@/components/ui/Icon'
 import { NewProjectSheet } from '@/screens/projects/NewProjectSheet'
 import { NewTabSheet } from '@/screens/projects/NewTabSheet'
-import { SwitcherRowItem } from './SwitcherRow'
+import { SwitcherChildRowItem, SwitcherRowItem } from './SwitcherRow'
 import { SwitcherViewToggle } from './SwitcherViewToggle'
 import { useSwitcherData } from './switcher.data'
 import { type SwitcherItem, switcherItemKey } from './switcher.list'
@@ -77,6 +77,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
         now={now}
         onOpen={open}
         onMenu={openRowMenu}
+        onDetails={openDetails}
         onToggle={toggle}
         isCollapsed={isCollapsed}
         onNewSession={setNewSessionIn}
@@ -172,6 +173,7 @@ function SwitcherItemRow({
   now,
   onOpen,
   onMenu,
+  onDetails,
   onToggle,
   isCollapsed,
   onNewSession,
@@ -180,6 +182,7 @@ function SwitcherItemRow({
   now: number
   onOpen: (node: SessionNode) => void
   onMenu: (node: SessionNode) => void
+  onDetails: (node: SessionNode) => void
   onToggle: (
     group: Extract<SwitcherItem, { type: 'workspace' }>['group'],
   ) => void
@@ -207,13 +210,28 @@ function SwitcherItemRow({
     )
   }
 
+  if (item.type === 'child') {
+    return (
+      <SwitcherChildRowItem
+        parent={item.parent}
+        child={item.child}
+        now={now}
+        onPress={() => onOpen(item.parent)}
+      />
+    )
+  }
+
   return (
     <SwitcherRowItem
       node={item.node}
       now={now}
       variant={item.variant}
       onPress={() => onOpen(item.node)}
-      onLongPress={() => onMenu(item.node)}
+      // The long press goes straight to the detail sheet rather than to the
+      // menu the button opens. A gesture that takes a beat to complete
+      // should land on the thing you were reaching for, and the menu stays
+      // one tap away on the control that advertises it.
+      onLongPress={() => onDetails(item.node)}
       onMenu={() => onMenu(item.node)}
     />
   )

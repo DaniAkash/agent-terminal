@@ -287,7 +287,7 @@ fn kimi() -> Result<Credential, CollectionError> {
     .any(|k| std::env::var_os(k).is_some())
     {
         return Err(missing(
-            "Kimi CLI endpoint overrides cannot be used with the default usage source.",
+            "Kimi Code endpoint overrides cannot be used with the default usage source.",
         ));
     }
     let root = provider_home("KIMI_CODE_HOME", ".kimi-code")?;

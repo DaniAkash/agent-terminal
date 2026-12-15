@@ -18,6 +18,7 @@ mod mod_engine;
 #[doc(hidden)]
 pub use mod_engine::{CwdTable, ModEngineHandle};
 mod notifications;
+pub mod program_status;
 pub mod push;
 // pub so integration tests can construct a bare PtyMap without a full
 // PtyHandle harness (tests only need the map's shape for ServerState).
@@ -58,7 +59,7 @@ pub mod mdns;
 mod usage;
 pub mod wss_server;
 
-use hook_config::ensure_hooks_installed;
+use hook_config::{ensure_hooks_installed, migrate_away_from_hooks};
 use hook_server::start_hook_server;
 use mod_engine::{
     ModEngine,
@@ -376,6 +377,11 @@ pub fn run() {
             // Silently install/verify agent hook configs at every launch.
             // Runs in the background — never blocks startup, never crashes the app.
             tauri::async_runtime::spawn(ensure_hooks_installed());
+
+            // Retire the hook entries of the agents that now report their own
+            // state over OSC 7501. One pass per install, same background
+            // contract as the installer.
+            tauri::async_runtime::spawn(migrate_away_from_hooks());
 
             // Notification service — single owner of OS notifications.
             // Backend swaps at compile time: tauri-plugin-notification in dev

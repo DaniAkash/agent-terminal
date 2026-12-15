@@ -4,6 +4,7 @@ import type { Project } from '@/screens/workspace/workspace.types'
 import {
   type AgentStateStamp,
   buildSyncPayload,
+  clipForWire,
   resolveSyncAgentIdentity,
   resolveSyncAgentState,
   stampAgentStates,
@@ -206,6 +207,65 @@ describe('resolveSyncAgentIdentity', () => {
   test('an agent without the flag reports false rather than nothing', () => {
     const m = meta({ type: 'agent', agentId: 'codex', agentCmd: 'codex' })
     expect(resolveSyncAgentIdentity(m).fullPermissions).toBe(false)
+  })
+})
+
+describe('clipForWire', () => {
+  test('leaves a line that already fits, clips one that does not', () => {
+    expect(clipForWire(undefined)).toBeUndefined()
+    expect(clipForWire('Counting files')).toBe('Counting files')
+    expect(clipForWire('x'.repeat(500))?.length).toBe(200)
+  })
+
+  // Astral characters are two UTF-16 units each, so a naive slice can cut
+  // one in half and put a lone surrogate on the wire.
+  test('never splits a surrogate pair', () => {
+    expect(clipForWire('🚀'.repeat(10), 5)).toBe('🚀🚀🚀🚀🚀')
+  })
+})
+
+describe('buildSyncPayload agent report', () => {
+  const reporting: Record<string, TabMeta> = {
+    'p1:t1': meta({
+      type: 'agent',
+      agentState: 'awaiting',
+      agentMessage: 'x'.repeat(400),
+      agentKind: 'permission',
+      agentTitle: 'Count files in directory',
+      agentProgress: 40,
+      agentChildren: [
+        {
+          id: 'a3170343c86b73e4d',
+          state: 'in-progress',
+          title: 'Count files in directory',
+          msg: 'y'.repeat(400),
+          updatedAt: 1_700_000_000_123,
+        },
+      ],
+    }),
+  }
+
+  test('carries the report, clipping the tab line and every child one', () => {
+    const [project] = buildSyncPayload(projects, reporting, {}, {})
+    expect(project?.tabs[0]).toMatchObject({
+      agentKind: 'permission',
+      agentTitle: 'Count files in directory',
+      agentProgress: 40,
+    })
+    expect(project?.tabs[0]?.agentMsg?.length).toBe(200)
+    expect(project?.tabs[0]?.agentChildren?.[0]).toMatchObject({
+      id: 'a3170343c86b73e4d',
+      state: 'in-progress',
+      updatedAt: 1_700_000_000_123,
+    })
+    expect(project?.tabs[0]?.agentChildren?.[0]?.msg?.length).toBe(200)
+  })
+
+  test('a tab whose agent reported nothing sends none of the fields', () => {
+    const [project] = buildSyncPayload(projects, {}, {}, {})
+    expect(project?.tabs[0]?.agentKind).toBeUndefined()
+    expect(project?.tabs[0]?.agentMsg).toBeUndefined()
+    expect(project?.tabs[0]?.agentChildren).toBeUndefined()
   })
 })
 

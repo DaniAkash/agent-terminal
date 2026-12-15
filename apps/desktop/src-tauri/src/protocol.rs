@@ -546,6 +546,53 @@ pub struct TabSummary {
     #[typeshare(serialized_as = "Option<u32>")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_active_at: Option<u64>,
+    /// Why an `awaiting` agent is waiting: "permission", "question" or
+    /// "auth". Only the agents that report OSC 7501 program status can
+    /// say, so absent means "it did not name a reason", never "no
+    /// reason".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_kind: Option<String>,
+    /// The agent's own short label for what it is doing. A subagent
+    /// titles itself; a root agent usually does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_title: Option<String>,
+    /// One-line status in the agent's own words, truncated for the wire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_msg: Option<String>,
+    /// Completion percent, when the agent reports one.
+    #[typeshare(serialized_as = "Option<u32>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_progress: Option<u8>,
+    /// Subagents running under this tab, most recently updated first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_children: Vec<AgentChild>,
+}
+
+/// One subagent record under a tab.
+///
+/// Flat rather than nested: `id` is the agent's own slash-separated path,
+/// so depth is recoverable from the id and a renderer can group by it
+/// without the wire carrying a tree it would have to walk.
+#[typeshare]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentChild {
+    /// Slash-nested record id, as the agent sent it. Random per run for
+    /// Claude Code, structured for Codex, and never stable across turns.
+    pub id: String,
+    /// Same vocabulary as `TabSummary.agent_state`.
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub msg: Option<String>,
+    #[typeshare(serialized_as = "Option<u32>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    /// Epoch ms of the record's last report, so a client can show its age
+    /// without a clock of its own.
+    #[typeshare(serialized_as = "u32")]
+    #[serde(alias = "updatedAt")]
+    pub updated_at: u64,
 }
 
 #[typeshare]

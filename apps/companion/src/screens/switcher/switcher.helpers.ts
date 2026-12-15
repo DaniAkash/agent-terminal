@@ -1,4 +1,8 @@
 import {
+  type AgentBlockedKind,
+  type AgentChildReport,
+  type AgentGlyphState,
+  type AgentReport,
   ageBuckets,
   groupByWorkspace,
   orderByRecency,
@@ -8,7 +12,11 @@ import {
   toRecentRows,
   type WorkspaceGroup,
 } from '@agent-terminal/core-ui'
-import type { ProjectSummary } from '@/modules/wss/protocol.gen'
+import type {
+  AgentChild,
+  ProjectSummary,
+  TabSummary,
+} from '@/modules/wss/protocol.gen'
 import { sessionLabel } from '@/screens/tab/tab-label.helpers'
 import { tabVisualFor } from '@/screens/tab/tab-status.helpers'
 
@@ -43,10 +51,72 @@ export function toSessionNodes(
         lastActiveAt: tab.last_active_at,
         isCurrent,
         visual: tabVisualFor(tab, now, isCurrent),
+        cwd: tab.cwd ?? tab.last_cwd,
+        report: agentReport(tab),
       })
     }
   }
   return nodes
+}
+
+/**
+ * What the agent said about its own turn, gathered off the summary.
+ *
+ * `TabSummary` carries the report as five sibling fields because that is
+ * the shape the wire has; the shared model wants one value, so a surface
+ * can ask whether the agent said anything at all in one place rather than
+ * five. Undefined means it said nothing, which is every agent that does
+ * not report program status.
+ */
+function agentReport(tab: TabSummary): AgentReport | undefined {
+  const report: AgentReport = {
+    kind: asBlockedKind(tab.agent_kind),
+    title: tab.agent_title,
+    msg: tab.agent_msg,
+    progress: tab.agent_progress,
+    children: tab.agent_children?.map(childReport),
+  }
+  return Object.values(report).some((value) => value !== undefined)
+    ? report
+    : undefined
+}
+
+function childReport(child: AgentChild): AgentChildReport {
+  return {
+    id: child.id,
+    state: asGlyphState(child.state),
+    title: child.title,
+    msg: child.msg,
+    progress: child.progress,
+    updatedAt: child.updated_at,
+  }
+}
+
+const BLOCKED_KINDS: readonly string[] = ['permission', 'question', 'auth']
+const GLYPH_STATES: readonly string[] = [
+  'idle',
+  'in-progress',
+  'awaiting',
+  'completed',
+  'error',
+]
+
+/**
+ * Both of these arrive as plain strings, and a newer desktop can name a
+ * reason or a state this build has never heard of. An unknown reason is
+ * no reason and an unknown state is idle, neither of which takes out a
+ * list the user is trying to scroll.
+ */
+function asBlockedKind(
+  value: string | undefined,
+): AgentBlockedKind | undefined {
+  return value !== undefined && BLOCKED_KINDS.includes(value)
+    ? (value as AgentBlockedKind)
+    : undefined
+}
+
+function asGlyphState(value: string): AgentGlyphState {
+  return GLYPH_STATES.includes(value) ? (value as AgentGlyphState) : 'idle'
 }
 
 /** The flat recency list, with sessions never opened dropped. */

@@ -1,4 +1,10 @@
-import type { SessionNode } from '@agent-terminal/core-ui'
+import {
+  type AgentChildReport,
+  childLabel,
+  childStatus,
+  childVisual,
+  type SessionNode,
+} from '@agent-terminal/core-ui'
 import { Pressable, Text, View } from 'react-native'
 import { Icon } from '@/components/ui/Icon'
 import { DangerBadge } from '@/screens/tab/DangerBadge'
@@ -11,8 +17,9 @@ interface SwitcherRowProps {
   now: number
   variant: RowVariant
   onPress: () => void
+  /** The session's detail, which is where the gesture is reaching. */
   onLongPress: () => void
-  /** Same menu as the long press, reachable without knowing it exists. */
+  /** The menu, on a control that can be found by looking. */
   onMenu: () => void
 }
 
@@ -55,9 +62,9 @@ export function SwitcherRowItem({
           pinned={pinned}
         />
       </Pressable>
-      {/* A visible way into the workspace and the session details. The long
-          press reaches the same menu, but a gesture with no affordance is
-          not an entry point: it cannot be found by looking. */}
+      {/* A visible way into the workspace and the session details. A
+          gesture with no affordance is not an entry point: it cannot be
+          found by looking, so the menu lives on something that can. */}
       <Pressable
         onPress={onMenu}
         accessibilityRole="button"
@@ -68,6 +75,51 @@ export function SwitcherRowItem({
         <Icon name="ellipsis-vertical" size={16} />
       </Pressable>
     </View>
+  )
+}
+
+/**
+ * One subagent, under the session that launched it.
+ *
+ * Indented by padding rather than by a nested container, exactly as a
+ * tree row already is, so the flattened list stays flat. Tapping it opens
+ * the session: a subagent is not somewhere you can navigate to, and a row
+ * that looks like the others and does nothing reads as broken.
+ */
+export function SwitcherChildRowItem({
+  parent,
+  child,
+  now,
+  onPress,
+}: {
+  parent: SessionNode
+  child: AgentChildReport
+  now: number
+  onPress: () => void
+}) {
+  if (parent.visual.kind !== 'agent') return null
+  const label = childLabel(child)
+  const status = childStatus(child, relativeAge(child.updatedAt, now))
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${status}, under ${parent.label}`}
+      className="flex-row items-center gap-3 rounded-lg py-2 pr-2 pl-9 active:opacity-60"
+    >
+      <View className="h-3.5 w-3.5 items-center justify-center">
+        <SessionGlyph visual={childVisual(parent.visual, child)} size={11} />
+      </View>
+      <View className="flex-1">
+        <Text numberOfLines={1} className="text-foreground text-xs">
+          {label}
+        </Text>
+        <Text numberOfLines={1} className="text-muted-foreground text-[11px]">
+          {status}
+        </Text>
+      </View>
+    </Pressable>
   )
 }
 

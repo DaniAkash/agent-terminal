@@ -66,39 +66,55 @@ pub fn channel_for(state: &str) -> &'static str {
     }
 }
 
+/// Everything about one send that is derived per device rather than held on
+/// the pending: the rendered text, and the signed envelope around it.
+pub struct Envelope<'a> {
+    pub title: &'a str,
+    pub subtitle: Option<&'a str>,
+    pub body: &'a str,
+    pub state: &'a str,
+    /// Only ever `Some` at v2 or above; the caller drops it for a phone that
+    /// would not know the field.
+    pub kind: Option<&'a str>,
+    pub version: u32,
+    pub signature: &'a str,
+}
+
 pub fn build_message(
     token: &str,
     pending: &Pending,
     device: &DevicePrefs,
-    title: &str,
-    subtitle: Option<&str>,
-    body: &str,
-    state: &str,
-    signature: &str,
+    envelope: Envelope<'_>,
 ) -> ExpoMessage {
+    let Envelope { title, subtitle, body, state, kind, version, signature } = envelope;
     let key = format!("tab:{}", pending.composite_tab_id);
     let ios = device.is_ios();
     let high = matches!(state, "awaiting" | "error");
+
+    // Routing payload: opaque ids and categories only, so it stays safe to
+    // send even with redaction on, and the phone never has to parse display
+    // text to decide where to go. `v` lets an older phone refuse a future
+    // shape rather than mis-route it.
+    let mut data = serde_json::json!({
+        "v": version,
+        "deviceId": device.device_id,
+        "projectId": pending.project_id,
+        "tabId": pending.tab_id_in_project,
+        "state": state,
+        "agentId": pending.agent_id,
+        "firedAt": pending.fired_at_wall,
+        "sig": signature,
+    });
+    if let Some(kind) = kind {
+        data["kind"] = serde_json::Value::String(kind.to_string());
+    }
 
     ExpoMessage {
         to: token.to_string(),
         title: title.to_string(),
         subtitle: subtitle.filter(|_| ios).map(str::to_string),
         body: body.to_string(),
-        // Routing payload: opaque ids only, so it stays safe to send
-        // even with redaction on, and the phone never has to parse
-        // display text to decide where to go. `v` lets an older phone
-        // refuse a future shape rather than mis-route it.
-        data: serde_json::json!({
-            "v": super::sign::PAYLOAD_VERSION,
-            "deviceId": device.device_id,
-            "projectId": pending.project_id,
-            "tabId": pending.tab_id_in_project,
-            "state": state,
-            "agentId": pending.agent_id,
-            "firedAt": pending.fired_at_wall,
-            "sig": signature,
-        }),
+        data,
         ttl: TTL_SECONDS,
         priority: if high { "high" } else { "normal" },
         collapse_id: key.clone(),
@@ -261,6 +277,7 @@ mod tests {
             tab_id_in_project: "tab_04".into(),
             agent_id: "claude-code".into(),
             state: AgentNotifyState::Awaiting,
+            kind: None,
             title: "/control-center · control-center".into(),
             subtitle: "Claude Code".into(),
             body: "Allow edit?".into(),
@@ -278,8 +295,21 @@ mod tests {
             token: Some("ExponentPushToken[abc]".into()),
             token_hash: "a".repeat(64),
             platform: platform.into(),
+            app_version: Some("1.6.0".into()),
             delay: Duration::from_secs(180),
             redact_names: false,
+        }
+    }
+
+    fn envelope(state: &str) -> Envelope<'_> {
+        Envelope {
+            title: "t",
+            subtitle: Some("sub"),
+            body: "b",
+            state,
+            kind: None,
+            version: 2,
+            signature: "s",
         }
     }
 
@@ -293,11 +323,15 @@ mod tests {
             "ExponentPushToken[abc]",
             &pending(),
             &device("ios"),
-            "/control-center · control-center",
-            Some("Claude Code"),
-            "Allow edit?",
-            "awaiting",
-            "e26e2e3eabfcdba29c4ccd0a344c037c",
+            Envelope {
+                title: "/control-center · control-center",
+                subtitle: Some("Claude Code"),
+                body: "Allow edit?",
+                state: "awaiting",
+                kind: None,
+                version: 1,
+                signature: "e26e2e3eabfcdba29c4ccd0a344c037c",
+            },
         );
         assert_eq!(
             m.data,
@@ -310,13 +344,55 @@ mod tests {
                 "agentId": "claude-code",
                 "firedAt": 1_762_338_240_000i64,
                 "sig": "e26e2e3eabfcdba29c4ccd0a344c037c",
+            }),
+            "a phone on the old build must still get the shape it knows"
+        );
+    }
+
+    /// The v2 half of the same fixture. The companion parses exactly this.
+    #[test]
+    fn the_v2_data_payload_carries_the_blocked_kind() {
+        let m = build_message(
+            "ExponentPushToken[abc]",
+            &pending(),
+            &device("ios"),
+            Envelope {
+                title: "/control-center · control-center",
+                subtitle: Some("Claude Code"),
+                body: "Allow edit?",
+                state: "awaiting",
+                kind: Some("permission"),
+                version: 2,
+                signature: "2fae707d71a8bf458f6c3ba0731de46b",
+            },
+        );
+        assert_eq!(
+            m.data,
+            serde_json::json!({
+                "v": 2,
+                "deviceId": "e7a1c3f0-2b44-4d19-9c7e-5f0a8b61d204",
+                "projectId": "proj_01HQ",
+                "tabId": "tab_04",
+                "state": "awaiting",
+                "agentId": "claude-code",
+                "firedAt": 1_762_338_240_000i64,
+                "kind": "permission",
+                "sig": "2fae707d71a8bf458f6c3ba0731de46b",
             })
         );
     }
 
+    /// A state with no reason to name leaves the key out rather than
+    /// sending null, which is what the phone's schema expects.
+    #[test]
+    fn a_payload_with_no_kind_omits_the_key() {
+        let m = build_message("t", &pending(), &device("ios"), envelope("completed"));
+        assert!(m.data.get("kind").is_none());
+    }
+
     #[test]
     fn android_gets_a_channel_and_a_tag_but_no_ios_fields() {
-        let m = build_message("t", &pending(), &device("android"), "t", Some("sub"), "b", "awaiting", "s");
+        let m = build_message("t", &pending(), &device("android"), envelope("awaiting"));
         assert_eq!(m.channel_id.as_deref(), Some("agent-awaiting"));
         assert_eq!(m.tag.as_deref(), Some("tab:proj_01HQ:tab_04"));
         assert!(m.thread_id.is_none());
@@ -325,7 +401,7 @@ mod tests {
 
     #[test]
     fn ios_gets_a_thread_and_time_sensitive_but_no_channel() {
-        let m = build_message("t", &pending(), &device("ios"), "t", Some("sub"), "b", "awaiting", "s");
+        let m = build_message("t", &pending(), &device("ios"), envelope("awaiting"));
         assert!(m.channel_id.is_none());
         assert!(m.tag.is_none());
         assert_eq!(m.thread_id.as_deref(), Some("tab:proj_01HQ:tab_04"));
@@ -334,7 +410,7 @@ mod tests {
 
     #[test]
     fn only_awaiting_is_time_sensitive() {
-        let m = build_message("t", &pending(), &device("ios"), "t", Some("sub"), "b", "completed", "s");
+        let m = build_message("t", &pending(), &device("ios"), envelope("completed"));
         assert!(m.interruption_level.is_none());
         assert_eq!(m.priority, "normal");
     }
@@ -342,14 +418,14 @@ mod tests {
     #[test]
     fn awaiting_and_error_are_high_priority() {
         for s in ["awaiting", "error"] {
-            let m = build_message("t", &pending(), &device("ios"), "t", Some("sub"), "b", s, "s");
+            let m = build_message("t", &pending(), &device("ios"), envelope(s));
             assert_eq!(m.priority, "high", "{s}");
         }
     }
 
     #[test]
     fn the_collapse_key_is_the_tab_so_one_tab_never_stacks() {
-        let m = build_message("t", &pending(), &device("ios"), "t", Some("sub"), "b", "awaiting", "s");
+        let m = build_message("t", &pending(), &device("ios"), envelope("awaiting"));
         assert_eq!(m.collapse_id, "tab:proj_01HQ:tab_04");
     }
 
@@ -362,7 +438,7 @@ mod tests {
 
     #[test]
     fn ttl_keeps_a_late_push_from_arriving_at_all() {
-        let m = build_message("t", &pending(), &device("ios"), "t", Some("sub"), "b", "awaiting", "s");
+        let m = build_message("t", &pending(), &device("ios"), envelope("awaiting"));
         assert_eq!(m.ttl, 600);
     }
 
@@ -449,11 +525,7 @@ mod tests {
             "ExponentPushToken[abc]",
             &pending(),
             &device("ios"),
-            "t",
-            Some("sub"),
-            "b",
-            "awaiting",
-            "s",
+            envelope("awaiting"),
         );
 
         let started = Instant::now();

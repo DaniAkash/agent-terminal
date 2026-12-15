@@ -2,6 +2,7 @@ export {
   agentArt,
   deriveTabVisual,
   doneExpiresAt,
+  glyphLabel,
   hasDangerFlag,
 } from './agent/agent.helpers'
 export { AGENT_MARKS } from './agent/agent.marks'
@@ -12,9 +13,12 @@ export {
 } from './agent/agent.registry'
 export {
   type AgentArt,
+  type AgentBlockedKind,
   type AgentBrand,
+  type AgentChildReport,
   type AgentGlyphState,
   type AgentMark,
+  type AgentReport,
   type AgentVisual,
   DONE_LINGER_MS,
   type ShellDot,
@@ -23,6 +27,7 @@ export {
   type WireTabState,
 } from './agent/agent.types'
 export {
+  abbreviatePath,
   cwdBasename,
   makeTabKey,
   rawTabId,
@@ -34,6 +39,14 @@ export {
   orderByRecency,
   toRecentRows,
 } from './sessions/session.order'
+export {
+  childLabel,
+  childStatus,
+  childVisual,
+  PREVIEW_CHILDREN,
+  previewChildren,
+  previewStatus,
+} from './sessions/session.preview'
 export {
   isSessionView,
   SESSION_VIEW_KEY,

@@ -42,9 +42,14 @@ export function canonical(input: {
   projectId: string
   tabId: string
   state: string
+  kind?: string | undefined
   firedAt: number
 }): string {
-  return `v${input.v}|${input.deviceId}|${input.projectId}|${input.tabId}|${input.state}|${input.firedAt}`
+  const base = `v${input.v}|${input.deviceId}|${input.projectId}|${input.tabId}|${input.state}|${input.firedAt}`
+  if (input.v < 2) return base
+  // Empty rather than omitted, so a payload with no kind cannot produce
+  // the same bytes as a shorter field list.
+  return `${base}|${input.kind ?? ''}`
 }
 
 /** `keyHex` is SHA-256 of this device's pairing token, lowercase hex. */

@@ -4,6 +4,11 @@ import { useStore } from '@nanostores/react'
 import { Pin } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
+import {
+  type SessionProject,
+  sessionNode,
+} from '@/components/Sidebar/sidebar.helpers'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
   ContextMenu,
@@ -11,6 +16,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { PreviewCard } from '@/components/ui/preview-card'
 import { cn } from '@/lib/utils'
 import {
   $activeProjectId,
@@ -29,11 +35,17 @@ import type { Tab } from '@/screens/workspace/workspace.types'
 
 export function SidebarTabItem({
   tab,
-  projectId,
+  project,
 }: {
   tab: Tab
-  projectId: string
+  /**
+   * The whole project, not just its id: the hover card names the
+   * workspace a session belongs to, and the session it describes is built
+   * by the same function the flat recency list uses.
+   */
+  project: SessionProject
 }) {
+  const projectId = project.id
   const activeProjectId = useStore($activeProjectId)
   const activeTabsByProject = useStore($activeTabId)
   const allTabMeta = useStore($tabMeta)
@@ -42,6 +54,13 @@ export function SidebarTabItem({
   const tabKey = makeTabKey(projectId, tab.id)
   const tabMeta = allTabMeta[tabKey]
   const [renaming, setRenaming] = useState(false)
+  const node = sessionNode({
+    project,
+    tab,
+    meta: tabMeta,
+    isCurrent: isActive,
+    now: Date.now(),
+  })
 
   const {
     attributes,
@@ -67,15 +86,20 @@ export function SidebarTabItem({
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block">
-        <div
-          ref={setNodeRef}
-          style={{
-            transform: CSS.Transform.toString(transform),
-            transition,
-            opacity: isDragging ? 0.5 : 1,
-          }}
-          {...safeAttributes}
-          {...listeners}
+        <PreviewCard
+          content={<SessionPreviewCard node={node} />}
+          render={
+            <div
+              ref={setNodeRef}
+              style={{
+                transform: CSS.Transform.toString(transform),
+                transition,
+                opacity: isDragging ? 0.5 : 1,
+              }}
+              {...safeAttributes}
+              {...listeners}
+            />
+          }
         >
           <button
             type="button"
@@ -156,7 +180,7 @@ export function SidebarTabItem({
               />
             )}
           </button>
-        </div>
+        </PreviewCard>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-40 text-[12px]">
         <ContextMenuItem onClick={() => setRenaming(true)}>

@@ -1,8 +1,22 @@
 import type { WireTabState } from '@agent-terminal/core-ui'
 import { tabAgentIdentity, tabWireState } from '@/components/agent.helpers'
-import type { TabMeta } from '@/modules/stores/$tabMeta'
+import type {
+  AgentBlockedKind,
+  AgentChild,
+  TabMeta,
+} from '@/modules/stores/$tabMeta'
 import { makeTabKey } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
+
+/**
+ * Chars of an agent's one-line status that cross the wire.
+ *
+ * The protocol allows 2048 bytes per message and the desktop keeps all of
+ * it, but this rides the projects-sync frame: every tab of every project
+ * on every change. Matches the truncation the notification bodies
+ * already use, so the phone never shows a longer line than the Mac did.
+ */
+const WIRE_MSG_CHARS = 200
 
 /**
  * Wire-facing status string, shared with `TabSummary.agent_state` in
@@ -16,6 +30,11 @@ export type SyncTab = Tab & {
   lastActiveAt?: number
   agentId?: string
   fullPermissions?: boolean
+  agentKind?: AgentBlockedKind
+  agentTitle?: string
+  agentMsg?: string
+  agentProgress?: number
+  agentChildren?: AgentChild[]
 }
 
 export type SyncProject = Omit<Project, 'tabs'> & { tabs: SyncTab[] }
@@ -70,6 +89,41 @@ export function stampAgentStates(
 }
 
 /**
+ * Clip a status line to what the wire carries. Code points rather than
+ * UTF-16 units, so a truncation can never split a surrogate pair and send
+ * half an emoji.
+ */
+export function clipForWire(
+  msg: string | undefined,
+  max = WIRE_MSG_CHARS,
+): string | undefined {
+  if (msg === undefined) return undefined
+  const points = [...msg]
+  return points.length <= max ? msg : points.slice(0, max).join('')
+}
+
+/**
+ * What the agent itself reported about this tab, clipped for the frame.
+ *
+ * Children are passed through as the agent's own records rather than
+ * re-derived, with only their status lines clipped: the desktop and the
+ * phone must describe the same subagent the same way.
+ */
+function agentReportFor(meta: TabMeta | undefined): Partial<SyncTab> {
+  if (!meta) return {}
+  return {
+    agentKind: meta.agentKind,
+    agentTitle: meta.agentTitle,
+    agentMsg: clipForWire(meta.agentMessage),
+    agentProgress: meta.agentProgress,
+    agentChildren: meta.agentChildren?.map((child) => ({
+      ...child,
+      msg: clipForWire(child.msg),
+    })),
+  }
+}
+
+/**
  * Merge the renderer-only stores into the tree sent to Rust. Pure so the
  * merge is testable without a Tauri host.
  */
@@ -90,6 +144,7 @@ export function buildSyncPayload(
         agentStateAt: agentStateStamps[key]?.at,
         lastActiveAt: recencyTimes[key],
         ...resolveSyncAgentIdentity(tabMeta),
+        ...agentReportFor(tabMeta),
       }
     }),
   }))

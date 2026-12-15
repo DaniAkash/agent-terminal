@@ -1,0 +1,21 @@
+{
+  "cmd": ["codex"],
+  "probes_answered": 0,
+  "report_count": 2,
+  "events": [
+    {
+      "t": 4.92,
+      "raw": "\u001b]7501;state=blocked:app=codex:kind=permission:id=startup/hooks\u001b\\",
+      "state": "blocked",
+      "app": "codex",
+      "kind": "permission",
+      "id": "startup/hooks"
+    },
+    {
+      "t": 10.03,
+      "raw": "\u001b]7501;state=clear:id=startup/hooks\u001b\\",
+      "state": "clear",
+      "id": "startup/hooks"
+    }
+  ]
+}
