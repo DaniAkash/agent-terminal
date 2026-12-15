@@ -70,7 +70,7 @@ pub enum EventRole {
     Working,
     Blocked,
     /// Return to the idle baseline without ending the session. Used by agents
-    /// whose hook reports a resolved `idle` state (Kimi, Mastra) rather than a
+    /// whose hook reports a resolved `idle` state (Mastra) rather than a
     /// `Stop`-style completion.
     Idle,
     Completed,
@@ -96,8 +96,13 @@ pub enum HookInstall {
         asset: &'static str,
     },
     /// Register hooks in an agent's TOML config via a managed block of
-    /// `[[hooks]]` tables (Kimi). The action hook script posts the resolved
-    /// state (the second tuple field) as the event.
+    /// `[[hooks]]` tables. The action hook script posts the resolved state (the
+    /// second tuple field) as the event.
+    ///
+    /// Kimi Code was the one agent that used it and now reports its own state,
+    /// so no profile carries this variant today. It stays supported, and
+    /// covered, because it is the shape any future TOML-config agent arrives
+    /// in, and because the migration still has to recognise the block it wrote.
     TomlBlock {
         config_tilde_path: &'static str,
         hooks_dir_tilde_path: &'static str,
@@ -296,15 +301,15 @@ mod tests {
     }
 
     /// The agents that report their own state over OSC 7501 install no hook, so
-    /// nothing re-adds the entries the migration removes. The three that have no
+    /// nothing re-adds the entries the migration removes. The two that have no
     /// 7501 support keep theirs: hooks are their only state source, and dropping
     /// them would leave the badge with nothing to read.
     #[test]
     fn only_agents_without_program_status_still_install_hooks() {
-        for id in ["claude-code", "codex", "opencode", "amp"] {
+        for id in ["claude-code", "codex", "opencode", "amp", "kimi"] {
             assert!(by_id(id).unwrap().hook.is_none(), "{id} should install no hook");
         }
-        for id in ["kilo", "kimi", "mastracode"] {
+        for id in ["kilo", "mastracode"] {
             assert!(by_id(id).unwrap().hook.is_some(), "{id} still needs its hook");
         }
     }

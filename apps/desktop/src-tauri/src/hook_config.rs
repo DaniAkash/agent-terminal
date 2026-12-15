@@ -22,6 +22,13 @@
 //! beside every file it rewrites. Entries belonging to the user or to any other
 //! tool are preserved, and any shape the installer would have refused aborts
 //! the removal with the file untouched.
+//!
+//! Two removal shapes, because there were two install shapes. Nested JSON is
+//! pruned command by command, since our entries sit among the user's in a
+//! structure we do not own. A marker-delimited block is cut as a byte range:
+//! the markers bound exactly what we wrote, so everything outside them survives
+//! untouched, and a block missing one of its markers is refused rather than
+//! bounded by a guess.
 
 use crate::agents::{self, HookInstall};
 use serde_json::Value;
@@ -230,7 +237,10 @@ fn replace_managed_block(existing: &str, begin: &str, end: &str, block: &str) ->
     }
 }
 
-/// Kimi: register hooks as a managed block of `[[hooks]]` tables in config.toml.
+/// Registers hooks as a managed block of `[[hooks]]` tables in an agent's TOML
+/// config. Kimi Code was the one caller and now reports its own state, so no
+/// profile reaches this today; it stays for the next TOML-config agent, and
+/// because the removal pass is written against exactly the block it emits.
 async fn install_toml_block(
     home: &Path,
     agent_id: &str,
@@ -631,7 +641,12 @@ fn expand_tilde(path: &str, home: &Path) -> PathBuf {
 
 /// Bumped when a new removal pass must run on machines that already applied the
 /// previous one. The marker file records the highest version applied.
-const HOOK_MIGRATION_VERSION: u32 = 1;
+///
+/// 2 retires Kimi Code's managed block, which version 1 left installed because
+/// Kimi had no protocol support when that pass shipped. An install that already
+/// recorded 1 has to run again to reach it, and re-running the version 1 work is
+/// free: a config with nothing of ours left in it is not rewritten.
+const HOOK_MIGRATION_VERSION: u32 = 2;
 
 /// Namespaces whose entries the migration removes. Both, always:
 /// `identity::NAMESPACE` is fixed at compile time, so a prod build that cleaned
@@ -682,6 +697,32 @@ static HOOK_REMOVAL_TARGETS: &[HookRemovalTarget] = &[
         hook_stem: "codex",
     },
 ];
+
+/// One agent config whose hooks live in a marker-delimited block rather than in
+/// JSON, and the action script those entries run.
+struct BlockRemovalTarget {
+    agent_name: &'static str,
+    /// Env var the agent itself honours for its config root.
+    root_env_var: &'static str,
+    /// Directory under the home dir used when the env var is unset.
+    root_fallback: &'static str,
+    config_file: &'static str,
+    /// Directory holding the action script, relative to the config root.
+    script_dir: &'static str,
+    script_name: &'static str,
+}
+
+/// Literal for the same reason `HOOK_REMOVAL_TARGETS` is: the registry no longer
+/// carries Kimi's install, and the block on disk outlives it either way. The
+/// markers are the whole match, so no event list is needed to find it.
+static BLOCK_REMOVAL_TARGETS: &[BlockRemovalTarget] = &[BlockRemovalTarget {
+    agent_name: "Kimi Code",
+    root_env_var: "KIMI_CODE_HOME",
+    root_fallback: ".kimi-code",
+    config_file: "config.toml",
+    script_dir: "hooks",
+    script_name: "agent-terminal-state",
+}];
 
 const OPENCODE_PLUGIN_TILDE_DIR: &str = "~/.config/opencode/plugin";
 const OPENCODE_PLUGIN_NAME: &str = "agent-terminal-state.js";
@@ -742,6 +783,32 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
         }
     }
 
+    for target in BLOCK_REMOVAL_TARGETS {
+        let default_root = home.join(target.root_fallback);
+        let Some(root) = block_config_root(target, home) else {
+            continue;
+        };
+        attempted = true;
+        match remove_managed_block_from_config(&root.join(target.config_file)) {
+            Ok(changed) => {
+                // The same condition the JSON path retires a script under. The
+                // installer only ever wrote to the default root, so a cleaned
+                // override root says nothing about what the default one still
+                // names, and the script has to stay.
+                if root == default_root {
+                    retire_action_script(&default_root.join(target.script_dir), target.script_name);
+                }
+                if changed {
+                    eprintln!("[hook_config] retired {} hook entries", target.agent_name);
+                }
+            }
+            Err(e) => eprintln!(
+                "[hook_config] left {} hook entries in place: {e}",
+                target.agent_name
+            ),
+        }
+    }
+
     remove_orphaned_hook_scripts(home, &retired);
     if MIGRATES_DEFAULT_ROOTS {
         remove_plugin_asset(
@@ -760,6 +827,15 @@ fn remove_installed_hooks(home: &Path, marker: &Path) {
 /// Resolves an agent's config root from its own override env var, falling back
 /// to the default root under the home dir.
 fn agent_config_root(target: &HookRemovalTarget, home: &Path) -> Option<PathBuf> {
+    resolve_config_root(
+        std::env::var_os(target.root_env_var).as_deref(),
+        &home.join(target.root_fallback),
+    )
+}
+
+/// The same resolution for a block target, so a dev build and a relocated root
+/// are handled identically on both paths.
+fn block_config_root(target: &BlockRemovalTarget, home: &Path) -> Option<PathBuf> {
     resolve_config_root(
         std::env::var_os(target.root_env_var).as_deref(),
         &home.join(target.root_fallback),
@@ -875,13 +951,78 @@ fn remove_hooks_from_config(config_path: &Path, scripts: &[String]) -> Result<bo
     back_up_once(config_path, raw.as_bytes())?;
     let serialized = serde_json::to_string_pretty(&root)
         .map_err(|e| format!("could not serialise {}: {e}", config_path.display()))?;
-    let tmp_path =
-        config_path.with_extension(format!("agent-terminal-{}.tmp", std::process::id()));
-    std::fs::write(&tmp_path, format!("{serialized}\n"))
-        .map_err(|e| format!("could not write {}: {e}", tmp_path.display()))?;
-    std::fs::rename(&tmp_path, config_path)
-        .map_err(|e| format!("could not replace {}: {e}", config_path.display()))?;
+    replace_file_atomically(config_path, &format!("{serialized}\n"))?;
     Ok(true)
+}
+
+/// Cuts the marker-delimited managed block out of `existing`.
+///
+/// `Ok(None)` means there is nothing of ours to cut, so the file is left exactly
+/// as it is. A lone marker is refused instead of cut: the other boundary cannot
+/// be inferred, whatever is left of a half-edited block may still run the action
+/// script, and a guessed boundary would take the user's own lines with it.
+///
+/// Everything outside the block survives byte for byte, the blank line the
+/// installer put in front of the markers included. Tidying that away would be a
+/// second guess at content we did not write.
+fn strip_managed_block(existing: &str, begin: &str, end: &str) -> Result<Option<String>, String> {
+    let Some(start) = existing.find(begin) else {
+        return if existing.contains(end) {
+            Err("end marker with no begin marker".to_string())
+        } else {
+            Ok(None)
+        };
+    };
+    // Only an end marker that follows the begin marker bounds our block, which
+    // is the read `replace_managed_block` takes when installing one.
+    let Some(offset) = existing[start..].find(end) else {
+        return Err("begin marker with no end marker".to_string());
+    };
+    let mut tail = start + offset + end.len();
+    if existing[tail..].starts_with('\n') {
+        tail += 1;
+    }
+    Ok(Some(format!("{}{}", &existing[..start], &existing[tail..])))
+}
+
+/// Reads `config_path`, cuts our managed block and writes the result back
+/// atomically. Reports whether the file was rewritten; neither a missing file
+/// nor one that never carried a block is an error.
+fn remove_managed_block_from_config(config_path: &Path) -> Result<bool, String> {
+    let raw = match std::fs::read_to_string(config_path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("could not read {}: {e}", config_path.display())),
+    };
+    let Some(updated) = strip_managed_block(&raw, TOML_BLOCK_BEGIN, TOML_BLOCK_END)
+        .map_err(|e| format!("{}: {e}", config_path.display()))?
+    else {
+        return Ok(false);
+    };
+
+    back_up_once(config_path, raw.as_bytes())?;
+    replace_file_atomically(config_path, &updated)?;
+    Ok(true)
+}
+
+/// Replaces `path` through a temp file and a rename, so a crash mid-write
+/// cannot leave a truncated config behind.
+fn replace_file_atomically(path: &Path, contents: &str) -> Result<(), String> {
+    let tmp_path = path.with_extension(format!("agent-terminal-{}.tmp", std::process::id()));
+    std::fs::write(&tmp_path, contents)
+        .map_err(|e| format!("could not write {}: {e}", tmp_path.display()))?;
+    std::fs::rename(&tmp_path, path)
+        .map_err(|e| format!("could not replace {}: {e}", path.display()))
+}
+
+/// Deletes an action script whose entries are gone, and the directory we created
+/// for it once nothing else is in there. A directory with another tenant in it
+/// stays.
+fn retire_action_script(script_dir: &Path, name: &str) {
+    let _ = std::fs::remove_file(script_dir.join(name));
+    if std::fs::read_dir(script_dir).is_ok_and(|mut entries| entries.next().is_none()) {
+        let _ = std::fs::remove_dir(script_dir);
+    }
 }
 
 /// Keeps the pre-removal file recoverable by hand. Written once: a backup that
@@ -2050,15 +2191,21 @@ mod tests {
         assert!(plugin_dir.exists(), "the plugin dir belongs to the agent");
     }
 
+    /// The resolver reads the real override env vars, so a machine that sets one
+    /// would send a whole pass at that root. The fixture-tree tests skip rather
+    /// than touch it.
+    fn a_config_root_is_overridden() -> bool {
+        HOOK_REMOVAL_TARGETS
+            .iter()
+            .map(|t| t.root_env_var)
+            .chain(BLOCK_REMOVAL_TARGETS.iter().map(|t| t.root_env_var))
+            .any(|var| std::env::var_os(var).is_some())
+    }
+
     // ── M15: one whole pass, against a fixture tree ──────────────────────────
     #[test]
     fn m15_one_pass_cleans_the_tree_and_records_the_marker() {
-        // The resolver reads the real override env vars, so a machine that sets
-        // one would send this pass at that root. Skip rather than touch it.
-        if HOOK_REMOVAL_TARGETS
-            .iter()
-            .any(|t| std::env::var_os(t.root_env_var).is_some())
-        {
+        if a_config_root_is_overridden() {
             return;
         }
         if cfg!(feature = "dev-instance") {
@@ -2102,13 +2249,7 @@ mod tests {
     // ── M16: a refused config keeps the script its entries still name ────────
     #[test]
     fn m16_a_refused_config_keeps_its_hook_script() {
-        if HOOK_REMOVAL_TARGETS
-            .iter()
-            .any(|t| std::env::var_os(t.root_env_var).is_some())
-        {
-            return;
-        }
-        if cfg!(feature = "dev-instance") {
+        if a_config_root_is_overridden() || cfg!(feature = "dev-instance") {
             return;
         }
 
@@ -2128,6 +2269,164 @@ mod tests {
         );
         // Codex has no config file at all, so nothing names its script.
         assert!(!hooks_dir.join("codex-hook").exists());
+    }
+
+    // ── Kimi Code: the managed block ─────────────────────────────────────────
+
+    /// Installs the block exactly as the installer writes it, so the removal is
+    /// tested against the real thing rather than a hand-typed imitation.
+    async fn install_kimi_block(home: &Path) -> PathBuf {
+        fs::create_dir_all(home.join(".kimi-code")).unwrap();
+        install_toml_block(
+            home,
+            "kimi",
+            "~/.kimi-code/config.toml",
+            "~/.kimi-code/hooks",
+            "agent-terminal-state",
+            kimi_events(),
+        )
+        .await
+        .unwrap();
+        home.join(".kimi-code/config.toml")
+    }
+
+    /// The bytes of `raw` with the marked block cut out, derived independently of
+    /// the code under test so the assertion is a real second opinion.
+    fn without_the_block(raw: &str) -> String {
+        let (head, rest) = raw.split_once(TOML_BLOCK_BEGIN).unwrap();
+        let tail = rest.split_once(TOML_BLOCK_END).unwrap().1;
+        format!("{head}{}", tail.strip_prefix('\n').unwrap())
+    }
+
+    // ── M17: the block goes, every byte around it stays ──────────────────────
+    #[tokio::test]
+    async fn m17_cuts_the_block_and_keeps_the_bytes_around_it() {
+        let home = temp_dir("m17");
+        fs::create_dir_all(home.join(".kimi-code")).unwrap();
+        let config = home.join(".kimi-code/config.toml");
+        fs::write(&config, "model = \"kimi-k2\"\n").unwrap();
+        install_kimi_block(&home).await;
+        // A section the user added after the block, which must survive the cut
+        // along with the one that was there before it.
+        let before = format!("{}\n[ui]\ntheme = \"dark\"\n", fs::read_to_string(&config).unwrap());
+        fs::write(&config, &before).unwrap();
+
+        assert!(remove_managed_block_from_config(&config).unwrap());
+
+        let after = fs::read_to_string(&config).unwrap();
+        assert!(!after.contains(TOML_BLOCK_BEGIN) && !after.contains(TOML_BLOCK_END));
+        assert!(!after.contains("agent-terminal-state"), "no command of ours may survive");
+        assert_eq!(after, without_the_block(&before), "only the block may be cut");
+        assert!(after.starts_with("model = \"kimi-k2\"\n"));
+        assert!(after.ends_with("[ui]\ntheme = \"dark\"\n"));
+        assert_eq!(fs::read_to_string(backup_path(&config)).unwrap(), before);
+    }
+
+    // ── M18: a missing config is nothing to do, not an error ─────────────────
+    #[test]
+    fn m18_a_missing_block_config_is_not_an_error() {
+        let home = temp_dir("m18");
+        assert!(!remove_managed_block_from_config(&home.join("config.toml")).unwrap());
+    }
+
+    // ── M19: a config that never carried a block is left alone ───────────────
+    #[test]
+    fn m19_a_config_without_markers_is_untouched() {
+        let home = temp_dir("m19");
+        let config = home.join("config.toml");
+        let before = "model = \"kimi-k2\"\n\n[[hooks]]\nevent = \"Stop\"\ncommand = \"mine.sh\"\n";
+        fs::write(&config, before).unwrap();
+
+        assert!(!remove_managed_block_from_config(&config).unwrap());
+
+        assert_eq!(fs::read_to_string(&config).unwrap(), before);
+        assert!(!backup_path(&config).exists(), "nothing was rewritten, so nothing is backed up");
+    }
+
+    // ── M20: one marker is not a boundary, so the file is refused ────────────
+    #[test]
+    fn m20_a_lone_marker_is_refused_without_touching_the_file() {
+        let home = temp_dir("m20");
+        let entry = "[[hooks]]\nevent = \"Stop\"\ncommand = \"bash '/h/agent-terminal-state' idle\"\n";
+        let refused = [
+            ("begin-only.toml", format!("model = \"k2\"\n\n{TOML_BLOCK_BEGIN}\n{entry}")),
+            ("end-only.toml", format!("model = \"k2\"\n\n{entry}{TOML_BLOCK_END}\n")),
+        ];
+
+        for (name, content) in refused {
+            let config = home.join(name);
+            fs::write(&config, &content).unwrap();
+            assert!(
+                remove_managed_block_from_config(&config).is_err(),
+                "{name} should fail closed rather than guess the other boundary"
+            );
+            assert_eq!(fs::read_to_string(&config).unwrap(), content, "{name} must not change");
+            assert!(!backup_path(&config).exists(), "{name} must not be backed up");
+        }
+    }
+
+    // ── M21: second run changes nothing ──────────────────────────────────────
+    #[tokio::test]
+    async fn m21_a_second_block_removal_is_a_no_op() {
+        let home = temp_dir("m21");
+        let config = install_kimi_block(&home).await;
+
+        assert!(remove_managed_block_from_config(&config).unwrap());
+        let after_first = fs::read_to_string(&config).unwrap();
+
+        assert!(!remove_managed_block_from_config(&config).unwrap());
+        assert_eq!(fs::read_to_string(&config).unwrap(), after_first);
+    }
+
+    // ── M22: one whole pass retires the block and its action script ──────────
+    #[tokio::test]
+    async fn m22_one_pass_retires_the_block_and_its_script() {
+        if a_config_root_is_overridden() || cfg!(feature = "dev-instance") {
+            return;
+        }
+
+        let home = temp_dir("m22");
+        let config = install_kimi_block(&home).await;
+        let script = home.join(".kimi-code/hooks/agent-terminal-state");
+        assert!(script.exists(), "the installer writes the action script");
+        let marker = home.join(".config/agent-terminal/hook-migration.json");
+
+        remove_installed_hooks(&home, &marker);
+
+        let after = fs::read_to_string(&config).unwrap();
+        assert!(!after.contains(TOML_BLOCK_BEGIN), "the block still sits in config.toml");
+        assert!(!script.exists(), "nothing names the action script any more");
+        assert!(!home.join(".kimi-code/hooks").exists(), "the empty hooks dir goes with it");
+        assert!(home.join(".kimi-code").exists(), "the agent's own config dir stays");
+        assert_eq!(applied_migration_version(&marker), HOOK_MIGRATION_VERSION);
+
+        // The marker skips the second pass outright, so nothing is rewritten.
+        remove_installed_hooks(&home, &marker);
+        assert_eq!(fs::read_to_string(&config).unwrap(), after);
+    }
+
+    // ── M23: a refused block keeps the script its lines still run ────────────
+    #[tokio::test]
+    async fn m23_a_refused_block_keeps_its_action_script() {
+        if a_config_root_is_overridden() || cfg!(feature = "dev-instance") {
+            return;
+        }
+
+        let home = temp_dir("m23");
+        let config = install_kimi_block(&home).await;
+        // A hand edit that took the end marker and left the entries behind.
+        let half_edited = fs::read_to_string(&config)
+            .unwrap()
+            .replace(&format!("{TOML_BLOCK_END}\n"), "");
+        fs::write(&config, &half_edited).unwrap();
+
+        remove_installed_hooks(&home, &home.join(".config/agent-terminal/hook-migration.json"));
+
+        assert_eq!(fs::read_to_string(&config).unwrap(), half_edited, "the file is left alone");
+        assert!(
+            home.join(".kimi-code/hooks/agent-terminal-state").exists(),
+            "entries that survived a refused removal still run this script"
+        );
     }
 
     // ── M14: the marker keeps the pass to one run ────────────────────────────
