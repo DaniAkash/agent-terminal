@@ -1,11 +1,14 @@
 //! `AgentStateMod` — the agent-state engine.
 //!
-//! Fuses three signals into one effective per-tab state so a missed hook edge
+//! Fuses four signals into one effective per-tab state so a missed hook edge
 //! self-heals rather than sticking forever:
 //!
-//! - **hooks** (`on_hook_event`): precise lifecycle transitions, primary source.
-//! - **OSC** (`on_output`): the agent's own window title / progress (Claude,
-//!   Codex), a continuous corrector for stale hook state.
+//! - **program status** (OSC 7501, `on_output`): the agent naming its own state,
+//!   root record plus any subagents. Authoritative wherever it exists.
+//! - **hooks** (`on_hook_event`): precise lifecycle transitions, primary source
+//!   for the agents that do not report program status.
+//! - **OSC title** (`on_output`): the agent's own window title / progress
+//!   (Claude, Codex), a continuous corrector for stale hook state.
 //! - **floor** (`on_agent_detected`/`on_agent_cleared` + OSC 133): agent-agnostic
 //!   process liveness and shell-prompt return. Releases any stuck active state
 //!   to Idle, for every agent including hook-less ones.
@@ -14,8 +17,9 @@
 //! (OSC idle held past a threshold, long PTY silence) fire even when no further
 //! event arrives. The arbiter (`effective_state`) is a pure function.
 //!
-//! Frontend contract is unchanged: emits `("agent_turn", "agent_state_changed",
-//! { state, message? })` with `state ∈ {idle, in-progress, awaiting, completed}`.
+//! Frontend contract: emits `("agent_turn", "agent_state_changed",
+//! { state, message? })` with `state ∈ {idle, in-progress, awaiting,
+//! completed, error}`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -26,6 +30,7 @@ use crate::hook_server::HookPayload;
 use crate::mod_engine::osc_parser::OscParser;
 use crate::mod_engine::{AsyncEmitter, Mod, ModContext};
 use crate::notifications::{AgentNotifyState, NotificationService};
+use crate::program_status::{self, PsKind, PsReport, PsState};
 
 /// Reconcile tick interval. Small enough that time-based corrections feel
 /// prompt, large enough to be free.
@@ -35,6 +40,9 @@ const OSC_STALE: Duration = Duration::from_millis(1500);
 /// Last-resort backstop: Working with no PTY output and no OSC for this long
 /// releases to Idle (covers hook-less, OSC-less agents whose stop was missed).
 const PTY_SILENCE: Duration = Duration::from_secs(20);
+/// Spec cap on OSC 7501 records held per terminal. Past it the
+/// least-recently-updated record is evicted.
+const MAX_PS_RECORDS: usize = 256;
 
 // ─── State model ──────────────────────────────────────────────────────────────
 
@@ -44,6 +52,7 @@ enum AgentState {
     Working,
     Blocked,
     Completed,
+    Error,
 }
 
 impl AgentState {
@@ -53,6 +62,7 @@ impl AgentState {
             AgentState::Working => "in-progress",
             AgentState::Blocked => "awaiting",
             AgentState::Completed => "completed",
+            AgentState::Error => "error",
         }
     }
 
@@ -62,8 +72,59 @@ impl AgentState {
             AgentState::Working => AgentNotifyState::InProgress,
             AgentState::Blocked => AgentNotifyState::Awaiting,
             AgentState::Completed => AgentNotifyState::Completed,
+            AgentState::Error => AgentNotifyState::Error,
         }
     }
+
+    /// Precedence when a tab holds several program-status records at once.
+    /// A blocked subagent has to surface past a working root, or the tab
+    /// spins while the agent is actually waiting on the user.
+    fn rollup_rank(self) -> u8 {
+        match self {
+            AgentState::Blocked => 4,
+            AgentState::Error => 3,
+            AgentState::Working => 2,
+            AgentState::Completed => 1,
+            AgentState::Idle => 0,
+        }
+    }
+
+    fn from_program_status(state: PsState) -> Option<Self> {
+        match state {
+            PsState::Idle => Some(AgentState::Idle),
+            PsState::Working => Some(AgentState::Working),
+            PsState::Done => Some(AgentState::Completed),
+            PsState::Blocked => Some(AgentState::Blocked),
+            PsState::Error => Some(AgentState::Error),
+            // A clear removes records rather than becoming one.
+            PsState::Clear => None,
+        }
+    }
+}
+
+/// One OSC 7501 record. The spec has a report replace its record wholesale, so
+/// every field is re-read from each report and a key the report omits really is
+/// gone from the record.
+///
+/// Everything past `state` and `updated_at` is carried for the notification
+/// bodies and the wire payload, not for the arbiter.
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+struct PsRecord {
+    state: AgentState,
+    kind: Option<PsKind>,
+    app: Option<String>,
+    title: Option<String>,
+    msg: Option<String>,
+    progress: Option<u8>,
+    updated_at: Instant,
+}
+
+/// Fold every record for a tab into one state. `None` when the tab has no
+/// program-status records at all, which is what hands arbitration back to the
+/// hook and title channels.
+fn rollup(records: &HashMap<String, PsRecord>) -> Option<AgentState> {
+    records.values().map(|r| r.state).max_by_key(|s| s.rollup_rank())
 }
 
 /// Per-tab fused state. Lives behind an `Arc<Mutex<…>>` so the sync mod
@@ -78,6 +139,9 @@ struct TabState {
     awaiting_message: Option<String>,
     completed_message: Option<String>,
     pending_question: Option<String>,
+
+    // program-status channel: OSC 7501 records keyed by id, root under "".
+    ps: HashMap<String, PsRecord>,
 
     // osc channel
     parser: OscParser,
@@ -102,6 +166,7 @@ impl TabState {
             awaiting_message: None,
             completed_message: None,
             pending_question: None,
+            ps: HashMap::new(),
             parser: OscParser::new(),
             osc_title: String::new(),
             osc_progress: String::new(),
@@ -130,8 +195,58 @@ impl TabState {
         }
     }
 
+    /// Applies one program-status report. A report replaces its record
+    /// wholesale; `clear` removes instead.
+    fn apply_program_status(&mut self, report: PsReport, now: Instant) {
+        if report.state == PsState::Clear {
+            match report.id.as_deref() {
+                // A targeted clear takes the record's whole subtree with it.
+                Some(id) => {
+                    let prefix = format!("{id}/");
+                    self.ps.retain(|k, _| k != id && !k.starts_with(&prefix));
+                }
+                None => self.ps.clear(),
+            }
+            return;
+        }
+
+        let Some(state) = AgentState::from_program_status(report.state) else { return };
+        let key = report.id.unwrap_or_default();
+        self.ps.insert(
+            key,
+            PsRecord {
+                state,
+                kind: report.kind,
+                app: report.app,
+                title: report.title,
+                msg: report.msg,
+                progress: report.progress,
+                updated_at: now,
+            },
+        );
+
+        while self.ps.len() > MAX_PS_RECORDS {
+            let Some(oldest) =
+                self.ps.iter().min_by_key(|(_, r)| r.updated_at).map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            self.ps.remove(&oldest);
+        }
+    }
+
+    /// A gone process or a returned shell prompt means nothing is in flight, so
+    /// an active record can only be stale. Terminal records survive: a finished
+    /// turn's outcome is still worth showing. There is no heartbeat in the
+    /// protocol, so this is the only thing that ever expires a record we were
+    /// not told to clear.
+    fn expire_active_ps_records(&mut self) {
+        self.ps.retain(|_, r| !matches!(r.state, AgentState::Working | AgentState::Blocked));
+    }
+
     fn inputs(&self) -> Inputs {
         Inputs {
+            ps: rollup(&self.ps),
             hook: self.hook_state,
             osc: self.osc,
             proc_alive: self.proc_alive,
@@ -150,6 +265,7 @@ impl TabState {
         self.osc_title.clear();
         self.osc_progress.clear();
         self.osc = None;
+        self.ps.clear();
         self.prompt_returned = false;
         self.emitted = None;
         // Drop any half-parsed OSC sequence so bytes buffered at agent exit
@@ -161,6 +277,8 @@ impl TabState {
 // ─── The arbiter (pure) ─────────────────────────────────────────────────────────
 
 struct Inputs {
+    /// Rolled-up OSC 7501 state, when the tab has any records.
+    ps: Option<AgentState>,
     hook: AgentState,
     osc: Option<(OscState, Instant)>,
     proc_alive: bool,
@@ -178,6 +296,11 @@ fn effective_state(i: &Inputs, now: Instant) -> AgentState {
     // FLOOR: a dead process or a returned shell prompt cannot be active.
     if !i.proc_alive || i.prompt_returned {
         return AgentState::Idle;
+    }
+    // The agent naming its own state supersedes every heuristic below it, so
+    // the title and silence correctors never apply on this path.
+    if let Some(ps) = i.ps {
+        return ps;
     }
     // OSC blocker beats a stale or absent hook (Codex "Action Required").
     if matches!(i.osc, Some((OscState::Blocked, _))) {
@@ -350,6 +473,15 @@ impl Mod for AgentStateMod {
                     } else if seq.arg.starts_with('B') {
                         st.prompt_returned = false;
                     }
+                    if seq.arg.starts_with('A') {
+                        st.expire_active_ps_records();
+                    }
+                }
+                // OSC 7501: the agent's own program status.
+                7501 => {
+                    if let Some(report) = program_status::parse_report(&seq.arg) {
+                        st.apply_program_status(report, now);
+                    }
                 }
                 _ => {}
             }
@@ -409,6 +541,7 @@ impl Mod for AgentStateMod {
         let mut st = handle.state.lock().unwrap();
         // Floor: the agent process is gone → release to Idle immediately.
         st.proc_alive = false;
+        st.expire_active_ps_records();
         reconcile(&mut st, &handle.emitter, &self.notifications, Instant::now());
         st.reset();
         // Drop any session mappings pointing at this tab so a late, stray hook
@@ -633,7 +766,56 @@ mod tests {
         prompt_returned: bool,
         last_activity: Instant,
     ) -> Inputs {
-        Inputs { hook, osc, proc_alive, prompt_returned, last_activity }
+        Inputs { ps: None, hook, osc, proc_alive, prompt_returned, last_activity }
+    }
+
+    /// Inputs for a tab whose state comes from OSC 7501, with a live process
+    /// and nothing on the hook channel.
+    fn ps_inputs(ps: Option<AgentState>, now: Instant) -> Inputs {
+        Inputs {
+            ps,
+            hook: AgentState::Idle,
+            osc: None,
+            proc_alive: true,
+            prompt_returned: false,
+            last_activity: now,
+        }
+    }
+
+    fn record(state: AgentState, updated_at: Instant) -> PsRecord {
+        PsRecord {
+            state,
+            kind: None,
+            app: None,
+            title: None,
+            msg: None,
+            progress: None,
+            updated_at,
+        }
+    }
+
+    /// Splits a captured stream into individual OSC sequences so a test can
+    /// deliver them one `on_output` call at a time, the way the reader thread
+    /// does when they arrive seconds apart.
+    fn sequences(stream: &[u8]) -> Vec<Vec<u8>> {
+        let mut out: Vec<Vec<u8>> = Vec::new();
+        let mut cur: Vec<u8> = Vec::new();
+        for &byte in stream {
+            cur.push(byte);
+            let bel = byte == 0x07;
+            let st = byte == b'\\' && cur.len() >= 2 && cur[cur.len() - 2] == 0x1b;
+            if bel || st {
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+        out
+    }
+
+    fn report(arg: &str) -> PsReport {
+        program_status::parse_report(arg).expect("fixture arg must parse")
     }
 
     #[test]
@@ -707,6 +889,283 @@ mod tests {
         let now = Instant::now();
         let i = inputs(AgentState::Blocked, None, true, false, now);
         assert_eq!(effective_state(&i, now), AgentState::Blocked);
+    }
+
+    // ── Program status: wire mapping ────────────────────────────────
+
+    #[test]
+    fn wire_words_are_pinned_for_every_state() {
+        assert_eq!(AgentState::Idle.wire(), "idle");
+        assert_eq!(AgentState::Working.wire(), "in-progress");
+        assert_eq!(AgentState::Blocked.wire(), "awaiting");
+        assert_eq!(AgentState::Completed.wire(), "completed");
+        assert_eq!(AgentState::Error.wire(), "error");
+    }
+
+    #[test]
+    fn program_status_states_map_onto_the_engine() {
+        use AgentState as A;
+        assert_eq!(A::from_program_status(PsState::Idle), Some(A::Idle));
+        assert_eq!(A::from_program_status(PsState::Working), Some(A::Working));
+        assert_eq!(A::from_program_status(PsState::Blocked), Some(A::Blocked));
+        assert_eq!(A::from_program_status(PsState::Done), Some(A::Completed));
+        assert_eq!(A::from_program_status(PsState::Error), Some(A::Error));
+        assert_eq!(A::from_program_status(PsState::Clear), None);
+    }
+
+    // ── Program status: record lifecycle ────────────────────────────
+
+    #[test]
+    fn a_report_replaces_its_record_wholesale() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+
+        st.apply_program_status(
+            report("state=working:app=claude-code:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"),
+            now,
+        );
+        assert_eq!(st.ps[""].msg.as_deref(), Some("Counting files in directory"));
+        assert_eq!(st.ps[""].app.as_deref(), Some("claude-code"));
+
+        // The root re-reports working with no msg, exactly as captured.
+        st.apply_program_status(report("state=working:app=claude-code"), now);
+        assert_eq!(st.ps.len(), 1);
+        assert_eq!(st.ps[""].state, AgentState::Working);
+        assert!(st.ps[""].msg.is_none(), "an omitted key is gone from the record");
+    }
+
+    #[test]
+    fn clear_with_an_id_removes_that_record_and_its_descendants() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=working:app=codex"), now);
+        st.apply_program_status(report("state=blocked:id=startup/hooks"), now);
+        st.apply_program_status(report("state=working:id=startup/hooks/deep"), now);
+        st.apply_program_status(report("state=working:id=startup/other"), now);
+        assert_eq!(st.ps.len(), 4);
+
+        st.apply_program_status(report("state=clear:id=startup/hooks"), now);
+        let mut keys: Vec<&str> = st.ps.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["", "startup/other"]);
+    }
+
+    #[test]
+    fn clear_without_an_id_removes_everything() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=working:app=claude-code"), now);
+        st.apply_program_status(report("state=working:id=child"), now);
+        st.apply_program_status(report("state=clear"), now);
+        assert!(st.ps.is_empty());
+    }
+
+    #[test]
+    fn a_record_never_expires_for_lack_of_resending() {
+        // There is no heartbeat in the protocol. A record that has not been
+        // re-sent for an hour is still the agent's last word.
+        let now = Instant::now();
+        let stale = now - Duration::from_secs(3600);
+        let mut st = TabState::new(stale);
+        st.apply_program_status(report("state=working:app=claude-code"), stale);
+        assert_eq!(effective_state(&st.inputs(), now), AgentState::Idle, "no process yet");
+        st.proc_alive = true;
+        assert_eq!(effective_state(&st.inputs(), now), AgentState::Working);
+    }
+
+    #[test]
+    fn prompt_start_expires_active_records_and_keeps_terminal_ones() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=done:app=claude-code"), now);
+        st.apply_program_status(report("state=error:id=failed-child"), now);
+        st.apply_program_status(report("state=working:id=busy-child"), now);
+        st.apply_program_status(report("state=blocked:id=waiting-child"), now);
+
+        st.expire_active_ps_records();
+
+        let mut keys: Vec<&str> = st.ps.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["", "failed-child"]);
+    }
+
+    #[test]
+    fn record_cap_evicts_the_least_recently_updated() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        for i in 0..MAX_PS_RECORDS {
+            // Older the lower the index, so record 0 is the eviction victim.
+            let at = now - Duration::from_secs((MAX_PS_RECORDS - i) as u64);
+            st.apply_program_status(report(&format!("state=working:id=c{i}")), at);
+        }
+        assert_eq!(st.ps.len(), MAX_PS_RECORDS);
+
+        st.apply_program_status(report("state=working:app=claude-code"), now);
+        assert_eq!(st.ps.len(), MAX_PS_RECORDS);
+        assert!(!st.ps.contains_key("c0"), "oldest record must be the one dropped");
+        assert!(st.ps.contains_key(""), "the new record must be present");
+        assert!(st.ps.contains_key(&format!("c{}", MAX_PS_RECORDS - 1)));
+    }
+
+    // ── Program status: the arbiter ───────────────────────────────
+
+    #[test]
+    fn child_rollup_follows_blocked_error_working_done_idle() {
+        let now = Instant::now();
+        let mut records = HashMap::new();
+        assert_eq!(rollup(&records), None, "no records hands arbitration back");
+
+        records.insert(String::new(), record(AgentState::Idle, now));
+        assert_eq!(rollup(&records), Some(AgentState::Idle));
+
+        records.insert("a".to_string(), record(AgentState::Completed, now));
+        assert_eq!(rollup(&records), Some(AgentState::Completed));
+
+        records.insert("b".to_string(), record(AgentState::Working, now));
+        assert_eq!(rollup(&records), Some(AgentState::Working));
+
+        records.insert("c".to_string(), record(AgentState::Error, now));
+        assert_eq!(rollup(&records), Some(AgentState::Error));
+
+        records.insert("d".to_string(), record(AgentState::Blocked, now));
+        assert_eq!(rollup(&records), Some(AgentState::Blocked));
+    }
+
+    #[test]
+    fn program_status_supersedes_the_hook_and_title_channels() {
+        let now = Instant::now();
+        // Hook thinks the turn is still running and the title looks idle, both
+        // of which the agent's own report must override.
+        let i = Inputs {
+            ps: Some(AgentState::Blocked),
+            hook: AgentState::Working,
+            osc: Some((OscState::Idle, now - Duration::from_secs(10))),
+            proc_alive: true,
+            prompt_returned: false,
+            last_activity: now - Duration::from_secs(60),
+        };
+        assert_eq!(effective_state(&i, now), AgentState::Blocked);
+    }
+
+    #[test]
+    fn program_status_error_reaches_the_arbiter() {
+        let now = Instant::now();
+        let i = ps_inputs(Some(AgentState::Error), now);
+        assert_eq!(effective_state(&i, now), AgentState::Error);
+    }
+
+    #[test]
+    fn floor_still_releases_a_dead_process_holding_a_live_record() {
+        // A killed agent emits nothing, so the liveness floor has to stay above
+        // the program-status channel or the tab pins to working forever.
+        let now = Instant::now();
+        let mut i = ps_inputs(Some(AgentState::Working), now);
+        i.proc_alive = false;
+        assert_eq!(effective_state(&i, now), AgentState::Idle);
+
+        let mut i = ps_inputs(Some(AgentState::Working), now);
+        i.prompt_returned = true;
+        assert_eq!(effective_state(&i, now), AgentState::Idle);
+    }
+
+    #[test]
+    fn no_records_leaves_the_existing_fusion_untouched() {
+        let now = Instant::now();
+        let mut i = ps_inputs(None, now);
+        i.hook = AgentState::Working;
+        i.osc = Some((OscState::Idle, now - Duration::from_secs(2)));
+        // Unchanged OSC_STALE behaviour for the agents that do not report.
+        assert_eq!(effective_state(&i, now), AgentState::Idle);
+    }
+
+    // ── Program status: end to end through the mod ────────────────────
+
+    #[test]
+    fn claude_capture_drives_the_tab_through_its_turn() {
+        const CAPTURE: &[u8] =
+            include_bytes!("../../../tests/fixtures/osc7501/raw/claude-capture.osc");
+
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+
+        let mut seen = Vec::new();
+        for seq in sequences(CAPTURE) {
+            m.on_output(&seq, &h.ctx("proj:tab-1"));
+            seen.extend(drain_states(&mut rx));
+        }
+        // The probe and the leading idle report change nothing; the turn does.
+        assert_eq!(seen, vec!["in-progress", "completed"]);
+    }
+
+    #[test]
+    fn codex_capture_blocks_the_tab_and_the_clear_releases_it() {
+        const CAPTURE: &[u8] =
+            include_bytes!("../../../tests/fixtures/osc7501/raw/codex-capture.osc");
+
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("codex", "/some/dir", "codex", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+
+        let seqs = sequences(CAPTURE);
+        assert_eq!(seqs.len(), 2, "blocked report then its clear");
+
+        m.on_output(&seqs[0], &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["awaiting"]);
+
+        // Clearing the only record hands arbitration back to the hook channel,
+        // which for a migrated agent reports nothing, hence idle.
+        m.on_output(&seqs[1], &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+    }
+
+    #[test]
+    fn a_blocked_subagent_surfaces_past_a_working_root() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+
+        m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["in-progress"]);
+
+        m.on_output(b"\x1b]7501;state=blocked:id=child:kind=permission\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["awaiting"]);
+
+        m.on_output(b"\x1b]7501;state=clear:id=child\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["in-progress"], "root is still working");
+    }
+
+    #[test]
+    fn an_error_report_reaches_the_frontend() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+
+        m.on_output(b"\x1b]7501;state=error:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["error"]);
+    }
+
+    #[test]
+    fn osc133_prompt_start_clears_a_stuck_working_record() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
+
+        m.on_output(b"\x1b]133;A\x07", &h.ctx("proj:tab-1"));
+        assert_eq!(drain_states(&mut rx), vec!["idle"]);
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.ps.is_empty(), "the stale working record must be gone");
     }
 
     // ── Transcript reader (behavior preserved from the previous mod) ──────────
