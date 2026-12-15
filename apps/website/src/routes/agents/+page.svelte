@@ -53,7 +53,7 @@ const agents = [
     url: 'https://kilo.ai/docs/code-with-ai/platforms/cli',
   },
   {
-    name: 'Kimi CLI',
+    name: 'Kimi Code',
     logo: kimi,
     status: 'Experimental',
     command: 'kimi',
@@ -122,7 +122,7 @@ const planned = [
                         'Codex CLI',
                         'Amp',
                         'Kimi',
-                        'Kimi CLI',
+                        'Kimi Code',
                       ].includes(agent.name)}
                     ></span
                   ><strong>{agent.name}</strong>

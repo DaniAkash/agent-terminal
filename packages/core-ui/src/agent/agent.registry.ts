@@ -38,7 +38,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   kimi: {
     color: '#027aff',
     glow: 'rgba(2,122,255,0.5)',
-    displayName: 'Kimi CLI',
+    displayName: 'Kimi Code',
     fullPermissionFlags: [],
   },
   amp: {

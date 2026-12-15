@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(by_id("opencode").map(|a| a.id), Some("opencode"));
         assert_eq!(by_id("amp").map(|a| a.id), Some("amp"));
         assert_eq!(by_id("kilo").map(|a| a.display_name), Some("Kilo Code"));
-        assert_eq!(by_id("kimi").map(|a| a.display_name), Some("Kimi CLI"));
+        assert_eq!(by_id("kimi").map(|a| a.display_name), Some("Kimi Code"));
         assert_eq!(by_id("mastracode").map(|a| a.display_name), Some("Mastra"));
         assert!(by_id("nope").is_none());
     }
@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn display_name_prefers_the_registry_then_reads_the_raw_id() {
         assert_eq!(display_name("claude-code"), "Claude Code");
-        assert_eq!(display_name("kimi"), "Kimi CLI");
+        assert_eq!(display_name("kimi"), "Kimi Code");
         // Ids this build has no profile for: an OSC 7501 `app` and the name of
         // a process the scan could not place.
         assert_eq!(display_name("crush"), "Crush");

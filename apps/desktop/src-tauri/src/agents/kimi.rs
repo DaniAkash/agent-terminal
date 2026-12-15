@@ -9,7 +9,7 @@ use super::AgentProfile;
 
 pub static PROFILE: AgentProfile = AgentProfile {
     id: "kimi",
-    display_name: "Kimi CLI",
+    display_name: "Kimi Code",
     process_names: &["kimi"],
     runtime_wrapped: false,
     hook: None,
