@@ -142,8 +142,8 @@ If you're interested, [open an issue](https://github.com/DaniAkash/agent-termina
 Already shipped:
 - ✅ Project-scoped workspaces with persistent tabs
 - ✅ Live status bar (process, git, cwd, ports, model)
-- ✅ Claude Code, Codex, and opencode detection and agent badges
-- ✅ Agent turn detection (idle / in-progress / awaiting / done)
+- ✅ Agent detection and badges for any program that reports its own state
+- ✅ Agent turn detection (idle / in-progress / awaiting / done / error)
 - ✅ Keyboard shortcuts
 - ✅ Universal macOS binary (Apple Silicon + Intel)
 - ✅ Theme toggle with light / dark / system support
