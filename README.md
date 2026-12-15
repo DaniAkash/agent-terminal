@@ -95,7 +95,7 @@ Most agents now tell the terminal what they are doing. They emit the **OSC 7501 
 
 **The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
 
-What being on the list adds is polish, not capability: a brand mark instead of the generic sparkle glyph, the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. An unlisted program works, it just wears the generic mark.
+What being on the list adds is polish, not capability: the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. A brand mark is not on that list, because artwork is matched on the name a program reports and needs no entry here at all; several of the programs above already wear their own. Anything with no artwork falls back to a generic sparkle, which costs it nothing else.
 
 Want your agent on the list, or found one the badge gets wrong? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
 

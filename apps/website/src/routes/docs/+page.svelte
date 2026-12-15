@@ -183,14 +183,14 @@ onMount(() => {
         </p>
         <div class="docs-detail-grid">
           <div>
-            <strong>Supported</strong>
-            <p>Claude Code, Codex CLI, and opencode.</p>
+            <strong>Reports its own state</strong>
+            <p>Claude Code, Codex CLI, opencode, Amp, and Kimi Code.</p>
           </div>
           <div>
-            <strong>Experimental</strong>
+            <strong>Hook based</strong>
             <p>
-              Amp, Kilo Code, Kimi Code, and Mastra. Detection works and is still
-              being tested.
+              Kilo Code and Mastra, which do not emit the protocol yet.
+              Detection works and is still being tested.
             </p>
           </div>
         </div>
@@ -200,8 +200,8 @@ onMount(() => {
           from whatever the agent offers. Claude Code, Codex CLI, and opencode
           report their own state over the OSC 7501 Program Status Protocol,
           which also carries a status line, the reason a turn is blocked, and
-          any subagents the turn spawned. Kilo Code, Kimi Code, and Mastra use
-          lifecycle hooks instead, and Amp uses terminal-title signals. A
+          any subagents the turn spawned. Kilo Code and Mastra use lifecycle
+          hooks instead, and Amp uses terminal-title signals. A
           process-and-prompt floor sits under all of them, so a badge never
           sticks after an agent exits.
         </p>

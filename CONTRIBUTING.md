@@ -396,21 +396,31 @@ An agent with none of the three is still fine: it is detected by process name an
 
 ### Step 4: frontend glyph
 
-In `src/components/AgentGlyph.tsx`, add the agent's `id` to `BRAND` (color + glow) and `MARKS` (a small SVG brand-mark component that renders at ~10-16px):
+Artwork lives in `packages/core-ui`, is shared by the desktop app and the companion, and is keyed on **the name the program reports**, not on a registry entry. A program never added to the registry still gets a brand mark if its reported name has artwork.
 
-```tsx
-const BRAND: Record<string, { color: string; glow: string }> = {
-  // ... existing ...
-  'my-agent': { color: '#4285F4', glow: 'rgba(66,133,244,0.45)' },
-}
+Add the key to `AGENT_BRANDS` in `agent.registry.ts`:
 
-const MARKS: Record<string, React.ComponentType<{ size: number }>> = {
-  // ... existing ...
-  'my-agent': MyAgentMark,
-}
+```ts
+'my-agent': {
+  color: '#4285f4',
+  glow: 'rgba(66,133,244,0.45)',
+  displayName: 'My Agent',
+  fullPermissionFlags: ['--dangerously-allow-everything'],
+},
 ```
 
-This is optional: an id with no entry falls back to a generic sparkle glyph, which is what every unlisted reporting program wears. If the agent has a full-permissions flag, add it to `hasDangerFlag` in `src/components/agent.helpers.ts`.
+and to `AGENT_MARKS` in `agent.marks.ts`. Marks are **inline path data, not components**, so convert rects, circles and polygons to paths and preserve winding, or a non-zero fill will render wrong. Set `fillRule: 'evenodd'` only where the source relied on it:
+
+```ts
+'my-agent': {
+  viewBox: '0 0 24 24',
+  paths: ['M12 2 2 22h20z'],
+},
+```
+
+Two things that bite here. Set `viewBox` to the artwork's own bounds rather than the exported canvas, or the mark renders inset and looks smaller than its neighbours. And check the result at **14px**, the size a tab row actually uses: a logo with fine interior detail turns to mud, and a legible sparkle beats an unreadable smudge, so simplify or omit rather than ship one.
+
+All of this is optional. A key with no entry falls back to a generic sparkle and loses nothing else.
 
 ### Step 5: test
 

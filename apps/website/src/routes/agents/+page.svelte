@@ -57,7 +57,7 @@ const agents = [
     logo: kimi,
     status: 'Experimental',
     command: 'kimi',
-    integration: 'Lifecycle hooks',
+    integration: 'OSC 7501 program status',
     url: 'https://www.kimi.com/en/help/kimi-code/code-docs-index',
   },
   {
