@@ -85,7 +85,7 @@ fn default_body(state: AgentNotifyState, kind: Option<PsKind>) -> Option<&'stati
         (AgentNotifyState::Awaiting, Some(PsKind::Auth)) => Some("Needs you to sign in"),
         (AgentNotifyState::Awaiting, None) => Some("Needs your attention"),
         (AgentNotifyState::Completed, _) => Some("Turn complete"),
-        (AgentNotifyState::Error, _) => Some("Agent exited unexpectedly"),
+        (AgentNotifyState::Error, _) => Some("Reported an error"),
         _ => None,
     }
 }
@@ -579,7 +579,7 @@ mod tests {
             assert_eq!(default_body(AgentNotifyState::Completed, kind), Some("Turn complete"));
             assert_eq!(
                 default_body(AgentNotifyState::Error, kind),
-                Some("Agent exited unexpectedly")
+                Some("Reported an error")
             );
         }
     }

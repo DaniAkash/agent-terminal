@@ -313,7 +313,7 @@ pub fn render(pending: &Pending, device: &DevicePrefs) -> (String, Option<String
             (AgentNotifyState::Awaiting, Some(PsKind::Auth)) => "An agent needs you to sign in",
             (AgentNotifyState::Awaiting, None) => "An agent needs your attention",
             (AgentNotifyState::Completed, _) => "An agent finished its turn",
-            (AgentNotifyState::Error, _) => "An agent exited unexpectedly",
+            (AgentNotifyState::Error, _) => "An agent reported an error",
             _ => "Agent update",
         };
         (
