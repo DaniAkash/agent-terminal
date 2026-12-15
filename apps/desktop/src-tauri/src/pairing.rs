@@ -94,6 +94,11 @@ pub struct PairedDevice {
     /// "ios" or "android". Chooses channel vs interruption level.
     #[serde(default)]
     pub push_platform: Option<String>,
+    /// Companion version from the last `RegisterPush`. Shapes the payload
+    /// for a phone that has not updated yet; absent reads as the oldest
+    /// build, which is the safe direction.
+    #[serde(default)]
+    pub push_app_version: Option<String>,
     #[serde(default)]
     pub push_registered_at: Option<i64>,
     /// Grace window this device wants, in seconds.
@@ -248,6 +253,7 @@ impl PairedTokens {
             last_ip: None,
             push_token: None,
             push_platform: None,
+            push_app_version: None,
             push_registered_at: None,
             push_delay_seconds: default_push_delay(),
             push_redact_names: false,
@@ -300,6 +306,7 @@ impl PairedTokens {
         id: &str,
         token: &str,
         platform: &str,
+        app_version: &str,
         delay_seconds: u32,
         redact_names: bool,
     ) -> Result<bool> {
@@ -309,6 +316,7 @@ impl PairedTokens {
         };
         device.push_token = Some(token.to_string());
         device.push_platform = Some(platform.to_string());
+        device.push_app_version = Some(app_version.to_string()).filter(|v| !v.is_empty());
         device.push_registered_at = Some(now_unix());
         device.push_delay_seconds = crate::push::clamp_delay(delay_seconds);
         device.push_redact_names = redact_names;
@@ -547,7 +555,7 @@ mod tests {
         let store = PairedTokens::new_ephemeral();
         let (id, _token) = store.insert(info("Dani's iPhone", "ios")).unwrap();
         store
-            .set_push_registration(&id, "ExponentPushToken[abc]", "ios", 90, false)
+            .set_push_registration(&id, "ExponentPushToken[abc]", "ios", "1.6.0", 90, false)
             .unwrap();
         store
             .set_push_error(&id, Some("push credentials rejected".to_string()))

@@ -9,13 +9,21 @@ import { z } from 'zod'
  * and the payload stays safe to send with redaction on.
  */
 export const pushDataSchema = z.object({
-  v: z.literal(1),
+  /**
+   * Both versions, because the desktop and the phone do not update in
+   * lockstep. A desktop that knows `kind` signs v2 only for a phone
+   * whose registration says it can read one, so an un-updated app keeps
+   * getting the v1 shape instead of refusing every notification.
+   */
+  v: z.union([z.literal(1), z.literal(2)]),
   /** The paired-device id this desktop minted for THIS phone. */
   deviceId: z.string().min(1),
   projectId: z.string().min(1),
   /** Raw tab id, project prefix already stripped by the desktop. */
   tabId: z.string().min(1),
   state: z.enum(['awaiting', 'completed', 'error']),
+  /** v2 and above: why a blocked agent is blocked. */
+  kind: z.enum(['permission', 'question', 'auth']).optional(),
   agentId: z.string().optional(),
   firedAt: z.number(),
   /**

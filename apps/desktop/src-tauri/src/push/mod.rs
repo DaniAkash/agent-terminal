@@ -48,6 +48,7 @@ use serde::Serialize;
 
 use crate::notifications::AgentNotifyState;
 use crate::pairing::PairedTokens;
+use crate::program_status::PsKind;
 
 use escalation::{CancelReason, DevicePrefs, DropReason, Outcome, Pending, RateBudget, decide, render};
 pub use escalation::with_update_count;
@@ -160,6 +161,9 @@ pub struct ScheduleRequest<'a> {
     pub tab_id_in_project: &'a str,
     pub agent_id: &'a str,
     pub state: AgentNotifyState,
+    /// Why a blocked agent is blocked, when it said. Ids and reasons only, so
+    /// it is safe to send with redaction on.
+    pub kind: Option<PsKind>,
     pub title: &'a str,
     pub subtitle: &'a str,
     pub body: &'a str,
@@ -233,6 +237,7 @@ impl PushService {
             tab_id_in_project,
             agent_id,
             state,
+            kind,
             title,
             subtitle,
             body,
@@ -259,6 +264,7 @@ impl PushService {
                 tab_id_in_project: tab_id_in_project.to_string(),
                 agent_id: agent_id.to_string(),
                 state,
+                kind,
                 title: title.to_string(),
                 subtitle: subtitle.to_string(),
                 body: body.to_string(),
@@ -344,6 +350,7 @@ impl PushService {
                             token: d.push_token,
                             token_hash: d.token_hash,
                             platform: d.push_platform.unwrap_or_else(|| "android".to_string()),
+                            app_version: d.push_app_version,
                             delay: Duration::from_secs(d.push_delay_seconds as u64),
                             redact_names: d.push_redact_names,
                         },
@@ -443,18 +450,27 @@ impl PushService {
         };
         let (title, subtitle, body) = render(pending, device);
         let state = state_slug(pending.state);
-        let msg = sign::canonical_for(pending, &device.device_id, state);
+        // Shaped for the phone that will receive it: a companion too old to
+        // know the v2 fields would refuse the payload as an unsupported
+        // version and route nowhere.
+        let version = sign::version_for(device.app_version.as_deref());
+        let kind = pending.kind.map(PsKind::slug).filter(|_| version >= 2);
+        let msg = sign::canonical_for(pending, &device.device_id, state, version, kind);
         let signature = sign::sign(&device.token_hash, &msg);
 
         let message = expo::build_message(
             &token,
             pending,
             device,
-            &title,
-            subtitle.as_deref(),
-            &body,
-            state,
-            &signature,
+            expo::Envelope {
+                title: &title,
+                subtitle: subtitle.as_deref(),
+                body: &body,
+                state,
+                kind,
+                version,
+                signature: &signature,
+            },
         );
 
         // Deliberately logs no title, body or token: notification

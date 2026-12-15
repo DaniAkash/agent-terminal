@@ -59,6 +59,18 @@ pub enum PsKind {
     Auth,
 }
 
+impl PsKind {
+    /// Wire name, shared by the notification payload and its signature so
+    /// the two can never disagree.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Permission => "permission",
+            Self::Question => "question",
+            Self::Auth => "auth",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PsReport {
     pub state: PsState,
@@ -345,6 +357,13 @@ mod tests {
     fn missing_state_voids_the_whole_report() {
         assert!(parse_report("app=claude-code:msg=aGk=").is_none());
         assert!(parse_report("").is_none());
+    }
+
+    #[test]
+    fn kind_slugs_are_the_spec_words() {
+        assert_eq!(PsKind::Permission.slug(), "permission");
+        assert_eq!(PsKind::Question.slug(), "question");
+        assert_eq!(PsKind::Auth.slug(), "auth");
     }
 
     #[test]

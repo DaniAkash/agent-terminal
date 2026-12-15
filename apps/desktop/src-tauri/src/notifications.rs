@@ -2,8 +2,8 @@
 //!
 //! `NotificationService` is the **single owner** of OS notification firing,
 //! suppression, permission, and click routing. It exposes a thin opaque
-//! `maybe_notify(tab_id, agent_id, state, message)` API that callers (today:
-//! `AgentTurnMod`) invoke when an agent transitions state.
+//! `maybe_notify(tab_id, agent_id, state, message, kind)` API that callers
+//! (today: `AgentTurnMod`) invoke when an agent transitions state.
 //!
 //! ## Two backends, swapped at compile time
 //!
@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
 use crate::hook_config::config_for_agent_id;
+use crate::program_status::PsKind;
 use crate::projects_cache::ProjectsCache;
 use crate::push::PushService;
 use crate::session_label::session_label;
@@ -70,6 +71,23 @@ impl AgentNotifyState {
             Self::Error => "Basso",
             _ => "default",
         }
+    }
+}
+
+/// What the banner says when the agent gave no words of its own.
+///
+/// `kind` narrows the blocked case from "something wants you" to the thing it
+/// actually wants, which is the one decision the user can act on from a glance
+/// at a banner. `None` means the state does not notify at all.
+fn default_body(state: AgentNotifyState, kind: Option<PsKind>) -> Option<&'static str> {
+    match (state, kind) {
+        (AgentNotifyState::Awaiting, Some(PsKind::Permission)) => Some("Needs your approval"),
+        (AgentNotifyState::Awaiting, Some(PsKind::Question)) => Some("Needs your answer"),
+        (AgentNotifyState::Awaiting, Some(PsKind::Auth)) => Some("Needs you to sign in"),
+        (AgentNotifyState::Awaiting, None) => Some("Needs your attention"),
+        (AgentNotifyState::Completed, _) => Some("Turn complete"),
+        (AgentNotifyState::Error, _) => Some("Agent exited unexpectedly"),
+        _ => None,
     }
 }
 
@@ -225,6 +243,7 @@ impl NotificationService {
         agent_id: String,
         state: AgentNotifyState,
         message: Option<String>,
+        kind: Option<PsKind>,
     ) {
         // Feed the push service every transition, firing or not, so its
         // send-time revalidation has something current to compare
@@ -309,12 +328,12 @@ impl NotificationService {
                 .map(|c| c.agent_name.to_string())
                 .unwrap_or_else(|| agent_id.clone());
 
-            let body = match (message, state) {
-                (Some(m), _) if !m.trim().is_empty() => m,
-                (_, AgentNotifyState::Awaiting) => "Needs your attention".to_string(),
-                (_, AgentNotifyState::Completed) => "Turn complete".to_string(),
-                (_, AgentNotifyState::Error) => "Agent exited unexpectedly".to_string(),
-                _ => return,
+            let body = match message {
+                Some(m) if !m.trim().is_empty() => m,
+                _ => match default_body(state, kind) {
+                    Some(b) => b.to_string(),
+                    None => return,
+                },
             };
 
             Draft {
@@ -327,6 +346,7 @@ impl NotificationService {
                 body,
                 updates,
                 state,
+                kind,
             }
         };
 
@@ -349,6 +369,7 @@ impl NotificationService {
                     tab_id_in_project: &payload.tab_id_in_project,
                     agent_id: &payload.agent_id,
                     state: payload.state,
+                    kind: payload.kind,
                     title: &payload.title,
                     subtitle: &payload.subtitle,
                     body: &payload.body,
@@ -396,6 +417,7 @@ impl NotificationService {
             body: draft.body,
             updates: draft.updates,
             state: draft.state,
+            kind: draft.kind,
         }
     }
 
@@ -470,6 +492,7 @@ struct Draft {
     body: String,
     updates: u32,
     state: AgentNotifyState,
+    kind: Option<PsKind>,
 }
 
 struct FirePayload {
@@ -486,6 +509,9 @@ struct FirePayload {
     body: String,
     updates: u32,
     state: AgentNotifyState,
+    /// Why a blocked agent is blocked. Not display text, so it survives
+    /// redaction and travels to the phone with the routing ids.
+    kind: Option<PsKind>,
 }
 
 // ─── Tauri commands (frontend bridge) ────────────────────────────────────────
@@ -533,6 +559,38 @@ pub async fn notif_cancel(
 ) -> Result<(), String> {
     service.cancel(&tab_id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blocked_agent_says_what_it_is_waiting_for() {
+        use AgentNotifyState::Awaiting;
+        assert_eq!(default_body(Awaiting, Some(PsKind::Permission)), Some("Needs your approval"));
+        assert_eq!(default_body(Awaiting, Some(PsKind::Question)), Some("Needs your answer"));
+        assert_eq!(default_body(Awaiting, Some(PsKind::Auth)), Some("Needs you to sign in"));
+        // An agent that blocks without naming a reason keeps the old copy.
+        assert_eq!(default_body(Awaiting, None), Some("Needs your attention"));
+    }
+
+    #[test]
+    fn the_terminal_states_read_the_same_whatever_the_kind() {
+        for kind in [None, Some(PsKind::Permission)] {
+            assert_eq!(default_body(AgentNotifyState::Completed, kind), Some("Turn complete"));
+            assert_eq!(
+                default_body(AgentNotifyState::Error, kind),
+                Some("Agent exited unexpectedly")
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_firing_state_has_no_body_at_all() {
+        assert_eq!(default_body(AgentNotifyState::Idle, None), None);
+        assert_eq!(default_body(AgentNotifyState::InProgress, None), None);
+    }
 }
 
 // ─── Backend selection ───────────────────────────────────────────────────────

@@ -108,15 +108,27 @@ impl AgentState {
 ///
 /// Everything past `state` and `updated_at` is carried for the notification
 /// bodies and the wire payload, not for the arbiter.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 struct PsRecord {
     state: AgentState,
     kind: Option<PsKind>,
+    /// Identity the agent claims. Read by nothing yet: the tab already knows
+    /// which agent occupies it from process detection, and a child inherits
+    /// that. Kept because the spec lets a child name a different app.
+    #[allow(dead_code)]
     app: Option<String>,
+    #[allow(dead_code)]
     title: Option<String>,
     msg: Option<String>,
+    #[allow(dead_code)]
     progress: Option<u8>,
+    /// The last non-empty `msg` this record carried during the current turn.
+    ///
+    /// Display-only, and deliberately outside the replace-wholesale rule: a
+    /// conforming agent drops `msg` from a later report in the same turn, and
+    /// Claude Code sends none at all on `done`. Without this the completion
+    /// body falls back to a generic string mid-sentence.
+    last_msg: Option<String>,
     updated_at: Instant,
 }
 
@@ -212,6 +224,17 @@ impl TabState {
 
         let Some(state) = AgentState::from_program_status(report.state) else { return };
         let key = report.id.unwrap_or_default();
+        let previous = self.ps.get(&key);
+        // A record entering an active state from a terminal one is a new turn,
+        // so the previous turn's activity line must not survive into it.
+        let turn_started = matches!(state, AgentState::Working | AgentState::Blocked)
+            && !previous
+                .is_some_and(|p| matches!(p.state, AgentState::Working | AgentState::Blocked));
+        let last_msg = match (turn_started, report.msg.clone()) {
+            (true, msg) => msg,
+            (false, Some(msg)) => Some(msg),
+            (false, None) => previous.and_then(|p| p.last_msg.clone()),
+        };
         self.ps.insert(
             key,
             PsRecord {
@@ -221,6 +244,7 @@ impl TabState {
                 title: report.title,
                 msg: report.msg,
                 progress: report.progress,
+                last_msg,
                 updated_at: now,
             },
         );
@@ -242,6 +266,35 @@ impl TabState {
     /// not told to clear.
     fn expire_active_ps_records(&mut self) {
         self.ps.retain(|_, r| !matches!(r.state, AgentState::Working | AgentState::Blocked));
+    }
+
+    /// The record that produced the rolled-up state, most recent first. Ties
+    /// go to the newest report, which is the one the user just saw happen.
+    fn ps_winner(&self, state: AgentState) -> Option<&PsRecord> {
+        self.ps.values().filter(|r| r.state == state).max_by_key(|r| r.updated_at)
+    }
+
+    /// Body and blocking reason for the state about to be emitted.
+    ///
+    /// The agent's own words win wherever it reports them. The hook fields are
+    /// the fallback, for the agents that do not speak the protocol.
+    fn detail_for(&self, state: AgentState) -> (Option<String>, Option<PsKind>) {
+        if let Some(record) = self.ps_winner(state) {
+            let msg = match state {
+                // Claude Code sends no msg on done, so the turn's last activity
+                // line stands in for the final answer the Stop hook used to
+                // read out of the transcript.
+                AgentState::Completed => record.msg.clone().or_else(|| record.last_msg.clone()),
+                _ => record.msg.clone(),
+            };
+            return (msg.filter(|m| !m.trim().is_empty()), record.kind);
+        }
+        let msg = match state {
+            AgentState::Blocked => self.awaiting_message.clone(),
+            AgentState::Completed => self.completed_message.clone(),
+            _ => None,
+        };
+        (msg, None)
     }
 
     fn inputs(&self) -> Inputs {
@@ -354,20 +407,19 @@ fn reconcile(
     }
     st.emitted = Some(eff);
 
-    let message = match eff {
-        AgentState::Blocked => st.awaiting_message.clone(),
-        AgentState::Completed => st.completed_message.clone(),
-        _ => None,
-    };
+    let (message, kind) = st.detail_for(eff);
 
     let mut data = serde_json::json!({ "state": eff.wire() });
     if let Some(m) = &message {
         data["message"] = serde_json::Value::String(m.clone());
     }
+    if let Some(k) = kind {
+        data["kind"] = serde_json::Value::String(k.slug().to_string());
+    }
     emitter.emit("agent_turn", "agent_state_changed", data);
 
     if let Some(svc) = notifications {
-        svc.clone().maybe_notify(emitter.tab_id.clone(), agent_id, eff.notify(), message);
+        svc.clone().maybe_notify(emitter.tab_id.clone(), agent_id, eff.notify(), message, kind);
     }
 }
 
@@ -790,6 +842,7 @@ mod tests {
             title: None,
             msg: None,
             progress: None,
+            last_msg: None,
             updated_at,
         }
     }
@@ -1005,6 +1058,105 @@ mod tests {
         assert!(!st.ps.contains_key("c0"), "oldest record must be the one dropped");
         assert!(st.ps.contains_key(""), "the new record must be present");
         assert!(st.ps.contains_key(&format!("c{}", MAX_PS_RECORDS - 1)));
+    }
+
+    // ── Program status: notification bodies ────────────────────────
+
+    #[test]
+    fn the_done_body_falls_back_to_the_turns_last_activity_line() {
+        // Claude Code sends no msg on done, and drops msg from a later report
+        // in the same turn. Without the fallback the completion notification
+        // reads "Turn complete" for every turn the agent ever runs.
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(
+            report("state=working:app=claude-code:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"),
+            now,
+        );
+        st.apply_program_status(report("state=working:app=claude-code"), now);
+        st.apply_program_status(report("state=done:app=claude-code"), now);
+
+        assert!(st.ps[""].msg.is_none(), "the record itself still follows the spec");
+        let (message, kind) = st.detail_for(AgentState::Completed);
+        assert_eq!(message.as_deref(), Some("Counting files in directory"));
+        assert!(kind.is_none());
+    }
+
+    #[test]
+    fn a_real_done_msg_wins_over_the_fallback() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=working:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"), now);
+        st.apply_program_status(report("state=done:msg=MjcgZmlsZXM="), now);
+        let (message, _) = st.detail_for(AgentState::Completed);
+        assert_eq!(message.as_deref(), Some("27 files"));
+    }
+
+    #[test]
+    fn a_new_turn_drops_the_previous_turns_activity_line() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=working:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5"), now);
+        st.apply_program_status(report("state=done"), now);
+        assert!(st.detail_for(AgentState::Completed).0.is_some());
+
+        // The next turn starts with no msg of its own, so the previous turn's
+        // line must not be presented as this one's result.
+        st.apply_program_status(report("state=working"), now);
+        st.apply_program_status(report("state=done"), now);
+        assert!(st.detail_for(AgentState::Completed).0.is_none());
+    }
+
+    #[test]
+    fn a_blocked_record_carries_its_reason_and_its_own_words() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.apply_program_status(report("state=blocked:kind=permission:id=startup/hooks"), now);
+        let (message, kind) = st.detail_for(AgentState::Blocked);
+        assert!(message.is_none(), "codex names a reason but sends no text");
+        assert_eq!(kind, Some(PsKind::Permission));
+
+        // A second blocked record, reported later. The newest is the one the
+        // user just watched happen, so it is the one that gets the body.
+        st.apply_program_status(
+            report("state=blocked:kind=question:id=ask:msg=V2hpY2ggb25lPw=="),
+            now + Duration::from_millis(5),
+        );
+        let (message, kind) = st.detail_for(AgentState::Blocked);
+        assert_eq!(message.as_deref(), Some("Which one?"));
+        assert_eq!(kind, Some(PsKind::Question));
+    }
+
+    #[test]
+    fn the_hook_fields_still_supply_the_body_when_nothing_reports() {
+        let now = Instant::now();
+        let mut st = TabState::new(now);
+        st.awaiting_message = Some("Allow edit to src/lib.rs?".to_string());
+        st.completed_message = Some("Done, 3 files changed".to_string());
+
+        assert_eq!(
+            st.detail_for(AgentState::Blocked),
+            (Some("Allow edit to src/lib.rs?".to_string()), None)
+        );
+        assert_eq!(
+            st.detail_for(AgentState::Completed),
+            (Some("Done, 3 files changed".to_string()), None)
+        );
+    }
+
+    #[test]
+    fn the_kind_reaches_the_frontend_payload() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("codex", "/some/dir", "codex", &h.ctx("proj:tab-1"));
+
+        m.on_output(
+            b"\x1b]7501;state=blocked:app=codex:kind=permission:id=startup/hooks\x1b\\",
+            &h.ctx("proj:tab-1"),
+        );
+        let kinds = drain_kinds(&mut rx);
+        assert_eq!(kinds, vec![None, Some("permission".to_string())]);
     }
 
     // ── Program status: the arbiter ───────────────────────────────
@@ -1236,6 +1388,18 @@ this line is not json at all
         let state = Arc::new(Mutex::new(TabState::new(Instant::now())));
         m.tabs.insert(tab_id.to_string(), TabHandle { state, emitter, tick: None });
         rx
+    }
+
+    fn drain_kinds(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<Option<String>> {
+        let mut out = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if ev.event == "agent_state_changed" {
+                out.push(
+                    ev.data.get("kind").and_then(|v| v.as_str()).map(str::to_string),
+                );
+            }
+        }
+        out
     }
 
     fn drain_states(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<String> {
