@@ -142,13 +142,7 @@ pub fn parse_report(arg: &str) -> Option<PsReport> {
                 "auth" => kind = Some(PsKind::Auth),
                 _ => kind = None,
             },
-            "app" => {
-                app = if value.is_empty() || value.len() > MAX_APP {
-                    None
-                } else {
-                    Some(value.to_string())
-                }
-            }
+            "app" => app = if valid_app(value) { Some(value.to_string()) } else { None },
             "title" => title = Some(decode_text(value, MAX_TITLE)?),
             "msg" => msg = Some(decode_text(value, MAX_MSG)?),
             "progress" => progress = value.parse::<u8>().ok().filter(|p| *p <= 100),
@@ -189,6 +183,17 @@ pub fn scan_probe(chunk: &[u8], carry: &mut Vec<u8>) -> bool {
 fn contains_probe(data: &[u8]) -> bool {
     data.windows(PROBE_BEL.len()).any(|w| w == PROBE_BEL)
         || data.windows(PROBE_ST.len()).any(|w| w == PROBE_ST)
+}
+
+/// The spec's `app` alphabet, `[A-Za-z0-9_.+-]{1,32}`.
+///
+/// Enforced rather than length-checked because a reported `app` becomes the
+/// tab's agent id when nothing else has claimed it, and that id is rendered as
+/// a name and carried into a notification subtitle.
+fn valid_app(app: &str) -> bool {
+    !app.is_empty()
+        && app.len() <= MAX_APP
+        && app.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
 }
 
 fn valid_id(id: &str) -> bool {
@@ -462,6 +467,26 @@ mod tests {
         let r = parse_report(&arg).unwrap();
         assert_eq!(r.state, PsState::Working);
         assert!(r.app.is_none());
+    }
+
+    #[test]
+    fn app_outside_the_spec_alphabet_is_dropped() {
+        for app in ["claude code", "claude/code", "../etc", "cláude", "<b>cc</b>", "cc\u{7}"] {
+            let r = parse_report(&format!("state=working:app={app}")).unwrap();
+            assert_eq!(r.state, PsState::Working, "{app}: the state still applies");
+            assert!(r.app.is_none(), "{app} is not a spec-shaped app");
+        }
+    }
+
+    #[test]
+    fn app_across_the_whole_spec_alphabet_is_kept() {
+        for app in ["claude-code", "codex", "qwen_code", "copilot.cli", "c++", "Crush", "a"] {
+            let r = parse_report(&format!("state=working:app={app}")).unwrap();
+            assert_eq!(r.app.as_deref(), Some(app));
+        }
+        let max = "a".repeat(MAX_APP);
+        let r = parse_report(&format!("state=idle:app={max}")).unwrap();
+        assert_eq!(r.app.as_deref(), Some(max.as_str()));
     }
 
     #[test]

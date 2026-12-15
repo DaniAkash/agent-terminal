@@ -268,6 +268,9 @@ impl ModEngine {
                             AgentSignalKind::Cleared => {
                                 for m in &mut mods { m.on_agent_cleared(&sig.agent, &ctx); }
                             }
+                            AgentSignalKind::Foreground => {
+                                for m in &mut mods { m.on_foreground_process(&sig.agent, &ctx); }
+                            }
                         }
                     }
                     // Hook events from the HTTP server. Not tab-scoped at the engine

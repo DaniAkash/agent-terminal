@@ -178,6 +178,30 @@ pub fn by_id(id: &str) -> Option<&'static AgentProfile> {
     AGENTS.iter().copied().find(|a| a.id == id)
 }
 
+/// The name to show for an agent id, including one this build has no profile
+/// for.
+///
+/// An id adopted from an OSC 7501 `app`, or from the name of an unrecognised
+/// process, reaches the sidebar and a notification subtitle exactly like a
+/// registered one, so it is title-cased rather than shown as the raw token it
+/// arrived as.
+pub fn display_name(id: &str) -> String {
+    if let Some(profile) = by_id(id) {
+        return profile.display_name.to_string();
+    }
+    id.split(['-', '_', '.'])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Look up a profile by a foreground process basename (e.g. `"claude"`).
 pub fn by_process_name(name: &str) -> Option<&'static AgentProfile> {
     AGENTS.iter().copied().find(|a| a.process_names.contains(&name))
@@ -203,6 +227,19 @@ mod tests {
         assert_eq!(by_id("kimi").map(|a| a.display_name), Some("Kimi CLI"));
         assert_eq!(by_id("mastracode").map(|a| a.display_name), Some("Mastra"));
         assert!(by_id("nope").is_none());
+    }
+
+    #[test]
+    fn display_name_prefers_the_registry_then_reads_the_raw_id() {
+        assert_eq!(display_name("claude-code"), "Claude Code");
+        assert_eq!(display_name("kimi"), "Kimi CLI");
+        // Ids this build has no profile for: an OSC 7501 `app` and the name of
+        // a process the scan could not place.
+        assert_eq!(display_name("crush"), "Crush");
+        assert_eq!(display_name("qwen-code"), "Qwen Code");
+        assert_eq!(display_name("copilot.cli"), "Copilot Cli");
+        assert_eq!(display_name("goose"), "Goose");
+        assert!(!display_name("pi").is_empty());
     }
 
     #[test]

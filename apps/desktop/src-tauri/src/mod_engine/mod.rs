@@ -51,6 +51,11 @@ pub trait Mod: Send + 'static {
     /// process that was previously detected in this tab's CWD. Default is a no-op.
     fn on_agent_cleared(&mut self, _agent: &str, _ctx: &ModContext) {}
 
+    /// Called by the engine when the one unrecognised program running in this
+    /// tab changes. `name` is its process basename, or `""` when the scan no
+    /// longer sees one. Default is a no-op.
+    fn on_foreground_process(&mut self, _name: &str, _ctx: &ModContext) {}
+
     /// Called by the engine when a hook event arrives from the HTTP hook server.
     ///
     /// Hook events are not tab-scoped at the engine level — the payload carries

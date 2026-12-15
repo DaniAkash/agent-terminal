@@ -57,6 +57,7 @@ impl Mod for ShellProcessMod {
 
         let handle = tokio::spawn(async move {
             let mut prev_pids: HashMap<String, u32> = HashMap::new();
+            let mut prev_foreground: Option<String> = None;
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(2));
             let cwd_rx = cwd_rx;
 
@@ -73,6 +74,12 @@ impl Mod for ShellProcessMod {
                 );
 
                 diff_agent_pids(&agent_processes, &mut prev_pids, cwd.as_deref().unwrap_or(""), &signaler);
+
+                let foreground = unrecognised_foreground(&processes);
+                if foreground != prev_foreground {
+                    signaler.foreground_process(foreground.as_deref().unwrap_or(""));
+                    prev_foreground = foreground;
+                }
             }
         });
 
@@ -127,6 +134,32 @@ fn diff_agent_pids(
     *prev_pids = current_pids.into_iter().map(|(k, (pid, _))| (k, pid)).collect();
 }
 
+/// The one program running in the tab that the registry does not recognise.
+///
+/// OSC 7501 is program-neutral and `app` is optional, so a conforming program
+/// can report real state while naming neither itself nor anything the registry
+/// knows. Its process name is then the only identity available, and it is what
+/// the user would call the thing anyway.
+///
+/// Ambiguity is answered with nothing rather than a guess: naming a tab after a
+/// backgrounded build because the program beside it stayed anonymous would read
+/// as a bug.
+fn unrecognised_foreground(processes: &[serde_json::Value]) -> Option<String> {
+    let mut found: Option<&str> = None;
+    for proc in processes {
+        let name = proc.get("name").and_then(|n| n.as_str()).unwrap_or("");
+        let cmd = proc.get("command").and_then(|c| c.as_str()).unwrap_or("");
+        if name.is_empty() || identify_agent(name, cmd).is_some() {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(name);
+    }
+    found.map(str::to_string)
+}
+
 /// Resolve a process (`name` from sysinfo, lowercased; `command` full argv) to
 /// a known agent id, or `None`.
 ///
@@ -159,7 +192,7 @@ fn is_runtime_wrapper(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{identify_agent, is_interactive_shell, walk_descendants};
+    use super::{identify_agent, is_interactive_shell, unrecognised_foreground, walk_descendants};
     use std::collections::HashMap;
 
     #[test]
@@ -186,6 +219,26 @@ mod tests {
             Some("opencode")
         );
         assert_eq!(identify_agent("node", "node /opt/opencode tui"), Some("opencode"));
+    }
+
+    #[test]
+    fn the_one_unrecognised_program_in_a_tab_is_the_fallback_identity() {
+        let proc = |name: &str, cmd: &str| serde_json::json!({"name": name, "command": cmd});
+
+        assert_eq!(
+            unrecognised_foreground(&[proc("crush", "crush")]).as_deref(),
+            Some("crush")
+        );
+        // A registry agent already has a stronger identity than its name.
+        assert_eq!(unrecognised_foreground(&[proc("claude", "claude")]), None);
+        assert_eq!(
+            unrecognised_foreground(&[proc("claude", "claude"), proc("goose", "goose")]).as_deref(),
+            Some("goose")
+        );
+        // Two anonymous candidates is a guess, and a tab named after a
+        // backgrounded build would read as a bug.
+        assert_eq!(unrecognised_foreground(&[proc("goose", "goose"), proc("vite", "vite")]), None);
+        assert_eq!(unrecognised_foreground(&[]), None);
     }
 
     #[test]

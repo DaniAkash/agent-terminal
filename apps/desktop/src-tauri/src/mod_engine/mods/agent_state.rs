@@ -17,6 +17,13 @@
 //! (OSC idle held past a threshold, long PTY silence) fire even when no further
 //! event arrives. The arbiter (`effective_state`) is a pure function.
 //!
+//! Identity is a separate question from state, and the protocol is
+//! program-neutral: anything can report, including programs no registry entry
+//! names. So a tab the process scan could not place takes its identity from
+//! the report's `app`, or failing that from the name of the one unrecognised
+//! program running in it, and `tab_type_changed` is emitted from here for it.
+//! See [`TabState::identity`].
+//!
 //! Frontend contract: emits `("agent_turn", "agent_state_changed",
 //! { state, message?, kind?, title?, progress?, children? })` with
 //! `state ∈ {idle, in-progress, awaiting, completed, error}`, whenever the
@@ -121,6 +128,10 @@ impl AgentState {
 struct PsRecord {
     state: AgentState,
     kind: Option<PsKind>,
+    /// The program's own name for itself. Establishes tab identity for a
+    /// program the process scan could not place in the registry, which this
+    /// program-neutral protocol lets report exactly like a known one.
+    app: Option<String>,
     title: Option<String>,
     msg: Option<String>,
     progress: Option<u8>,
@@ -155,8 +166,23 @@ fn rollup(records: &HashMap<String, PsRecord>) -> Option<AgentState> {
 /// callbacks and the async reconcile tick share one copy.
 struct TabState {
     /// Which agent occupies this tab (drives the OSC signature). Set by the
-    /// first hook or process detection; `None` means no agent, engine idle.
+    /// first hook or process detection; `None` means the process scan and the
+    /// hook wire both know nothing about what is running here.
     agent_id: Option<String>,
+
+    /// The `app` the records claimed, remembered for as long as any record
+    /// lives.
+    ///
+    /// Display-only and deliberately outside the replace-wholesale rule, the
+    /// same way `last_msg` is: the spec lets a later report in the same turn
+    /// omit `app`, and a conforming agent must not be able to unname a tab
+    /// mid-turn.
+    adopted_app: Option<String>,
+
+    /// The unrecognised program the process scan found in this tab, if there
+    /// was exactly one. The weakest identity of the three, and the only one
+    /// available to a program that reports state without naming itself.
+    foreground_process: Option<String>,
 
     // hook channel
     hook_state: AgentState,
@@ -188,6 +214,8 @@ impl TabState {
     fn new(now: Instant) -> Self {
         Self {
             agent_id: None,
+            adopted_app: None,
+            foreground_process: None,
             hook_state: AgentState::Idle,
             awaiting_message: None,
             completed_message: None,
@@ -202,6 +230,50 @@ impl TabState {
             last_activity: now,
             emitted: None,
             emitted_detail: None,
+        }
+    }
+
+    /// Who occupies this tab, for everything that needs a name rather than a
+    /// state.
+    ///
+    /// Three sources, strongest first. The process scan wins wherever it placed
+    /// the program in the registry, and an established identity is never
+    /// churned. Past that a program that reports OSC 7501 is identified by its
+    /// own `app`, and failing that by the name of the unrecognised process the
+    /// scan found in the tab.
+    ///
+    /// The last two need a record to stand on. An unrecognised process that
+    /// reports nothing is an ordinary command, not an agent, and must not turn
+    /// the tab into one.
+    fn identity(&self) -> Option<String> {
+        if let Some(id) = &self.agent_id {
+            return Some(id.clone());
+        }
+        if self.ps.is_empty() {
+            return None;
+        }
+        self.adopted_app.clone().or_else(|| self.foreground_process.clone())
+    }
+
+    /// The `app` carried by the records, the root's claim first.
+    ///
+    /// A subagent's claim stands in when the root never made one or has since
+    /// been evicted; the spec has a child inherit identity from its ancestor,
+    /// so the two can only name the same program.
+    fn ps_app(&self) -> Option<&str> {
+        self.ps
+            .get("")
+            .and_then(|root| root.app.as_deref())
+            .or_else(|| self.ps.values().find_map(|r| r.app.as_deref()))
+    }
+
+    /// Keeps the remembered `app` in step with the records it came from. An
+    /// adopted identity must not outlive the program that claimed it.
+    fn sync_adopted_app(&mut self) {
+        if self.ps.is_empty() {
+            self.adopted_app = None;
+        } else if self.adopted_app.is_none() {
+            self.adopted_app = self.ps_app().map(str::to_string);
         }
     }
 
@@ -234,10 +306,18 @@ impl TabState {
                 }
                 None => self.ps.clear(),
             }
+            self.sync_adopted_app();
             return;
         }
 
         let Some(state) = AgentState::from_program_status(report.state) else { return };
+        // Nothing in the process scan recognises this program, so the report is
+        // the only evidence it is running. Without it the floor reads the tab as
+        // dead and holds every reported state at Idle.
+        if self.agent_id.is_none() {
+            self.proc_alive = true;
+            self.prompt_returned = false;
+        }
         let key = report.id.unwrap_or_default();
         let previous = self.ps.get(&key);
         // A record entering an active state from a terminal one is a new turn,
@@ -250,15 +330,12 @@ impl TabState {
             (false, Some(msg)) => Some(msg),
             (false, None) => previous.and_then(|p| p.last_msg.clone()),
         };
-        // `report.app` is deliberately dropped. The tab already knows which
-        // agent occupies it from process detection, and every surface draws a
-        // subagent as its ancestor, so a second claim of identity per record
-        // would only be a value nothing reads.
         self.ps.insert(
             key,
             PsRecord {
                 state,
                 kind: report.kind,
+                app: report.app,
                 title: report.title,
                 msg: report.msg,
                 progress: report.progress,
@@ -275,15 +352,27 @@ impl TabState {
             };
             self.ps.remove(&oldest);
         }
+
+        self.sync_adopted_app();
     }
 
     /// A gone process or a returned shell prompt means nothing is in flight, so
-    /// an active record can only be stale. Terminal records survive: a finished
-    /// turn's outcome is still worth showing. There is no heartbeat in the
-    /// protocol, so this is the only thing that ever expires a record we were
-    /// not told to clear.
+    /// an active record can only be stale. Terminal records survive wherever
+    /// the process scan placed the program: a finished turn's outcome is still
+    /// worth showing, and the scan will release the tab later. There is no
+    /// heartbeat in the protocol, so this is the only thing that ever expires
+    /// a record we were not told to clear.
     fn expire_active_ps_records(&mut self) {
-        self.ps.retain(|_, r| !matches!(r.state, AgentState::Working | AgentState::Blocked));
+        // An identity adopted from a report has no process-scan entry behind
+        // it, so nothing else will ever release it. Holding a terminal record
+        // past the prompt returning would leave the tab named after a program
+        // that has exited.
+        if self.agent_id.is_none() {
+            self.ps.clear();
+        } else {
+            self.ps.retain(|_, r| !matches!(r.state, AgentState::Working | AgentState::Blocked));
+        }
+        self.sync_adopted_app();
     }
 
     /// The record that produced the rolled-up state, most recent first. Ties
@@ -387,6 +476,7 @@ impl TabState {
         self.osc_progress.clear();
         self.osc = None;
         self.ps.clear();
+        self.adopted_app = None;
         self.prompt_returned = false;
         self.emitted = None;
         self.emitted_detail = None;
@@ -493,6 +583,28 @@ fn detail_fingerprint(detail: &Detail, records: &HashMap<String, PsRecord>) -> u
     hasher.finish()
 }
 
+/// Tell the frontend who occupies the tab, for an identity `AgentIdentityMod`
+/// cannot announce because the process scan never placed the program.
+///
+/// Mirrors that mod's payload minus `cmd`, which only the scan knows. Nothing
+/// downstream needs the command: it feeds the full-permissions badge, and a
+/// program nobody has a profile for has no danger flags to look for.
+fn announce_identity(st: &mut TabState, emitter: &AsyncEmitter, agent_id: Option<&str>) {
+    // The frontend resets this tab's agent state on either edge of this event,
+    // so what was emitted before it cannot suppress what is emitted after.
+    st.emitted = None;
+    st.emitted_detail = None;
+    let data = match agent_id {
+        Some(id) => serde_json::json!({
+            "type": "agent",
+            "agent_id": id,
+            "display_name": agents::display_name(id),
+        }),
+        None => serde_json::json!({ "type": "shell" }),
+    };
+    emitter.emit("agent_state", "tab_type_changed", data);
+}
+
 /// Recompute the effective state and push what changed. The frontend gets an
 /// update when the state or the detail moved; a notification fires only on a
 /// state edge. Shared by the sync callbacks and the reconcile tick.
@@ -503,7 +615,7 @@ fn reconcile(
     now: Instant,
 ) {
     // Only manage state while an agent occupies the tab.
-    let Some(agent_id) = st.agent_id.clone() else { return };
+    let Some(agent_id) = st.identity() else { return };
 
     let eff = effective_state(&st.inputs(), now);
     let detail = st.detail_for(eff);
@@ -638,6 +750,7 @@ impl Mod for AgentStateMod {
         let now = Instant::now();
         let mut st = handle.state.lock().unwrap();
         st.last_activity = now;
+        let identity_before = st.identity();
 
         for seq in st.parser.feed(data) {
             match seq.code {
@@ -669,6 +782,12 @@ impl Mod for AgentStateMod {
         }
 
         st.recompute_osc(now);
+        // A program outside the registry reaches no other identity channel, so
+        // the records are the only thing that can name or unname this tab.
+        let identity_after = st.identity();
+        if identity_after != identity_before {
+            announce_identity(&mut st, &handle.emitter, identity_after.as_deref());
+        }
         reconcile(&mut st, &handle.emitter, &self.notifications, now);
     }
 
@@ -711,6 +830,30 @@ impl Mod for AgentStateMod {
         st.agent_id = Some(agent.to_string());
         st.proc_alive = true;
         st.prompt_returned = false;
+        reconcile(&mut st, &handle.emitter, &self.notifications, Instant::now());
+    }
+
+    /// Last-resort identity: the name of the one program in the tab that the
+    /// registry does not recognise.
+    ///
+    /// Only ever consulted while the tab holds records, so an ordinary command
+    /// cannot become an agent by running here. It is still tracked
+    /// unconditionally, because the scan reports a change once and a program
+    /// can report its first status before the scan has seen it at all.
+    fn on_foreground_process(&mut self, name: &str, ctx: &ModContext) {
+        let Some(handle) = self.tabs.get(ctx.tab_id) else { return };
+        let mut st = handle.state.lock().unwrap();
+        let next = Some(name).filter(|n| !n.is_empty()).map(str::to_string);
+        if st.foreground_process == next {
+            return;
+        }
+        let identity_before = st.identity();
+        st.foreground_process = next;
+        let identity_after = st.identity();
+        if identity_after == identity_before {
+            return;
+        }
+        announce_identity(&mut st, &handle.emitter, identity_after.as_deref());
         reconcile(&mut st, &handle.emitter, &self.notifications, Instant::now());
     }
 
@@ -967,6 +1110,7 @@ mod tests {
         PsRecord {
             state,
             kind: None,
+            app: None,
             title: None,
             msg: None,
             progress: None,
@@ -1147,6 +1291,9 @@ mod tests {
         let now = Instant::now();
         let stale = now - Duration::from_secs(3600);
         let mut st = TabState::new(stale);
+        // Identified by the process scan, so a report is not itself evidence
+        // that the program is running and the floor still has the last word.
+        st.agent_id = Some("claude-code".to_string());
         st.apply_program_status(report("state=working:app=claude-code"), stale);
         assert_eq!(effective_state(&st.inputs(), now), AgentState::Idle, "no process yet");
         st.proc_alive = true;
@@ -1157,6 +1304,9 @@ mod tests {
     fn prompt_start_expires_active_records_and_keeps_terminal_ones() {
         let now = Instant::now();
         let mut st = TabState::new(now);
+        // A scan-derived identity: the scan releases it later, so a terminal
+        // record is still worth showing once the prompt is back.
+        st.agent_id = Some("claude-code".to_string());
         st.apply_program_status(report("state=done:app=claude-code"), now);
         st.apply_program_status(report("state=error:id=failed-child"), now);
         st.apply_program_status(report("state=working:id=busy-child"), now);
@@ -1575,6 +1725,171 @@ mod tests {
         assert!(st.ps.is_empty(), "the stale working record must be gone");
     }
 
+    // ── Identity: naming a tab the process scan could not place ──────────────
+
+    #[test]
+    fn a_program_outside_the_registry_names_its_own_tab() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+
+        // No `on_agent_detected`: `crush` is in nobody's `process_names`, so
+        // the scan never signals it and the tab has no identity to start with.
+        m.on_output(b"\x1b]7501;state=working:app=crush:msg=aGk=\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        let identity = find_event(&events, "tab_type_changed").expect("the tab gets named");
+        assert_eq!(identity["type"], "agent");
+        assert_eq!(identity["agent_id"], "crush");
+        assert_eq!(identity["display_name"], "Crush", "not an empty subtitle");
+
+        let state = find_event(&events, "agent_state_changed").expect("the state follows it");
+        assert_eq!(state["state"], "in-progress");
+        assert_eq!(state["message"], "hi");
+    }
+
+    #[test]
+    fn an_established_scan_identity_outranks_a_reported_app() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        m.on_output(b"\x1b]7501;state=working:app=crush\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert!(
+            find_event(&events, "tab_type_changed").is_none(),
+            "the registry id is what maps to artwork, so it must not churn"
+        );
+        assert_eq!(find_event(&events, "agent_state_changed").unwrap()["state"], "in-progress");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert_eq!(st.identity().as_deref(), Some("claude-code"));
+    }
+
+    #[test]
+    fn an_adopted_identity_clears_with_its_records() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_output(b"\x1b]7501;state=working:app=crush\x07", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        m.on_output(b"\x1b]7501;state=clear\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert_eq!(find_event(&events, "tab_type_changed").unwrap()["type"], "shell");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.identity().is_none());
+        assert!(st.adopted_app.is_none());
+    }
+
+    #[test]
+    fn the_prompt_returning_retires_an_adopted_identity() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_output(b"\x1b]7501;state=done:app=crush\x07", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        // A terminal record normally survives the prompt coming back, because
+        // the scan will release the identity later. There is no scan entry
+        // here, so this is the only release the tab will ever get.
+        m.on_output(b"\x1b]133;A\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert_eq!(find_event(&events, "tab_type_changed").unwrap()["type"], "shell");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.ps.is_empty());
+        assert!(st.identity().is_none());
+    }
+
+    #[test]
+    fn a_report_that_drops_app_does_not_unname_the_tab() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_output(b"\x1b]7501;state=working:app=crush\x07", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        // The spec has a report replace its record wholesale, so this one
+        // genuinely drops `app`. The tab must not go anonymous mid-turn.
+        m.on_output(b"\x1b]7501;state=working:msg=aGk=\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert!(find_event(&events, "tab_type_changed").is_none());
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert_eq!(st.identity().as_deref(), Some("crush"));
+    }
+
+    #[test]
+    fn a_program_that_never_names_itself_falls_back_to_its_process_name() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+
+        // `app` is optional in the spec and several shipped emitters are not
+        // documented to send it. The report still carries real state.
+        m.on_output(b"\x1b]7501;state=blocked:kind=permission\x07", &h.ctx("proj:tab-1"));
+        assert!(drain_events(&mut rx).is_empty(), "nothing can name the tab yet");
+
+        m.on_foreground_process("goose", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        let identity = find_event(&events, "tab_type_changed").expect("named from the process");
+        assert_eq!(identity["agent_id"], "goose");
+        assert_eq!(identity["display_name"], "Goose");
+        let state = find_event(&events, "agent_state_changed").expect("the held state surfaces");
+        assert_eq!(state["state"], "awaiting");
+        assert_eq!(state["kind"], "permission");
+    }
+
+    #[test]
+    fn a_reported_app_outranks_the_process_name() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_foreground_process("node", &h.ctx("proj:tab-1"));
+
+        m.on_output(b"\x1b]7501;state=working:app=qwen-code\x07", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        let identity = find_event(&events, "tab_type_changed").expect("named the tab");
+        assert_eq!(identity["agent_id"], "qwen-code", "a runtime wrapper names nothing");
+        assert_eq!(identity["display_name"], "Qwen Code");
+    }
+
+    #[test]
+    fn an_unrecognised_process_alone_does_not_make_the_tab_an_agent() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+
+        m.on_foreground_process("vim", &h.ctx("proj:tab-1"));
+
+        assert!(drain_events(&mut rx).is_empty(), "an ordinary command is not an agent");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.identity().is_none());
+    }
+
+    #[test]
+    fn an_identity_adopted_from_a_process_name_does_not_outlive_it() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_output(b"\x1b]7501;state=working\x07", &h.ctx("proj:tab-1"));
+        m.on_foreground_process("goose", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        m.on_foreground_process("", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert_eq!(find_event(&events, "tab_type_changed").unwrap()["type"], "shell");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.identity().is_none());
+    }
+
     // ── Transcript reader (behavior preserved from the previous mod) ──────────
 
     fn write_temp(name: &str, content: &str) -> std::path::PathBuf {
@@ -1678,6 +1993,23 @@ this line is not json at all
             }
         }
         out
+    }
+
+    /// Every emission in order, so a test can assert on the identity event and
+    /// the state event the same tab produced without racing two drains.
+    fn drain_events(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<(String, serde_json::Value)> {
+        let mut out = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            out.push((ev.event, ev.data));
+        }
+        out
+    }
+
+    fn find_event<'a>(
+        events: &'a [(String, serde_json::Value)],
+        name: &str,
+    ) -> Option<&'a serde_json::Value> {
+        events.iter().find(|(e, _)| e == name).map(|(_, d)| d)
     }
 
     fn drain_states(rx: &mut mpsc::Receiver<ModEvent>) -> Vec<String> {

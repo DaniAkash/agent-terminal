@@ -322,10 +322,9 @@ impl NotificationService {
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| project_id.clone());
 
-            // Resolve display name from registry — agent-agnostic lookup.
-            let display_name = crate::agents::by_id(&agent_id)
-                .map(|a| a.display_name.to_string())
-                .unwrap_or_else(|| agent_id.clone());
+            // Resolved the same way the tab's own label is, so the subtitle and
+            // the sidebar never name the same program differently.
+            let display_name = crate::agents::display_name(&agent_id);
 
             let body = match message {
                 Some(m) if !m.trim().is_empty() => m,
