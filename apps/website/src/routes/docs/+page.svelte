@@ -197,13 +197,14 @@ onMount(() => {
         <h3>How detection works</h3>
         <p>
           Agent Terminal identifies a running agent and reads its live state
-          from whatever the agent offers. Claude Code, Codex CLI, and opencode
-          report their own state over the OSC 7501 Program Status Protocol,
-          which also carries a status line, the reason a turn is blocked, and
-          any subagents the turn spawned. Kilo Code and Mastra use lifecycle
-          hooks instead, and Amp uses terminal-title signals. A
-          process-and-prompt floor sits under all of them, so a badge never
-          sticks after an agent exits.
+          from whatever the agent offers. Claude Code, Codex CLI, opencode, Amp,
+          and Kimi Code report their own state over the OSC 7501 Program Status
+          Protocol, which also carries a status line, the reason a turn is
+          blocked, and any subagents the turn spawned. Kilo Code and Mastra use
+          lifecycle hooks instead, and Amp keeps its terminal-title signature as
+          a fallback for builds older than its reporting. A process-and-prompt
+          floor sits under all of them, so a badge never sticks after an agent
+          exits.
         </p>
         <p>
           Agent support is independent of provider usage in Agent Usage limits.
