@@ -1,7 +1,5 @@
 {
-  "cmd": [
-    "codex"
-  ],
+  "cmd": ["codex"],
   "probes_answered": 0,
   "report_count": 2,
   "events": [

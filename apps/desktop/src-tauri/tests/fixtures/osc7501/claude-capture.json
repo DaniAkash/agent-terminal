@@ -1,7 +1,5 @@
 {
-  "cmd": [
-    "claude"
-  ],
+  "cmd": ["claude"],
   "probes_answered": 1,
   "report_count": 3,
   "events": [
