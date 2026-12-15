@@ -18,6 +18,7 @@ mod mod_engine;
 #[doc(hidden)]
 pub use mod_engine::{CwdTable, ModEngineHandle};
 mod notifications;
+pub mod program_status;
 pub mod push;
 // pub so integration tests can construct a bare PtyMap without a full
 // PtyHandle harness (tests only need the map's shape for ServerState).

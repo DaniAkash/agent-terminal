@@ -1,0 +1,32 @@
+{
+  "cmd": [
+    "claude"
+  ],
+  "probes_answered": 1,
+  "report_count": 3,
+  "events": [
+    {
+      "t": 0.32,
+      "raw": "\u001b]7501;?\u0007",
+      "_event": "PROBE -> replied"
+    },
+    {
+      "t": 0.35,
+      "raw": "\u001b]7501;state=idle:app=claude-code\u0007",
+      "state": "idle",
+      "app": "claude-code"
+    },
+    {
+      "t": 8.12,
+      "raw": "\u001b]7501;state=working:app=claude-code\u0007",
+      "state": "working",
+      "app": "claude-code"
+    },
+    {
+      "t": 9.06,
+      "raw": "\u001b]7501;state=done:app=claude-code\u0007",
+      "state": "done",
+      "app": "claude-code"
+    }
+  ]
+}

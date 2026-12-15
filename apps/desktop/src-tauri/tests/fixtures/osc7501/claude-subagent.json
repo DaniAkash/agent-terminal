@@ -1,0 +1,59 @@
+{
+  "cmd": [
+    "claude"
+  ],
+  "probes_answered": 1,
+  "report_count": 7,
+  "events": [
+    {
+      "t": 1.03,
+      "raw": "\u001b]7501;?\u0007",
+      "_event": "PROBE -> replied"
+    },
+    {
+      "t": 1.25,
+      "raw": "\u001b]7501;state=idle:app=claude-code\u0007",
+      "state": "idle",
+      "app": "claude-code"
+    },
+    {
+      "t": 14.02,
+      "raw": "\u001b]7501;state=working:app=claude-code\u0007",
+      "state": "working",
+      "app": "claude-code"
+    },
+    {
+      "t": 18.39,
+      "raw": "\u001b]7501;state=working:app=claude-code:msg=Q291bnRpbmcgZmlsZXMgaW4gZGlyZWN0b3J5\u0007",
+      "state": "working",
+      "app": "claude-code",
+      "msg": "Counting files in directory"
+    },
+    {
+      "t": 18.42,
+      "raw": "\u001b]7501;state=working:app=claude-code:id=a3170343c86b73e4d:title=Q291bnQgZmlsZXMgaW4gZGlyZWN0b3J5\u0007",
+      "state": "working",
+      "app": "claude-code",
+      "id": "a3170343c86b73e4d",
+      "title": "Count files in directory"
+    },
+    {
+      "t": 19.39,
+      "raw": "\u001b]7501;state=working:app=claude-code\u0007",
+      "state": "working",
+      "app": "claude-code"
+    },
+    {
+      "t": 32.04,
+      "raw": "\u001b]7501;state=clear:id=a3170343c86b73e4d\u0007",
+      "state": "clear",
+      "id": "a3170343c86b73e4d"
+    },
+    {
+      "t": 33.71,
+      "raw": "\u001b]7501;state=done:app=claude-code\u0007",
+      "state": "done",
+      "app": "claude-code"
+    }
+  ]
+}
