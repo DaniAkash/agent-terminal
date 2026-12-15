@@ -849,6 +849,15 @@ impl Mod for AgentStateMod {
         }
         let identity_before = st.identity();
         st.foreground_process = next;
+        // `on_agent_cleared` releases the floor when a program the registry
+        // knows goes away, and never fires for one it does not. On that path
+        // the scan finding the tab empty is the only evidence the program is
+        // gone, so without this an identity adopted from a report would
+        // outlive the process that claimed it.
+        if st.agent_id.is_none() && st.foreground_process.is_none() {
+            st.proc_alive = false;
+            st.expire_active_ps_records();
+        }
         let identity_after = st.identity();
         if identity_after == identity_before {
             return;
@@ -1888,6 +1897,50 @@ mod tests {
         assert_eq!(find_event(&events, "tab_type_changed").unwrap()["type"], "shell");
         let st = m.tabs["proj:tab-1"].state.lock().unwrap();
         assert!(st.identity().is_none());
+    }
+
+    #[test]
+    fn an_identity_adopted_from_a_report_does_not_outlive_the_process() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        // A runtime wrapper in the tab and a reported `app` that outranks it,
+        // so the identity under test is the adopted one rather than the
+        // process name that goes away.
+        m.on_foreground_process("node", &h.ctx("proj:tab-1"));
+        m.on_output(b"\x1b]7501;state=working:app=qwen-code\x07", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        m.on_foreground_process("", &h.ctx("proj:tab-1"));
+
+        let events = drain_events(&mut rx);
+        assert_eq!(find_event(&events, "tab_type_changed").unwrap()["type"], "shell");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert!(st.identity().is_none(), "the badge cannot outlive the program wearing it");
+        assert!(st.adopted_app.is_none());
+        assert!(st.ps.is_empty(), "a dead program's records cannot stand for anything");
+        assert!(!st.proc_alive, "nothing is running in this tab any more");
+    }
+
+    #[test]
+    fn an_empty_scan_leaves_a_registry_agent_to_its_own_release() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_foreground_process("claude", &h.ctx("proj:tab-1"));
+        m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        drain_events(&mut rx);
+
+        // The scan signals a change of foreground process constantly; only
+        // `on_agent_cleared` says a registry agent is gone.
+        m.on_foreground_process("", &h.ctx("proj:tab-1"));
+
+        assert!(drain_events(&mut rx).is_empty(), "nothing about this tab changed");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert_eq!(st.identity().as_deref(), Some("claude-code"));
+        assert!(st.proc_alive, "the registry path releases the floor on its own");
+        assert!(!st.ps.is_empty(), "the live record survives a foreground change");
     }
 
     // ── Transcript reader (behavior preserved from the previous mod) ──────────
