@@ -1,4 +1,5 @@
 use crate::mod_engine::{CwdTable, ModEngineHandle};
+use crate::program_status;
 use crate::projects_cache::ProjectsCache;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
@@ -144,6 +145,10 @@ fn spawn_reader_thread(
         let mut decoder = encoding_rs::UTF_8.new_decoder();
         let mut decoded = String::with_capacity(READ_BUF_SIZE + 4);
 
+        // Tail of the previous chunk, so an OSC 7501 probe that straddles a
+        // read boundary is still recognised.
+        let mut probe_carry: Vec<u8> = Vec::new();
+
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => {
@@ -204,6 +209,23 @@ fn spawn_reader_thread(
                     }
                 }
                 Ok(n) => {
+                    // Answered here rather than from a mod: the mod engine
+                    // delivers output over a bounded `try_send` channel that
+                    // drops chunks under burst, and an agent that misses this
+                    // reply concludes the terminal has no Program Status
+                    // support and stays silent for the whole session.
+                    if program_status::scan_probe(&buf[..n], &mut probe_carry) {
+                        let mut map = ctx.pty_map.lock().unwrap();
+                        if let Some(handle) = map.get_mut(&ctx.tab_id) {
+                            if let Err(e) = write_probe_reply(&mut *handle.writer) {
+                                eprintln!(
+                                    "[pty_manager] 7501 probe reply failed for {}: {e}",
+                                    ctx.tab_id
+                                );
+                            }
+                        }
+                    }
+
                     decoded.clear();
                     let (_result, _bytes_read, _had_errors) =
                         decoder.decode_to_string(&buf[..n], &mut decoded, false);
@@ -222,6 +244,14 @@ fn spawn_reader_thread(
             }
         }
     });
+}
+
+/// Writes the OSC 7501 capability reply to the PTY master.
+///
+/// The caller holds the `PtyMap` lock, which is the same lock `write_pty` takes
+/// for user keystrokes, so a reply can never interleave mid-write with input.
+fn write_probe_reply(writer: &mut dyn Write) -> std::io::Result<()> {
+    writer.write_all(program_status::PROBE_REPLY.as_bytes())
 }
 
 /// What `respawn_in_place` did, so the reader thread knows whether to stay
@@ -745,3 +775,51 @@ pub fn spawn_pty_if_absent(
 /// because auto-spawn is rare and the whole operation is ms-scale; the
 /// simplicity of one Mutex beats the storage of a per-tab HashMap.
 static SPAWN_GATE: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+#[cfg(test)]
+mod probe_reply_tests {
+    use super::*;
+
+    /// Mirrors the reader loop's probe handling: scan the chunk, and on a hit
+    /// write the reply to the master.
+    fn drive(chunks: &[&[u8]]) -> Vec<u8> {
+        let mut carry = Vec::new();
+        let mut master = Vec::new();
+        for chunk in chunks {
+            if program_status::scan_probe(chunk, &mut carry) {
+                write_probe_reply(&mut master).unwrap();
+            }
+        }
+        master
+    }
+
+    #[test]
+    fn probe_in_one_chunk_is_answered_with_the_full_reply() {
+        let master = drive(&[b"\x1b[?25l\x1b]7501;?\x07$ "]);
+        assert_eq!(master, program_status::PROBE_REPLY.as_bytes());
+    }
+
+    #[test]
+    fn probe_split_across_a_chunk_boundary_is_still_answered() {
+        let probe = b"noise\x1b]7501;?\x1b\\tail";
+        for split in 1..probe.len() {
+            let master = drive(&[&probe[..split], &probe[split..]]);
+            assert_eq!(
+                master,
+                program_status::PROBE_REPLY.as_bytes(),
+                "probe split at byte {split} must still be answered exactly once"
+            );
+        }
+    }
+
+    #[test]
+    fn ordinary_output_is_never_answered() {
+        // A status report is not a probe, and neither is OSC 7.
+        let master = drive(&[
+            b"\x1b]7501;state=working:app=claude-code\x07",
+            b"\x1b]7;file://localhost/tmp\x07",
+            b"plain text",
+        ]);
+        assert!(master.is_empty());
+    }
+}
