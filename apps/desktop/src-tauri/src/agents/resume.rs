@@ -55,6 +55,17 @@ pub struct ResumeRecipe {
 pub enum Refusal {
     /// The record names no program.
     NoProgram,
+    /// Nothing in the registry says how this agent comes back. Carries the
+    /// agent id, which is the thing a reader would go looking for.
+    NoRecipe(String),
+    /// The shell this tab starts has no clause for running a recorded
+    /// program, so there is nothing to hand the command to.
+    Shell(String),
+    /// The directory the program was running in is gone. Not a fallback to
+    /// the project root: for an agent whose session store is named after the
+    /// directory, somewhere else is the wrong conversation rather than the
+    /// right one in the wrong place.
+    NoCwd(String),
     /// The first plain argument names something this agent never resumes.
     Subcommand(String),
     /// A flag the recipe can promise nothing about, whether it is absent from
@@ -75,6 +86,9 @@ impl Refusal {
     pub fn reason(&self) -> String {
         match self {
             Refusal::NoProgram => "nothing was recorded for this tab".to_string(),
+            Refusal::NoRecipe(agent) => format!("`{agent}` has no way to come back yet"),
+            Refusal::Shell(shell) => format!("`{shell}` does not start a recorded program"),
+            Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
             Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
             Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
             Refusal::NoSession => "the conversation this tab was in is gone".to_string(),

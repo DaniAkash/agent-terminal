@@ -24,6 +24,7 @@ pub mod kilo;
 pub mod kimi;
 pub mod mastracode;
 pub mod opencode;
+pub mod restore;
 pub mod resume;
 pub mod session;
 

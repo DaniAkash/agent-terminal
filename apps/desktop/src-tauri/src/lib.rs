@@ -732,6 +732,7 @@ pub fn run() {
         .manage(pty_map)
         .invoke_handler(tauri::generate_handler![
             commands::open_tab,
+            commands::resume_tab,
             commands::write_pty,
             commands::resize_pty,
             commands::close_tab,

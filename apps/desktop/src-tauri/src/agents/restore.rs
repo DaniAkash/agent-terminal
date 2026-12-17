@@ -1,0 +1,362 @@
+//! Turning one tab's record into the program that tab comes back as.
+//!
+//! The renderer notices that a tab with a record has been opened and hands
+//! the records over; every decision about what may run is made here, where
+//! the recipe, the session store and the filesystem all are. The renderer is
+//! told only whether the tab resumed and, if it did not, why.
+//!
+//! Nothing here writes anything, and nothing here spawns. The answer is a
+//! program or a refusal, and the caller does whichever of those two things it
+//! turns out to be.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use super::resume::{resumable_flags, Refusal, SessionSource};
+use super::session::{claim_session, claude_config_root, resolve_session, SessionClaim};
+use crate::projects_cache::ResumeRecord;
+use crate::resume_job::ResumeProgram;
+
+/// One tab's record, as the renderer hands it over.
+///
+/// `tab_id` is the compound key a PTY is opened under, so the ids compared
+/// here are the same ids the rest of the app uses for a tab.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TabRecord {
+    pub tab_id: String,
+    pub record: ResumeRecord,
+}
+
+/// What a tab comes back as, and where.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restore {
+    pub program: ResumeProgram,
+    /// The directory the program was recorded in, which is where it has to
+    /// start again: for an agent whose session store is named after its
+    /// working directory, coming back somewhere else writes the conversation
+    /// somewhere else. Checked to still exist before it is handed over.
+    pub cwd: String,
+}
+
+/// What the tab `tab_id` comes back as, or why it comes back as a shell.
+///
+/// `records` holds every record in the same project, this tab's included.
+/// Two tabs in one project share a session store, so deciding which of them
+/// reopens a conversation needs all of them: the pin taken while the agents
+/// were running can only exclude what another tab claimed in the same run of
+/// the app, and a record written in an earlier run is outside that.
+pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore, Refusal> {
+    plan_in(tab_id, records, shell, claude_config_root().as_deref())
+}
+
+fn plan_in(
+    tab_id: &str,
+    records: &[TabRecord],
+    shell: &str,
+    claude_root: Option<&Path>,
+) -> Result<Restore, Refusal> {
+    let ours = records
+        .iter()
+        .find(|entry| entry.tab_id == tab_id)
+        .ok_or(Refusal::NoProgram)?;
+    let record = &ours.record;
+
+    if !crate::shell_integration::runs_recorded_program(shell) {
+        return Err(Refusal::Shell(crate::shell_integration::shell_name(shell)));
+    }
+
+    let profile = super::by_id(&record.agent_id);
+    let recipe = profile
+        .and_then(|profile| profile.resume.as_ref())
+        .ok_or_else(|| Refusal::NoRecipe(record.agent_id.clone()))?;
+
+    let cwd = crate::spawn_cwd::resolve_spawn_cwd(&[Some(record.cwd.as_str())])
+        .filter(|resolved| *resolved == record.cwd)
+        .ok_or_else(|| Refusal::NoCwd(record.cwd.clone()))?;
+
+    let flags = resumable_flags(recipe, &record.argv)?;
+
+    let session = match recipe.session {
+        SessionSource::None => None,
+        SessionSource::ClaudeProjectDir => {
+            let root = claude_root.ok_or(Refusal::NoSession)?;
+            let session = resolve_session(root, &cwd, record.session_id.as_deref())?;
+            // Only the tabs that keep their sessions in the same place can
+            // be in the running for one of them. Another agent's record
+            // names an id this store knows nothing about, and the record
+            // with no id at all would otherwise fall back to the newest
+            // conversation here and take it from the tab whose it is.
+            let resolved: Vec<(String, String, u64)> = records
+                .iter()
+                .filter(|entry| entry.record.agent_id == record.agent_id)
+                .filter_map(|entry| {
+                    resolve_session(root, &entry.record.cwd, entry.record.session_id.as_deref())
+                        .ok()
+                        .map(|id| (entry.tab_id.clone(), id, entry.record.recorded_at))
+                })
+                .collect();
+            let claims: Vec<SessionClaim<'_>> = resolved
+                .iter()
+                .map(|(tab, id, at)| SessionClaim {
+                    tab_id: tab,
+                    session_id: id,
+                    recorded_at: *at,
+                })
+                .collect();
+            claim_session(tab_id, &claims)?;
+            Some(session)
+        }
+    };
+
+    let mut argv: Vec<String> = Vec::with_capacity(recipe.template.len() + flags.len());
+    for token in recipe.template {
+        if *token == "SESSION" {
+            argv.push(session.clone().ok_or(Refusal::NoSession)?);
+        } else {
+            argv.push((*token).to_string());
+        }
+    }
+    argv.extend(flags);
+
+    let env = recipe
+        .env_keep
+        .and_then(|name| std::env::var(name).ok().map(|value| (name.to_string(), value)));
+
+    Ok(Restore { program: ResumeProgram { argv, env }, cwd })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    const ZSH: &str = "/bin/zsh";
+
+    fn record(cwd: &str, argv: &[&str]) -> ResumeRecord {
+        ResumeRecord {
+            argv: argv.iter().map(|a| (*a).to_string()).collect(),
+            cwd: cwd.to_string(),
+            agent_id: "claude-code".to_string(),
+            session_id: None,
+            recorded_at: 1_765_000_000_000,
+        }
+    }
+
+    fn entry(tab_id: &str, record: ResumeRecord) -> TabRecord {
+        TabRecord { tab_id: tab_id.to_string(), record }
+    }
+
+    /// A project directory holding one transcript per session, under a config
+    /// root of its own, plus the real working directory the record names.
+    struct Store {
+        _tmp: tempfile::TempDir,
+        root: PathBuf,
+        cwd: String,
+    }
+
+    fn store(sessions: &[&str]) -> Store {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("config");
+        let cwd = tmp.path().join("work");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let project = crate::agents::session::claude_project_dir(&root, cwd.to_str().unwrap());
+        std::fs::create_dir_all(&project).unwrap();
+        // Written oldest first and stamped, so "the newest" is the last one
+        // named rather than whichever the filesystem happened to finish last.
+        for (nth, id) in sessions.iter().enumerate() {
+            let path = project.join(format!("{id}.jsonl"));
+            std::fs::write(&path, b"{}\n").unwrap();
+            let at = std::time::SystemTime::UNIX_EPOCH
+                + std::time::Duration::from_secs(1_765_000_000 + nth as u64 * 60);
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_times(std::fs::FileTimes::new().set_modified(at))
+                .unwrap();
+        }
+        Store {
+            // The canonical path, because that is what the record would hold
+            // and what the slug was built from.
+            cwd: std::fs::canonicalize(&cwd).unwrap().to_str().unwrap().to_string(),
+            root,
+            _tmp: tmp,
+        }
+    }
+
+    #[test]
+    fn a_recorded_agent_comes_back_resuming_its_conversation() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude", "--model", "sonnet"]);
+        rec.session_id = Some("sess-1".to_string());
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+        assert_eq!(
+            restore.program.argv,
+            ["claude", "--resume", "sess-1", "--model", "sonnet"],
+        );
+        assert_eq!(restore.cwd, store.cwd, "comes back where it was");
+    }
+
+    #[test]
+    fn a_tab_with_no_record_of_its_own_has_nothing_to_come_back_as() {
+        let store = store(&["sess-1"]);
+        let rec = record(&store.cwd, &["claude"]);
+        assert_eq!(
+            plan_in("p:a", &[entry("p:b", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::NoProgram),
+        );
+    }
+
+    /// The whole of fish's degradation: a plain shell in the last directory,
+    /// with a reason, rather than a shell told to run something it has no
+    /// clause for.
+    #[test]
+    fn a_shell_that_runs_no_recorded_program_refuses_before_anything_else() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        let refusal = plan_in(
+            "p:a",
+            &[entry("p:a", rec)],
+            "/opt/homebrew/bin/fish",
+            Some(&store.root),
+        )
+        .expect_err("fish does not resume");
+        assert_eq!(refusal, Refusal::Shell("fish".to_string()));
+        assert_eq!(refusal.reason(), "`fish` does not start a recorded program");
+    }
+
+    #[test]
+    fn an_agent_with_no_recipe_refuses_by_name() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["codex"]);
+        rec.agent_id = "codex".to_string();
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::NoRecipe("codex".to_string())),
+        );
+    }
+
+    /// A directory that is gone is a refusal rather than a fallback to the
+    /// project root: the session store is named after the directory, so
+    /// resuming elsewhere resumes the wrong conversation.
+    #[test]
+    fn a_directory_that_is_gone_refuses_instead_of_falling_back() {
+        let store = store(&["sess-1"]);
+        let gone = format!("{}/was-here", store.cwd);
+        let mut rec = record(&gone, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::NoCwd(gone)),
+        );
+    }
+
+    #[test]
+    fn a_flag_the_recipe_cannot_promise_anything_about_refuses() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude", "-p", "hi"]);
+        rec.session_id = Some("sess-1".to_string());
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::Flag("-p".to_string())),
+        );
+    }
+
+    /// The backstop the pin cannot be: both records were written in an
+    /// earlier run of the app, so nothing excluded either of them at the time.
+    #[test]
+    fn two_tabs_holding_one_conversation_leave_exactly_one_resuming() {
+        let store = store(&["shared"]);
+        let mut older = record(&store.cwd, &["claude"]);
+        older.session_id = Some("shared".to_string());
+        let mut newer = older.clone();
+        newer.recorded_at += 5_000;
+        let records = [entry("p:a", older), entry("p:b", newer)];
+
+        assert!(plan_in("p:b", &records, ZSH, Some(&store.root)).is_ok());
+        assert_eq!(
+            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            Err(Refusal::SessionTaken("p:b".to_string())),
+        );
+    }
+
+    /// Two tabs in the same project that were in different conversations both
+    /// come back: sharing a project directory is not sharing a session.
+    #[test]
+    fn two_tabs_in_different_conversations_both_come_back() {
+        let store = store(&["one", "two"]);
+        let mut first = record(&store.cwd, &["claude"]);
+        first.session_id = Some("one".to_string());
+        let mut second = record(&store.cwd, &["claude"]);
+        second.session_id = Some("two".to_string());
+        let records = [entry("p:a", first), entry("p:b", second)];
+
+        for (tab, session) in [("p:a", "one"), ("p:b", "two")] {
+            let restore = plan_in(tab, &records, ZSH, Some(&store.root)).expect("a program");
+            assert_eq!(restore.program.argv, ["claude", "--resume", session]);
+        }
+    }
+
+    /// A tab running something else keeps its sessions somewhere else, so it
+    /// is not in the running for this one. A record of another agent with
+    /// nothing pinned would otherwise fall back to the newest conversation
+    /// in this store and take it from the tab whose it is.
+    #[test]
+    fn a_tab_running_another_agent_does_not_take_the_conversation() {
+        let store = store(&["only"]);
+        let mut ours = record(&store.cwd, &["claude"]);
+        ours.session_id = Some("only".to_string());
+        let mut theirs = record(&store.cwd, &["codex"]);
+        theirs.agent_id = "codex".to_string();
+        theirs.recorded_at += 5_000;
+        let records = [entry("p:a", ours), entry("p:b", theirs)];
+
+        let restore = plan_in("p:a", &records, ZSH, Some(&store.root)).expect("a program");
+        assert_eq!(restore.program.argv, ["claude", "--resume", "only"]);
+    }
+
+    #[test]
+    fn a_conversation_that_is_gone_refuses() {
+        let store = store(&["still-here"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("deleted".to_string());
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::NoSession),
+        );
+    }
+
+    /// A record written before anything pinned falls back to the newest
+    /// conversation for its directory, which is the one case where guessing
+    /// beats refusing.
+    #[test]
+    fn a_record_with_no_pin_falls_back_to_the_newest_conversation() {
+        let store = store(&["older", "newest"]);
+        let rec = record(&store.cwd, &["claude"]);
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+        assert_eq!(restore.program.argv, ["claude", "--resume", "newest"]);
+    }
+
+    #[test]
+    fn the_one_variable_the_recipe_names_comes_back_with_the_program() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        let root = store.root.to_str().unwrap().to_string();
+        // The suite runs on one thread, so a variable set for the length of
+        // one call is nobody else's.
+        std::env::set_var("CLAUDE_CONFIG_DIR", &root);
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+        std::env::remove_var("CLAUDE_CONFIG_DIR");
+        assert_eq!(
+            restore.program.env,
+            Some(("CLAUDE_CONFIG_DIR".to_string(), root)),
+        );
+    }
+}

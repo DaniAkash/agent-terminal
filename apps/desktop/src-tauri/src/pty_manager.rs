@@ -601,6 +601,15 @@ fn default_shell() -> String {
     })
 }
 
+/// The shell a tab is about to be started with, for a caller that has to
+/// decide something about it before the spawn rather than after.
+pub fn resolved_shell(shell: Option<&str>) -> String {
+    shell
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(default_shell)
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod macos_environment_tests {
     use super::build_shell_command;
@@ -692,7 +701,7 @@ pub fn spawn_pty(
         })
         .map_err(|e| e.to_string())?;
 
-    let shell_path = shell.filter(|s| !s.is_empty()).unwrap_or_else(default_shell);
+    let shell_path = resolved_shell(shell.as_deref());
 
     let cmd = build_shell_command(&shell_path, cwd.as_deref(), &tab_id, resume.as_ref());
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;

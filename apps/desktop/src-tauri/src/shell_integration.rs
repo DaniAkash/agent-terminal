@@ -150,6 +150,25 @@ function __at_preexec --on-event fish_preexec
 end
 "#;
 
+/// The shell's own name, lowercased, from the path it is started by.
+pub fn shell_name(shell_path: &str) -> String {
+    std::path::Path::new(shell_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+/// Whether this shell's integration script runs a recorded program.
+///
+/// Only the shells whose job clause exists and was checked by running them.
+/// Any other shell ignores the variable and comes back as a plain shell in
+/// its last directory, so the caller asks this before deciding a tab resumes
+/// rather than letting the tab come back silently wrong.
+pub fn runs_recorded_program(shell_path: &str) -> bool {
+    matches!(shell_name(shell_path).as_str(), "zsh" | "bash")
+}
+
 /// Write shell integration scripts to `~/.config/<NAMESPACE>/`.
 ///
 /// This is called once at application startup. If it fails (e.g. the directory
@@ -188,7 +207,28 @@ pub fn setup_shell_integration() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BASH_SCRIPT, FISH_SCRIPT, ZSH_SCRIPT};
+    use super::{runs_recorded_program, BASH_SCRIPT, FISH_SCRIPT, ZSH_SCRIPT};
+
+    /// The answer has to follow the scripts: a shell is told it runs a
+    /// recorded program exactly when the script it is given holds the clause
+    /// that runs one.
+    #[test]
+    fn only_the_shells_whose_script_runs_a_program_say_they_do() {
+        for (path, script) in [
+            ("/bin/zsh", ZSH_SCRIPT),
+            ("/opt/homebrew/bin/bash", BASH_SCRIPT),
+            ("/opt/homebrew/bin/fish", FISH_SCRIPT),
+        ] {
+            assert_eq!(
+                runs_recorded_program(path),
+                script.contains("AGENT_TERMINAL_RESUME_JOB"),
+                "{path}",
+            );
+        }
+        assert!(!runs_recorded_program("/bin/sh"));
+        assert!(!runs_recorded_program(""));
+        assert!(runs_recorded_program("/usr/local/bin/ZSH"));
+    }
 
     #[test]
     fn fish_emits_marks_and_preserves_user_handlers() {

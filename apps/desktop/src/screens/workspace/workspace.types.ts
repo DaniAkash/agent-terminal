@@ -41,6 +41,24 @@ export type Tab = {
   userRenamed?: boolean
   /** What this tab was running. Absent while it has only ever been a shell. */
   resume?: ResumeRecord
+  /**
+   * The `recordedAt` of the record this tab has already tried to come back
+   * from, written down before the attempt is made rather than after it.
+   *
+   * At most once per record is the whole point. A program that takes the app
+   * down with it on restore would otherwise take it down on every launch for
+   * as long as the record survives, which is the worst thing this feature can
+   * do. A record written since is a different record and is tried on its own
+   * terms.
+   */
+  resumeAttempt?: number
+  /**
+   * Come back at launch rather than when the tab is first opened. Off by
+   * default, because the lazy path costs nothing: a pane is mounted the first
+   * time a tab is visited anyway. On for the program whose whole job is to
+   * hold a port open, where waiting to be noticed means the port stays down.
+   */
+  resumeEager?: boolean
 }
 
 export type Project = {
@@ -55,4 +73,13 @@ export type Project = {
    * Defaults to true for projects that pre-date this field (undefined → expanded).
    */
   isExpanded?: boolean
+  /**
+   * Whether this project's tabs may come back as the programs they were
+   * running. Undefined means they may, like `isExpanded`.
+   *
+   * Starting a program nobody asked for in this moment is a real action, so
+   * there has to be somewhere to say no to it for one project without
+   * turning it off everywhere.
+   */
+  resumeEnabled?: boolean
 }
