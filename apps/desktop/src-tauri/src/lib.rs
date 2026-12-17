@@ -25,6 +25,8 @@ pub mod push;
 pub mod pty_manager;
 pub mod session_label;
 mod shell_integration;
+pub mod resume_job;
+mod spawn_cwd;
 // pub so integration tests can drive a SidecarClient instance directly
 // without going through the full Tauri startup path.
 pub mod sidecar_client;
@@ -65,6 +67,7 @@ use mod_engine::{
     ModEngine,
     mods::{
         AgentIdentityMod,
+        AgentSessionMod,
         AgentStateMod,
         DirTrackerMod,
         GitMonitorMod,
@@ -395,6 +398,7 @@ pub fn run() {
                 .with_mod(DirTrackerMod::new())
                 .with_mod(ProcessTrackerMod::new())
                 .with_mod(AgentIdentityMod::new())
+                .with_mod(AgentSessionMod::new())
                 .with_mod(ShellProcessMod::new())
                 .with_mod(GitMonitorMod::new())
                 .with_mod(AgentStateMod::new().with_notifications(notification_service.clone()));
@@ -728,6 +732,7 @@ pub fn run() {
         .manage(pty_map)
         .invoke_handler(tauri::generate_handler![
             commands::open_tab,
+            commands::resume_tab,
             commands::write_pty,
             commands::resize_pty,
             commands::close_tab,

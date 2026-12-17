@@ -4,8 +4,10 @@ import { startAgentUsage } from '@/modules/agent-usage/store'
 import { IPC } from '@/modules/ipc/commands'
 import { startCwdPersist } from '@/modules/mods/cwd-persist'
 import { startModListener } from '@/modules/mods/mod-listener'
+import { startResumePersist } from '@/modules/mods/resume-persist'
 import { startNotificationsBridge } from '@/modules/notifications/notificationsBridge'
 import { syncNotificationsEnabledToBackend } from '@/modules/notifications/preferences'
+import { restoreEagerTabs } from '@/modules/resume/restore'
 import { initHomeDir } from '@/modules/stores/$homeDir'
 import { initNavigation } from '@/modules/stores/$navigation'
 import { $projects } from '@/modules/stores/$projects'
@@ -40,6 +42,7 @@ async function bootstrap() {
   await startModListener()
 
   startCwdPersist()
+  startResumePersist()
 
   try {
     const saved = (await IPC.listProjects()) as Project[]
@@ -47,6 +50,12 @@ async function bootstrap() {
       $projects.set(saved)
     }
   } catch {}
+
+  // Tabs marked to come back at launch, now that the tree is live. Not
+  // awaited: a dev server starting is not a reason to hold up first paint,
+  // and each tab's pty is spawned without a channel, so nothing is waiting
+  // for a terminal to exist.
+  void restoreEagerTabs()
 
   // Install the wss:mobile_op listener so any mobile client that fires a
   // CRUD frame (create_tab, rename_project, etc.) has a receiver on the

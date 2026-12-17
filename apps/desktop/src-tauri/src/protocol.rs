@@ -566,6 +566,14 @@ pub struct TabSummary {
     /// Subagents running under this tab, most recently updated first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agent_children: Vec<AgentChild>,
+    /// True when the tab has a record of what it was running, so a client can
+    /// say the tab will come back rather than guess.
+    ///
+    /// The verdict, never the record: a command line carries API keys and
+    /// absolute home paths, the same reason `full_permissions` crosses the
+    /// wire instead of the command it was read from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub will_resume: Option<bool>,
 }
 
 /// One subagent record under a tab.

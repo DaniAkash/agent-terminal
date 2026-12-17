@@ -28,6 +28,7 @@ use crate::protocol::{
 };
 use tauri::Emitter;
 use crate::pty_manager::{spawn_pty_if_absent, PtyMap};
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use axum::{
     Router,
@@ -866,8 +867,9 @@ async fn pairing_flow(mut socket: WebSocket, state: &Arc<ServerState>, pairing_t
 /// drive the shell without the desktop having to visit the tab first.
 ///
 /// cwd chain: TabSummary.last_cwd (OSC 7-derived, persisted) →
-/// TabSummary.cwd → spawn_pty's HOME default. Shell comes from `cmd`
-/// when set, matching desktop's semantics.
+/// TabSummary.cwd → the project's path → the home directory, with every
+/// level checked for existence by `resolve_spawn_cwd`. Shell comes from
+/// `cmd` when set, matching desktop's semantics.
 ///
 /// We do NOT gate on `pty_map.contains_key` here. A just-died reader
 /// thread leaves the entry present with `reader_alive=false`, and
@@ -875,9 +877,9 @@ async fn pairing_flow(mut socket: WebSocket, state: &Arc<ServerState>, pairing_t
 /// and "zombie entry, respawn" correctly. Duplicating the check outside
 /// the helper would miss the zombie case.
 fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
-    let (Some(app), Some(tab)) = (
+    let (Some(app), Some((tab, project_path))) = (
         state.app_handle.as_ref(),
-        state.projects_cache.find_tab(tab_id),
+        state.projects_cache.find_tab_with_project_path(tab_id),
     ) else {
         return;
     };
@@ -888,11 +890,11 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
     // empty strings to None so spawn_pty falls back to $SHELL / /bin/zsh,
     // matching the desktop open_tab path, which never passes `shell` at
     // all.
-    let cwd = tab
-        .last_cwd
-        .clone()
-        .or_else(|| tab.cwd.clone())
-        .filter(|s| !s.is_empty());
+    let cwd = resolve_spawn_cwd(&[
+        tab.last_cwd.as_deref(),
+        tab.cwd.as_deref(),
+        project_path.as_deref(),
+    ]);
     let shell = tab.cmd.clone().filter(|s| !s.is_empty());
     match spawn_pty_if_absent(
         app.clone(),
@@ -904,6 +906,9 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
         tab_id.to_string(),
         cwd,
         shell,
+        // A phone waking a sleeping tab gets a shell. The record never
+        // crosses the wire, so this side has no program to run.
+        None,
     ) {
         Ok(true) => {
             // is_spawned overlay just flipped for this tab; broadcast so

@@ -9,7 +9,11 @@ import {
   randomSuffix,
   slugify,
 } from '@/screens/workspace/workspace.helpers'
-import type { Project, Tab } from '@/screens/workspace/workspace.types'
+import type {
+  Project,
+  ResumeRecord,
+  Tab,
+} from '@/screens/workspace/workspace.types'
 
 export const $projects = atom<Project[]>([])
 
@@ -251,6 +255,32 @@ export function restoreTabLabel(
           tabs: p.tabs.map((t) => (t.id !== tabId ? t : { ...t, label })),
         },
   )
+  $projects.set(updated)
+  persist(updated)
+}
+
+/**
+ * Record what a tab is running, for the next start to read.
+ *
+ * A tab that is no longer in the tree is skipped rather than re-added: a
+ * deliberate close drops the tab and its record together, and a write queued
+ * just before that close must not bring either back.
+ */
+export function updateTabResume(tabKey: string, resume: ResumeRecord): void {
+  const [projectId, tabId] = tabKey.split(':')
+  if (!projectId || !tabId) return
+  const projects = $projects.get()
+  const present = projects.some(
+    (p) => p.id === projectId && p.tabs.some((t) => t.id === tabId),
+  )
+  if (!present) return
+  const updated = projects.map((p) => {
+    if (p.id !== projectId) return p
+    return {
+      ...p,
+      tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, resume } : t)),
+    }
+  })
   $projects.set(updated)
   persist(updated)
 }

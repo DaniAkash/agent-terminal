@@ -1,6 +1,8 @@
 use crate::mod_engine::{CwdTable, ModEngineHandle};
 use crate::program_status;
 use crate::projects_cache::ProjectsCache;
+use crate::resume_job::ResumeProgram;
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
@@ -296,14 +298,8 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
         hist.push(now);
     }
 
-    let cwd = ctx
-        .cwd_table
-        .lock()
-        .unwrap()
-        .get(&ctx.tab_id)
-        .cloned()
-        .or_else(|| handle.spawn_cwd.clone())
-        .or_else(|| dirs::home_dir().and_then(|p| p.to_str().map(String::from)));
+    let tracked = ctx.cwd_table.lock().unwrap().get(&ctx.tab_id).cloned();
+    let cwd = resolve_spawn_cwd(&[tracked.as_deref(), handle.spawn_cwd.as_deref()]);
 
     // Size the replacement from the hub's decision rather than from the
     // dying PTY, so a shell that self-exits while a phone was attached
@@ -323,7 +319,10 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
         .openpty(size)
         .map_err(|e| e.to_string())?;
 
-    let cmd = build_shell_command(&handle.shell_path, cwd.as_deref(), &ctx.tab_id);
+    // A respawn is the shell coming back after it exited, which includes the
+    // shell a resumed program left behind when it finished. Running the
+    // program again there would make a tab impossible to get out of.
+    let cmd = build_shell_command(&handle.shell_path, cwd.as_deref(), &ctx.tab_id, None);
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let new_pid = child.process_id().unwrap_or(0);
 
@@ -476,10 +475,18 @@ pub fn try_reattach(
 /// same shell-integration shims, login-shell flags, and AGENT_TERMINAL_TAB_ID
 /// injection — without that, the new shell wouldn't emit OSC 7, breaking
 /// the next respawn's CWD lookup.
+///
+/// `resume` is a program the shell runs at its first prompt instead of waiting
+/// for input. It is handed over as a job directory the shell reads as data and
+/// deletes, rather than as anything it could parse: see `resume_job`. A shell
+/// whose integration script has no job clause ignores the variable and comes
+/// back as a plain shell, which is the right degradation for a shell nothing
+/// here knows how to write a prompt hook for.
 fn build_shell_command(
     shell_path: &str,
     cwd: Option<&str>,
     tab_id: &str,
+    resume: Option<&ResumeProgram>,
 ) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(shell_path);
     for (key, value) in crate::host_env::overrides() {
@@ -517,6 +524,17 @@ fn build_shell_command(
 
     if let Some(dir) = cwd {
         cmd.cwd(dir);
+    }
+
+    // A failed write leaves the variable unset, so the shell starts clean
+    // rather than pointing at a directory that is not there.
+    if let Some(program) = resume {
+        match crate::resume_job::write(program) {
+            Ok(job) => {
+                cmd.env("AGENT_TERMINAL_RESUME_JOB", job);
+            }
+            Err(e) => eprintln!("[pty] resume job not written for {tab_id}: {e}"),
+        }
     }
 
     let shell_name = std::path::Path::new(shell_path)
@@ -583,6 +601,15 @@ fn default_shell() -> String {
     })
 }
 
+/// The shell a tab is about to be started with, for a caller that has to
+/// decide something about it before the spawn rather than after.
+pub fn resolved_shell(shell: Option<&str>) -> String {
+    shell
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(default_shell)
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod macos_environment_tests {
     use super::build_shell_command;
@@ -590,12 +617,46 @@ mod macos_environment_tests {
     #[test]
     fn macos_keeps_inherited_path_and_shell_arguments() {
         let path = std::env::var_os("PATH");
-        let zsh = build_shell_command("/bin/zsh", None, "regression-test");
+        let zsh = build_shell_command("/bin/zsh", None, "regression-test", None);
         assert_eq!(zsh.get_env("PATH"), path.as_deref());
         assert_eq!(zsh.get_argv().last().and_then(|v| v.to_str()), Some("-l"));
-        let bash = build_shell_command("/bin/bash", None, "regression-test");
+        let bash = build_shell_command("/bin/bash", None, "regression-test", None);
         assert_eq!(bash.get_env("PATH"), path.as_deref());
         assert!(bash.get_argv().iter().any(|v| v == "--init-file"));
+    }
+}
+
+/// The job directory reaches the shell as one variable and nothing else. A
+/// spawn with no program to run must not mention it at all, or a shell that
+/// inherited a stale one would read a directory this spawn knows nothing
+/// about.
+#[cfg(all(test, unix))]
+mod resume_argv_tests {
+    use super::build_shell_command;
+    use crate::resume_job::ResumeProgram;
+
+    #[test]
+    fn a_recorded_program_reaches_the_shell_as_a_job_directory() {
+        let program = ResumeProgram {
+            argv: vec!["claude".to_string(), "--resume".to_string(), "1a2b3c".to_string()],
+            env: None,
+        };
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program));
+        let job = cmd
+            .get_env("AGENT_TERMINAL_RESUME_JOB")
+            .expect("the shell is told where the job is");
+        let dir = std::path::Path::new(job);
+        assert_eq!(
+            std::fs::read(dir.join("argv")).unwrap(),
+            b"claude\x00--resume\x001a2b3c\x00",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_plain_shell_is_told_nothing() {
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None);
+        assert!(cmd.get_env("AGENT_TERMINAL_RESUME_JOB").is_none());
     }
 }
 
@@ -620,6 +681,7 @@ pub fn spawn_pty(
     tab_id: String,
     cwd: Option<String>,
     shell: Option<String>,
+    resume: Option<ResumeProgram>,
     on_data: Option<Channel<PtyDataPayload>>,
 ) -> Result<(), String> {
     // Born at whatever the hub has already decided for this tab id, so a
@@ -639,9 +701,9 @@ pub fn spawn_pty(
         })
         .map_err(|e| e.to_string())?;
 
-    let shell_path = shell.filter(|s| !s.is_empty()).unwrap_or_else(default_shell);
+    let shell_path = resolved_shell(shell.as_deref());
 
-    let cmd = build_shell_command(&shell_path, cwd.as_deref(), &tab_id);
+    let cmd = build_shell_command(&shell_path, cwd.as_deref(), &tab_id, resume.as_ref());
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let shell_pid = child.process_id().unwrap_or(0);
 
@@ -744,6 +806,7 @@ pub fn spawn_pty_if_absent(
     tab_id: String,
     cwd: Option<String>,
     shell: Option<String>,
+    resume: Option<ResumeProgram>,
 ) -> Result<bool, String> {
     let _spawn_gate = SPAWN_GATE.lock().expect("SPAWN_GATE poisoned");
     {
@@ -764,6 +827,7 @@ pub fn spawn_pty_if_absent(
         tab_id,
         cwd,
         shell,
+        resume,
         None,
     )?;
     Ok(true)

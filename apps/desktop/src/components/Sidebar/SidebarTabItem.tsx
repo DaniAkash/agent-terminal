@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/context-menu'
 import { PreviewCard } from '@/components/ui/preview-card'
 import { cn } from '@/lib/utils'
+import { setTabResumeEager } from '@/modules/resume/store'
 import {
   $activeProjectId,
   $activeTabId,
@@ -189,6 +190,17 @@ export function SidebarTabItem({
         <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
           {tab.pinned ? 'Unpin tab' : 'Pin tab'}
         </ContextMenuItem>
+        {/* Only where there is something to come back to: a tab that has
+            only ever been a shell has nothing to restore early. */}
+        {tab.resume && (
+          <ContextMenuItem
+            onClick={() =>
+              setTabResumeEager(projectId, tab.id, !tab.resumeEager)
+            }
+          >
+            {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
+          </ContextMenuItem>
+        )}
         {!tab.pinned && (
           <ContextMenuItem onClick={handleClose} className="text-destructive">
             Close tab
