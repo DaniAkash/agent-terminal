@@ -118,6 +118,8 @@ pub async fn open_tab(
         tab_id,
         spawn_cwd,
         shell,
+        // Nothing asks for a recorded program yet.
+        None,
         Some(on_data),
     )?;
     // Notify any WSS subscribers that the tab inventory changed so

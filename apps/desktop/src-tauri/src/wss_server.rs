@@ -906,6 +906,9 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
         tab_id.to_string(),
         cwd,
         shell,
+        // A phone waking a sleeping tab gets a shell. The record never
+        // crosses the wire, so this side has no program to run.
+        None,
     ) {
         Ok(true) => {
             // is_spawned overlay just flipped for this tab; broadcast so

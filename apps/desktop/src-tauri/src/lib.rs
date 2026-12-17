@@ -25,6 +25,7 @@ pub mod push;
 pub mod pty_manager;
 pub mod session_label;
 mod shell_integration;
+pub mod resume_job;
 mod spawn_cwd;
 // pub so integration tests can drive a SidecarClient instance directly
 // without going through the full Tauri startup path.
