@@ -5,6 +5,11 @@
 //! posts a resolved state, which the registry maps to roles. The
 //! lifecycle-event-to-action mapping is referenced from herdr, re-implemented
 //! fresh.
+//!
+//! No resume recipe. Mastra reopens a thread from inside its own interface
+//! and documents no flag for it, and no published command reference exists to
+//! build the list of subcommands that must refuse, so a rebuilt command could
+//! turn one of them into an agent.
 
 use super::{AgentProfile, EventRole, HookEvent, HookInstall, HookSpec};
 

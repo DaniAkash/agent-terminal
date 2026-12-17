@@ -3,6 +3,10 @@
 //! Amp reports state via its OSC window title and has no hook integration, so
 //! it is an OSC + floor agent. Signature reference: herdr
 //! `src/detect/manifests/amp.toml` (facts re-implemented fresh).
+//!
+//! No resume recipe. Amp reopens a thread by id, with no documented way to
+//! ask for the most recent one and no documented local store to read an id
+//! out of, so there is nothing to name in a rebuilt command.
 
 use super::{is_braille, AgentProfile, OscState, OscView};
 

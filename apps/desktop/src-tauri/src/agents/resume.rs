@@ -452,14 +452,42 @@ mod tests {
         }
     }
 
-    /// Only the agent whose recipe this commit writes has one. The rest refuse
-    /// by having nothing to say, which is the conservative default to widen
-    /// from rather than the default to assume.
+    /// An agent has a recipe only where its own help or reference states how
+    /// it comes back. The rest refuse by having nothing to say, which is the
+    /// conservative default to widen from rather than the default to assume:
+    /// a missing entry costs a plain shell, while an invented flag rebuilds a
+    /// command that does something nobody asked for.
     #[test]
-    fn only_claude_code_knows_how_to_come_back() {
-        assert!(by_id("claude-code").unwrap().resume.is_some());
-        for id in ["codex", "opencode", "amp", "kilo", "kimi", "mastracode"] {
+    fn an_agent_has_a_recipe_only_where_its_own_documentation_gave_one() {
+        for id in ["claude-code", "codex", "kilo", "kimi"] {
+            assert!(by_id(id).unwrap().resume.is_some(), "{id}");
+        }
+        for id in ["opencode", "amp", "mastracode"] {
             assert!(by_id(id).unwrap().resume.is_none(), "{id}");
+        }
+    }
+
+    /// Every recipe has to be able to produce a command. A template naming a
+    /// session for an agent with no way to find one would refuse on every
+    /// tab, which reads as the resume being broken rather than as the recipe
+    /// being wrong.
+    #[test]
+    fn every_recipe_can_fill_its_own_template() {
+        for agent in crate::agents::AGENTS {
+            let Some(recipe) = agent.resume.as_ref() else { continue };
+            let names_a_session = recipe.template.contains(&"SESSION");
+            assert_eq!(
+                names_a_session,
+                recipe.session != SessionSource::None,
+                "{} names a session it cannot find, or finds one it never uses",
+                agent.id,
+            );
+            assert_eq!(
+                recipe.template.first().copied(),
+                Some(agent.process_names[0]),
+                "{} comes back as a different program",
+                agent.id,
+            );
         }
     }
 }

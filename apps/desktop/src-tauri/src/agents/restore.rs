@@ -232,12 +232,29 @@ mod tests {
     #[test]
     fn an_agent_with_no_recipe_refuses_by_name() {
         let store = store(&["sess-1"]);
-        let mut rec = record(&store.cwd, &["codex"]);
-        rec.agent_id = "codex".to_string();
+        let mut rec = record(&store.cwd, &["opencode"]);
+        rec.agent_id = "opencode".to_string();
         assert_eq!(
             plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
-            Err(Refusal::NoRecipe("codex".to_string())),
+            Err(Refusal::NoRecipe("opencode".to_string())),
         );
+    }
+
+    /// An agent that asks itself which conversation to reopen needs no
+    /// session store read on this side, so the plan is the template plus
+    /// whatever flags survived, in the directory the record names.
+    #[test]
+    fn an_agent_that_finds_its_own_conversation_needs_no_session_lookup() {
+        let store = store(&[]);
+        let mut rec = record(&store.cwd, &["codex", "--model", "gpt-5"]);
+        rec.agent_id = "codex".to_string();
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+        assert_eq!(
+            restore.program.argv,
+            ["codex", "resume", "--last", "--model", "gpt-5"],
+        );
+        assert_eq!(restore.cwd, store.cwd);
     }
 
     /// A directory that is gone is a refusal rather than a fallback to the
