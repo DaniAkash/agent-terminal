@@ -85,11 +85,21 @@ fn is_flag(token: &str) -> bool {
 /// direction that keeps `--model sonnet` working: anything that is not itself
 /// a flag is taken as the value. The price is that a flag taking no value
 /// swallows a plain argument that follows it, which costs an argument that was
-/// never coming back anyway. A subcommand is excluded so it stays visible as
-/// the first plain argument and can still refuse the whole resume.
-fn value_after<'a>(recipe: &ResumeRecipe, argv: &'a [String], i: usize) -> Option<&'a str> {
+/// never coming back anyway.
+///
+/// A subcommand is excluded only while no plain argument has been seen, which
+/// is the only position a subcommand can be in. Excluding it everywhere would
+/// strip the value off a kept flag whose value happens to spell one, and names
+/// like `logs` and `import` are ordinary enough directories that the stripped
+/// flag would then come back with its argument missing.
+fn value_after<'a>(
+    recipe: &ResumeRecipe,
+    argv: &'a [String],
+    i: usize,
+    seen_plain: bool,
+) -> Option<&'a str> {
     let next = argv.get(i + 1)?.as_str();
-    if next.starts_with('-') || recipe.except.contains(&next) {
+    if next.starts_with('-') || (!seen_plain && recipe.except.contains(&next)) {
         return None;
     }
     Some(next)
@@ -136,7 +146,7 @@ pub fn resumable_flags(recipe: &ResumeRecipe, argv: &[String]) -> Result<Vec<Str
         let value = if inline_value {
             None
         } else {
-            value_after(recipe, argv, i)
+            value_after(recipe, argv, i, seen_plain)
         };
 
         match recipe.policy(name) {
@@ -278,9 +288,36 @@ mod tests {
         );
     }
 
+    /// Every command `claude --help` lists, aliases included. All of them run
+    /// as a `claude` process and none of them is a conversation, so the list
+    /// is the whole of it rather than the handful that look most like tools.
     #[test]
     fn a_subcommand_refuses_the_whole_resume() {
-        for name in ["mcp", "ultrareview", "attach", "agents"] {
+        let names = [
+            "agents",
+            "attach",
+            "auth",
+            "auto-mode",
+            "doctor",
+            "gateway",
+            "import",
+            "install",
+            "kill",
+            "logs",
+            "mcp",
+            "plugin",
+            "plugins",
+            "purge",
+            "respawn",
+            "rm",
+            "setup-token",
+            "stop",
+            "ultrareview",
+            "update",
+            "upgrade",
+        ];
+        assert_eq!(claude().except, names, "the recipe lists exactly these");
+        for name in names {
             assert_eq!(
                 resumable_flags(claude(), &argv(&format!("claude {name}"))),
                 Err(Refusal::Subcommand(name.to_string())),
@@ -290,6 +327,25 @@ mod tests {
         assert_eq!(
             resumable_flags(claude(), &argv("claude agents list")),
             Err(Refusal::Subcommand("agents".to_string())),
+        );
+        // A subcommand with its own flags refuses on the subcommand, before
+        // the flag it carries is read against a table that knows nothing
+        // about it.
+        assert_eq!(
+            resumable_flags(claude(), &argv("claude plugin install foo")),
+            Err(Refusal::Subcommand("plugin".to_string())),
+        );
+    }
+
+    /// A subcommand name is only a subcommand in the one position it can be
+    /// in. After a plain argument it is an ordinary word, and taking it for a
+    /// subcommand there would strip the value off the flag it belongs to and
+    /// rebuild that flag with its argument missing.
+    #[test]
+    fn a_subcommand_name_is_a_value_once_it_cannot_be_a_subcommand() {
+        assert_eq!(
+            resumable_flags(claude(), &argv("claude hello --add-dir logs")),
+            Ok(vec!["--add-dir".to_string(), "logs".to_string()]),
         );
     }
 

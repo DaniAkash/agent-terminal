@@ -108,6 +108,42 @@ static FLAGS: &[(&str, FlagPolicy)] = &[
     ("-n", FlagPolicy::Keep),
 ];
 
+/// Every command `claude --help` lists, each of which runs as a `claude`
+/// process and so is seen by the scan exactly like a session is.
+///
+/// None of them is a conversation. Most are a one-shot tool run that has
+/// already finished by the time anything would resume it, and the ones that
+/// manage a background session (`attach`, `logs`, `stop`, `rm`, `respawn`)
+/// name a session that `--resume` would reopen in the wrong place. Rebuilding
+/// any of them as `claude --resume <id>` would silently turn an install check
+/// or a plugin listing into an agent with the project's history loaded.
+///
+/// Aliases are listed beside the names they alias, because the scan sees the
+/// word the user typed and nothing expands it on the way.
+static EXCEPT: &[&str] = &[
+    "agents",
+    "attach",
+    "auth",
+    "auto-mode",
+    "doctor",
+    "gateway",
+    "import",
+    "install",
+    "kill",
+    "logs",
+    "mcp",
+    "plugin",
+    "plugins",
+    "purge",
+    "respawn",
+    "rm",
+    "setup-token",
+    "stop",
+    "ultrareview",
+    "update",
+    "upgrade",
+];
+
 pub static PROFILE: AgentProfile = AgentProfile {
     id: "claude-code",
     display_name: "Claude Code",
@@ -118,9 +154,7 @@ pub static PROFILE: AgentProfile = AgentProfile {
     resume: Some(ResumeRecipe {
         template: &["claude", "--resume", "SESSION"],
         flags: FLAGS,
-        // Subcommands that are a tool run in a terminal rather than a
-        // conversation, so there is nothing for a resume to reopen.
-        except: &["mcp", "ultrareview", "attach", "agents"],
+        except: EXCEPT,
         env_keep: Some("CLAUDE_CONFIG_DIR"),
         session: SessionSource::ClaudeProjectDir,
     }),
