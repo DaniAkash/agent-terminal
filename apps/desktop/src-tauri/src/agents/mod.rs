@@ -25,6 +25,7 @@ pub mod kimi;
 pub mod mastracode;
 pub mod opencode;
 pub mod resume;
+pub mod session;
 
 pub use resume::{FlagPolicy, Refusal, ResumeRecipe, SessionSource, resumable_flags};
 

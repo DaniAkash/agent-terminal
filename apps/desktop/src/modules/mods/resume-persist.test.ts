@@ -48,6 +48,17 @@ describe('resumeRecordFor', () => {
     })
   })
 
+  test('records the conversation the agent is in once it is pinned', () => {
+    const record = resumeRecordFor(agentMeta({ agentSessionId: '1a2b3c' }), NOW)
+    expect(record?.sessionId).toBe('1a2b3c')
+  })
+
+  // The pin settles a sweep or two after the agent is first seen, so the
+  // first record written for a tab has no session on it.
+  test('leaves the conversation out until the pin settles', () => {
+    expect(resumeRecordFor(agentMeta(), NOW)).not.toHaveProperty('sessionId')
+  })
+
   // Every other timestamp a tab carries is in milliseconds. A record kept in
   // seconds reads as 1970 the first time it is compared against one.
   test('records the clock it was given, in milliseconds', () => {

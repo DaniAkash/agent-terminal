@@ -12,6 +12,12 @@ export type ResumeRecord = {
   cwd: string
   agentId: string
   /**
+   * The conversation the tab was in, pinned while the agent was running. A
+   * record written before anything pinned has none, and falls back to the
+   * newest conversation for its directory.
+   */
+  sessionId?: string
+  /**
    * Epoch milliseconds, the same clock every other timestamp on a tab is
    * kept in, so a record can be compared against one without a conversion
    * nobody would remember to write.

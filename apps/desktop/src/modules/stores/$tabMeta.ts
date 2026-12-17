@@ -127,6 +127,12 @@ export type TabMeta = {
   /** Full command used to launch the agent — set by ClaudeCodeMod / CodexMod. */
   agentCmd?: string
   /**
+   * The conversation this tab's agent is in, pinned by AgentSessionMod while
+   * the agent is running. Absent until the pin settles, and for every agent
+   * whose sessions are not on disk.
+   */
+  agentSessionId?: string
+  /**
    * Live process list for this tab — set by ProcessInspectorMod every 2s.
    * Only agent processes (claude, codex) that are direct children of the
    * tab's shell PID are included. Empty for shell-only tabs.

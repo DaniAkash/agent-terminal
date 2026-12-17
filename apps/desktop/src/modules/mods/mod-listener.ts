@@ -104,6 +104,7 @@ function dispatch({
           agentId: undefined,
           agentDisplayName: undefined,
           agentCmd: undefined,
+          agentSessionId: undefined,
           // Clear hook-driven state when the agent process exits.
           agentState: undefined,
           agentMessage: undefined,
@@ -114,6 +115,11 @@ function dispatch({
         // adding a new agent must work with zero changes here.
         updateTabMeta(tabId, { type, agentId, agentDisplayName, agentCmd: cmd })
       }
+      break
+    }
+    case 'agent_session': {
+      const { session_id: agentSessionId } = data as { session_id: string }
+      updateTabMeta(tabId, { agentSessionId })
       break
     }
     case 'cwd_changed': {

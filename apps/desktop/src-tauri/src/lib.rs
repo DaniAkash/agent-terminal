@@ -66,6 +66,7 @@ use mod_engine::{
     ModEngine,
     mods::{
         AgentIdentityMod,
+        AgentSessionMod,
         AgentStateMod,
         DirTrackerMod,
         GitMonitorMod,
@@ -396,6 +397,7 @@ pub fn run() {
                 .with_mod(DirTrackerMod::new())
                 .with_mod(ProcessTrackerMod::new())
                 .with_mod(AgentIdentityMod::new())
+                .with_mod(AgentSessionMod::new())
                 .with_mod(ShellProcessMod::new())
                 .with_mod(GitMonitorMod::new())
                 .with_mod(AgentStateMod::new().with_notifications(notification_service.clone()));

@@ -150,6 +150,9 @@ security-framework = "3.7"
 [dev-dependencies]
 # Isolated temp directories for auth_stub round-trip tests.
 tempfile = "3"
+# A paused clock, so the session pin's two-second sweeps are tested at the
+# cadence they ship with rather than at a shorter one written for the test.
+tokio = { version = "1", features = ["test-util"] }
 # WebSocket client for the wss_server integration tests. Version pinned
 # to match what axum 0.8's `ws` feature pulls in transitively — avoids
 # two tungstenite stacks in the build. The rustls feature exposes

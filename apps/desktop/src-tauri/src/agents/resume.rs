@@ -60,6 +60,29 @@ pub enum Refusal {
     /// A flag the recipe can promise nothing about, whether it is absent from
     /// the table or listed as refusing.
     Flag(String),
+    /// This agent reopens a session and there is none to reopen: nothing was
+    /// pinned and the project holds no transcript, or the one that was pinned
+    /// has since been deleted.
+    NoSession,
+    /// Another tab recorded the same session and was running more recently, so
+    /// that tab is the one that reopens it. Carries that tab's id.
+    SessionTaken(String),
+}
+
+impl Refusal {
+    /// What to tell someone looking at a tab that came back as a plain shell.
+    /// A resume that silently does not happen reads as a bug in the resume.
+    pub fn reason(&self) -> String {
+        match self {
+            Refusal::NoProgram => "nothing was recorded for this tab".to_string(),
+            Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
+            Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
+            Refusal::NoSession => "the conversation this tab was in is gone".to_string(),
+            Refusal::SessionTaken(tab) => {
+                format!("another tab was in this conversation more recently ({tab})")
+            }
+        }
+    }
 }
 
 impl ResumeRecipe {

@@ -12,6 +12,10 @@ const DEBOUNCE_MS = 750
  * and an argument that itself contained a space cannot be recovered. Nothing
  * that comes back carries one today: a prompt is a plain argument, and plain
  * arguments are not restored.
+ *
+ * `sessionId` is absent until the pin settles, which is a second or two after
+ * the agent is first seen. The record is rewritten when it arrives, which is
+ * why the session is part of what counts as a change.
  */
 export function resumeRecordFor(
   meta: TabMeta | undefined,
@@ -24,6 +28,7 @@ export function resumeRecordFor(
     argv,
     cwd: meta.cwd,
     agentId: meta.agentId,
+    ...(meta.agentSessionId ? { sessionId: meta.agentSessionId } : {}),
     recordedAt: nowMs,
   }
 }
@@ -51,7 +56,12 @@ export function startResumePersist(): void {
       if (!record) continue
       // Everything but the timestamp, so a re-report of the same program does
       // not queue a write whose only change is the clock.
-      const seen = [record.agentId, record.cwd, ...record.argv].join('\u0000')
+      const seen = [
+        record.agentId,
+        record.cwd,
+        record.sessionId ?? '',
+        ...record.argv,
+      ].join('\u0000')
       if (lastSeen.get(tabKey) === seen) continue
       lastSeen.set(tabKey, seen)
       queue(tabKey, record)

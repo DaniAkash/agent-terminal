@@ -205,6 +205,11 @@ pub struct ResumeRecord {
     pub cwd: String,
     #[serde(rename = "agentId")]
     pub agent_id: String,
+    /// The conversation the tab was in, pinned while the agent was running.
+    /// Absent on a record written before anything pinned, which falls back to
+    /// the newest conversation for the directory.
+    #[serde(default, rename = "sessionId", skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     /// Epoch milliseconds, the same clock every other timestamp on a tab is
     /// kept in, so a record can be compared against one without a conversion
     /// nobody would remember to write.
@@ -725,6 +730,7 @@ mod tests {
                     "argv": ["claude", "--model", "sonnet"],
                     "cwd": "/tmp/agent-terminal",
                     "agentId": "claude-code",
+                    "sessionId": "1a2b3c",
                     "recordedAt": 1_765_000_000_500_u64
                 }
             }]
@@ -739,6 +745,7 @@ mod tests {
         assert_eq!(record.argv, ["claude", "--model", "sonnet"]);
         assert_eq!(record.cwd, "/tmp/agent-terminal");
         assert_eq!(record.agent_id, "claude-code");
+        assert_eq!(record.session_id.as_deref(), Some("1a2b3c"));
         // Milliseconds. A record kept in seconds reads as 1970 the first
         // time it is compared against any other timestamp on the tab.
         assert_eq!(record.recorded_at, 1_765_000_000_500);
@@ -747,6 +754,7 @@ mod tests {
         let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
         let back = wire.get("resume").expect("the record must serialise");
         assert!(back.get("agentId").is_some(), "{back}");
+        assert!(back.get("sessionId").is_some(), "{back}");
         assert!(back.get("recordedAt").is_some(), "{back}");
 
         let summary: ProjectSummary = stored.into();
@@ -755,6 +763,29 @@ mod tests {
             Some(true),
             "a client is told the tab will come back"
         );
+    }
+
+    /// Discovery by newest transcript is the fallback for exactly this
+    /// record: one written by a build that had nothing to pin with.
+    #[test]
+    fn a_record_written_before_anything_pinned_still_loads() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert!(record.session_id.is_none());
     }
 
     /// What crosses the wire is the verdict alone. The argv can hold an API
