@@ -4,6 +4,7 @@ import { startAgentUsage } from '@/modules/agent-usage/store'
 import { IPC } from '@/modules/ipc/commands'
 import { startCwdPersist } from '@/modules/mods/cwd-persist'
 import { startModListener } from '@/modules/mods/mod-listener'
+import { startResumePersist } from '@/modules/mods/resume-persist'
 import { startNotificationsBridge } from '@/modules/notifications/notificationsBridge'
 import { syncNotificationsEnabledToBackend } from '@/modules/notifications/preferences'
 import { initHomeDir } from '@/modules/stores/$homeDir'
@@ -40,6 +41,7 @@ async function bootstrap() {
   await startModListener()
 
   startCwdPersist()
+  startResumePersist()
 
   try {
     const saved = (await IPC.listProjects()) as Project[]

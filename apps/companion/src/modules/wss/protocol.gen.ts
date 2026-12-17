@@ -160,6 +160,15 @@ export interface TabSummary {
   agent_progress?: number
   /** Subagents running under this tab, most recently updated first. */
   agent_children?: AgentChild[]
+  /**
+   * True when the tab has a record of what it was running, so a client can
+   * say the tab will come back rather than guess.
+   *
+   * The verdict, never the record: a command line carries API keys and
+   * absolute home paths, the same reason `full_permissions` crosses the
+   * wire instead of the command it was read from.
+   */
+  will_resume?: boolean
 }
 
 export interface ProjectSummary {

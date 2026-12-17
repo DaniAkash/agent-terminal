@@ -192,6 +192,24 @@ pub(crate) struct StoredProject {
     tabs: Vec<StoredTab>,
 }
 
+/// What a tab was running, written down while the program is alive so a tab
+/// that never got the chance to close has something to come back to.
+///
+/// `argv` is the command line as it was observed, not a rebuilt one. The flag
+/// policy that decides what may come back lives in the agent registry and is
+/// applied when the tab is restored, so a record written by an older build is
+/// judged by the current rules rather than trusted.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ResumeRecord {
+    pub argv: Vec<String>,
+    pub cwd: String,
+    #[serde(rename = "agentId")]
+    pub agent_id: String,
+    /// Epoch seconds, so a stale record can be judged.
+    #[serde(rename = "recordedAt")]
+    pub recorded_at: u64,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct StoredTab {
     id: String,
@@ -236,6 +254,10 @@ pub(crate) struct StoredTab {
     agent_progress: Option<u8>,
     #[serde(default, rename = "agentChildren", skip_serializing_if = "Vec::is_empty")]
     agent_children: Vec<AgentChild>,
+    /// What this tab was running, for as long as it is worth coming back to.
+    /// Absent on a tab that has only ever been a shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resume: Option<ResumeRecord>,
 }
 
 fn default_true() -> bool {
@@ -310,6 +332,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_msg: t.agent_msg,
         agent_progress: t.agent_progress,
         agent_children: t.agent_children,
+        will_resume: t.resume.map(|_| true),
     }
 }
 
@@ -682,5 +705,80 @@ mod tests {
         assert!(tab.agent_kind.is_none());
         assert!(tab.agent_msg.is_none());
         assert!(tab.agent_children.is_empty());
+        assert!(tab.will_resume.is_none());
+    }
+
+    /// The record is written by the renderer and read back on the next start,
+    /// so the disk names and the struct names have to agree. A rename on
+    /// either side loses the record silently: the tab simply never resumes.
+    #[test]
+    fn a_tab_round_trips_what_it_was_running() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude", "--model", "sonnet"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_u64
+                }
+            }]
+        });
+
+        let stored: StoredProject =
+            serde_json::from_value(json).expect("a record must deserialise");
+        let record = stored.tabs[0]
+            .resume
+            .as_ref()
+            .expect("the record must survive the parse");
+        assert_eq!(record.argv, ["claude", "--model", "sonnet"]);
+        assert_eq!(record.cwd, "/tmp/agent-terminal");
+        assert_eq!(record.agent_id, "claude-code");
+        assert_eq!(record.recorded_at, 1_765_000_000);
+
+        // Back out to disk under the names the renderer wrote.
+        let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
+        let back = wire.get("resume").expect("the record must serialise");
+        assert!(back.get("agentId").is_some(), "{back}");
+        assert!(back.get("recordedAt").is_some(), "{back}");
+
+        let summary: ProjectSummary = stored.into();
+        assert_eq!(
+            summary.tabs[0].will_resume,
+            Some(true),
+            "a client is told the tab will come back"
+        );
+    }
+
+    /// What crosses the wire is the verdict alone. The argv can hold an API
+    /// key passed as a flag value and an absolute home path, neither of which
+    /// a phone needs to draw a pill.
+    #[test]
+    fn the_command_line_never_reaches_the_wire() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude", "--api-key", "sk-not-a-real-key"],
+                    "cwd": "/Users/somebody/code",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_u64
+                }
+            }]
+        });
+
+        let stored: StoredProject = serde_json::from_value(json).expect("must deserialise");
+        let summary: ProjectSummary = stored.into();
+        let wire = serde_json::to_value(&summary.tabs[0]).expect("must serialise");
+        let text = wire.to_string();
+        assert!(!text.contains("sk-not-a-real-key"), "{text}");
+        assert!(!text.contains("/Users/somebody/code"), "{text}");
+        assert!(wire.get("will_resume").is_some(), "{text}");
     }
 }

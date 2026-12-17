@@ -1,3 +1,20 @@
+/**
+ * What a tab was running, written down while the program is alive so a tab
+ * that never got the chance to close has something to come back to.
+ *
+ * `argv` is the observed command line split on whitespace, not a rebuilt one.
+ * The flag policy that decides what may come back lives in the Rust agent
+ * registry and is applied when the tab is restored, so a record written by an
+ * older build is judged by the current rules rather than trusted.
+ */
+export type ResumeRecord = {
+  argv: string[]
+  cwd: string
+  agentId: string
+  /** Epoch seconds, so a stale record can be judged. */
+  recordedAt: number
+}
+
 export type Tab = {
   id: string
   /**
@@ -12,6 +29,8 @@ export type Tab = {
   lastCwd?: string
   /** True once the user has explicitly renamed this tab via the inline editor. */
   userRenamed?: boolean
+  /** What this tab was running. Absent while it has only ever been a shell. */
+  resume?: ResumeRecord
 }
 
 export type Project = {
