@@ -1,6 +1,7 @@
 use crate::mod_engine::{CwdTable, ModEngineHandle};
 use crate::program_status;
 use crate::projects_cache::ProjectsCache;
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
@@ -296,14 +297,8 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
         hist.push(now);
     }
 
-    let cwd = ctx
-        .cwd_table
-        .lock()
-        .unwrap()
-        .get(&ctx.tab_id)
-        .cloned()
-        .or_else(|| handle.spawn_cwd.clone())
-        .or_else(|| dirs::home_dir().and_then(|p| p.to_str().map(String::from)));
+    let tracked = ctx.cwd_table.lock().unwrap().get(&ctx.tab_id).cloned();
+    let cwd = resolve_spawn_cwd(&[tracked.as_deref(), handle.spawn_cwd.as_deref()]);
 
     // Size the replacement from the hub's decision rather than from the
     // dying PTY, so a shell that self-exits while a phone was attached

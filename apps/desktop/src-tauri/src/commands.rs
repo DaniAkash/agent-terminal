@@ -5,6 +5,7 @@ use crate::projects_cache::{ProjectsCache, StoredProject};
 use crate::protocol::ServerFrame;
 use crate::wss_server::{MobileOpInboxes, PairedConnMap};
 use crate::pty_manager::{spawn_pty, try_reattach, PtyDataPayload, PtyMap, ReattachResult};
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, Viewport};
 use serde::Serialize;
 use std::io::Write;
@@ -32,6 +33,7 @@ pub async fn open_tab(
     projects_cache: State<'_, Arc<ProjectsCache>>,
     tab_id: String,
     cwd: Option<String>,
+    project_path: Option<String>,
     shell: Option<String>,
     on_data: Channel<PtyDataPayload>,
 ) -> Result<bool, String> {
@@ -101,6 +103,11 @@ pub async fn open_tab(
         Err(e) => return Err(e),
     }
 
+    // The renderer sends where the tab last was and the project it belongs
+    // to as two separate candidates rather than one resolved path, because
+    // only this side can tell whether either still exists.
+    let spawn_cwd = resolve_spawn_cwd(&[cwd.as_deref(), project_path.as_deref()]);
+
     spawn_pty(
         app,
         &pty_map,
@@ -109,7 +116,7 @@ pub async fn open_tab(
         Arc::clone(&hub),
         Some(Arc::clone(&projects_cache)),
         tab_id,
-        cwd,
+        spawn_cwd,
         shell,
         Some(on_data),
     )?;

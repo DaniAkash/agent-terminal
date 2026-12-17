@@ -19,7 +19,10 @@ const pendingOpens = new Set<string>()
 type Props = {
   projectId: string
   tabId: string
-  cwd: string
+  /** Where the tab last was. May name a directory that no longer exists;
+   *  Rust checks it and falls back to `projectPath`. */
+  cwd: string | undefined
+  projectPath: string
   /** True when this tab is the currently visible one. Used to auto-focus
    *  the terminal so the user can type immediately after switching tabs
    *  or projects without needing to click into the terminal first. */
@@ -30,6 +33,7 @@ export const TerminalPane = React.memo(function TerminalPane({
   projectId,
   tabId,
   cwd,
+  projectPath,
   isActive,
 }: Props) {
   const tabKey = makeTabKey(projectId, tabId)
@@ -87,7 +91,7 @@ export const TerminalPane = React.memo(function TerminalPane({
       if (pendingOpens.has(tabKey)) return
       pendingOpens.add(tabKey)
 
-      IPC.openTab(tabKey, cwd, (data) => {
+      IPC.openTab(tabKey, cwd, projectPath, (data) => {
         handleRef.current?.write(data)
       })
         .then(() => {
@@ -105,7 +109,7 @@ export const TerminalPane = React.memo(function TerminalPane({
           pendingOpens.delete(tabKey)
         })
     },
-    [tabKey, cwd],
+    [tabKey, cwd, projectPath],
   )
 
   const handleData = useCallback(

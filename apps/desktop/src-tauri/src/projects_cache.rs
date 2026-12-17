@@ -121,11 +121,21 @@ impl ProjectsCache {
     /// auto-spawn path to resolve the initial cwd + shell of a sleeping
     /// tab before its PTY is created.
     pub fn find_tab(&self, tab_id: &str) -> Option<TabSummary> {
+        self.find_tab_with_project_path(tab_id).map(|(tab, _)| tab)
+    }
+
+    /// Same lookup, plus the path of the project the tab belongs to. The
+    /// auto-spawn path needs both in one pass: the project is the fallback
+    /// when the tab's own last cwd no longer exists.
+    pub fn find_tab_with_project_path(
+        &self,
+        tab_id: &str,
+    ) -> Option<(TabSummary, Option<String>)> {
         let projects = self.inner.lock().expect("projects_cache lock poisoned");
         for project in projects.iter() {
             for tab in &project.tabs {
                 if tab.tab_id == tab_id {
-                    return Some(tab.clone());
+                    return Some((tab.clone(), project.path.clone()));
                 }
             }
         }

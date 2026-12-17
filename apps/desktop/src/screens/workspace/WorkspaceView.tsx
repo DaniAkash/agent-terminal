@@ -50,7 +50,8 @@ export function WorkspaceView({ project }: Props) {
               <TerminalPane
                 projectId={project.id}
                 tabId={tab.id}
-                cwd={tab.lastCwd ?? project.path}
+                cwd={tab.lastCwd}
+                projectPath={project.path}
                 isActive={isActive}
               />
             </div>

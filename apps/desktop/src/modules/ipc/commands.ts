@@ -11,6 +11,10 @@ export type PtyDataCallback = (data: string) => void
  * The onData callback is called directly by the Channel — no global event bus,
  * no fan-out to other tabs' listeners.
  *
+ * `cwd` and `projectPath` are sent as two candidates, not one resolved path.
+ * A persisted cwd can name a directory that has since been deleted, and only
+ * Rust can check that before handing it to the spawn.
+ *
  * When the tab is closed, IPC.closeTab() removes the pty from the map. The
  * reader thread detects a Channel send error on the next write and exits.
  * Do not rely on GC of the JS closure alone to stop the thread — always call
@@ -19,11 +23,17 @@ export type PtyDataCallback = (data: string) => void
 export function openTab(
   tabId: string,
   cwd: string | undefined,
+  projectPath: string | undefined,
   onData: PtyDataCallback,
 ): Promise<boolean> {
   const channel = new Channel<{ data: string }>()
   channel.onmessage = (payload) => onData(payload.data)
-  return invoke<boolean>('open_tab', { tabId, cwd, onData: channel })
+  return invoke<boolean>('open_tab', {
+    tabId,
+    cwd,
+    projectPath,
+    onData: channel,
+  })
 }
 
 export const IPC = {
