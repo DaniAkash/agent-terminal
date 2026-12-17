@@ -11,7 +11,11 @@ export type ResumeRecord = {
   argv: string[]
   cwd: string
   agentId: string
-  /** Epoch seconds, so a stale record can be judged. */
+  /**
+   * Epoch milliseconds, the same clock every other timestamp on a tab is
+   * kept in, so a record can be compared against one without a conversion
+   * nobody would remember to write.
+   */
   recordedAt: number
 }
 

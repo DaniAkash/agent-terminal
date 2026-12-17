@@ -205,7 +205,9 @@ pub struct ResumeRecord {
     pub cwd: String,
     #[serde(rename = "agentId")]
     pub agent_id: String,
-    /// Epoch seconds, so a stale record can be judged.
+    /// Epoch milliseconds, the same clock every other timestamp on a tab is
+    /// kept in, so a record can be compared against one without a conversion
+    /// nobody would remember to write.
     #[serde(rename = "recordedAt")]
     pub recorded_at: u64,
 }
@@ -723,7 +725,7 @@ mod tests {
                     "argv": ["claude", "--model", "sonnet"],
                     "cwd": "/tmp/agent-terminal",
                     "agentId": "claude-code",
-                    "recordedAt": 1_765_000_000_u64
+                    "recordedAt": 1_765_000_000_500_u64
                 }
             }]
         });
@@ -737,7 +739,9 @@ mod tests {
         assert_eq!(record.argv, ["claude", "--model", "sonnet"]);
         assert_eq!(record.cwd, "/tmp/agent-terminal");
         assert_eq!(record.agent_id, "claude-code");
-        assert_eq!(record.recorded_at, 1_765_000_000);
+        // Milliseconds. A record kept in seconds reads as 1970 the first
+        // time it is compared against any other timestamp on the tab.
+        assert_eq!(record.recorded_at, 1_765_000_000_500);
 
         // Back out to disk under the names the renderer wrote.
         let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
@@ -768,7 +772,7 @@ mod tests {
                     "argv": ["claude", "--api-key", "sk-not-a-real-key"],
                     "cwd": "/Users/somebody/code",
                     "agentId": "claude-code",
-                    "recordedAt": 1_765_000_000_u64
+                    "recordedAt": 1_765_000_000_500_u64
                 }
             }]
         });

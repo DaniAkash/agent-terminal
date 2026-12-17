@@ -24,7 +24,7 @@ export function resumeRecordFor(
     argv,
     cwd: meta.cwd,
     agentId: meta.agentId,
-    recordedAt: Math.floor(nowMs / 1000),
+    recordedAt: nowMs,
   }
 }
 

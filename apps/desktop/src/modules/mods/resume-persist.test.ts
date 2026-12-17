@@ -44,8 +44,14 @@ describe('resumeRecordFor', () => {
       argv: ['claude', '--model', 'sonnet'],
       cwd: '/tmp/agent-terminal',
       agentId: 'claude-code',
-      recordedAt: 1_765_000_000,
+      recordedAt: NOW,
     })
+  })
+
+  // Every other timestamp a tab carries is in milliseconds. A record kept in
+  // seconds reads as 1970 the first time it is compared against one.
+  test('records the clock it was given, in milliseconds', () => {
+    expect(resumeRecordFor(agentMeta(), NOW)?.recordedAt).toBe(NOW)
   })
 
   test('collapses the runs of whitespace a ps line can carry', () => {
@@ -75,7 +81,7 @@ const RECORD: ResumeRecord = {
   argv: ['claude'],
   cwd: '/tmp/agent-terminal',
   agentId: 'claude-code',
-  recordedAt: 1_765_000_000,
+  recordedAt: NOW,
 }
 
 const PROJECT: Project = {
