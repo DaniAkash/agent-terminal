@@ -55,6 +55,25 @@ Agent Terminal is a terminal that knows the difference between a shell and an ag
 ### Projects and tabs that survive
 Group tabs under projects (`my-app`, `notes`, `infra`). Switch projects without losing your place — every tab remembers its working directory and reopens there.
 
+### Tabs come back to what they were running
+
+Close the app, lose power, or kill it outright, and the next launch is not a row of empty shells. A tab that was running an agent comes back running that agent, in the directory it was in, with the conversation it was in reloaded.
+
+Restoration is lazy. A tab comes back the first time you open it, which is the same moment its pane would have been created anyway, so relaunching after a crash with ten agent tabs does not start ten agents at once. A tab whose job is to hold a port open does not have to wait to be noticed: **Restore at launch** in its context menu starts it with the app instead.
+
+It is on by default and can be turned off for a project from the project's context menu. Starting a program unattended is a real action, so it has to be refusable. A tab that cannot come back comes back as a plain shell and says why in a dim line, because a resume that silently does not happen reads as a bug in the resume.
+
+An agent resumes if Agent Terminal knows how that agent asks for its last conversation, which is the last column of the table in [Supported agents](#supported-agents). Anything else comes back as a plain shell in its last directory, which is still where you left it. Two tabs that were in the same conversation leave exactly one of them resuming, because handing both the same conversation is worse than not resuming one.
+
+**What a restored tab is, and is not.** Each of these is a decision, not a gap waiting to be filled:
+
+- **A flag that skips the agent's permission prompts comes back with it.** A tab started with `--dangerously-skip-permissions`, or whatever its agent calls the same thing, comes back still skipping them, and nothing asks you again. This is the most surprising thing the feature does. If a project should never be resumed with its guardrails already down, turn restoring off for that project.
+- **Terminal output is not restored.** A restored tab is a running program in the right directory, not the screen as you left it. Nothing writes scrollback to disk, so there is no earlier output to bring back.
+- **Resume is not continue.** The agent reloads its conversation and waits at a prompt. The turn that was interrupted is not picked up, so a question it was halfway through answering comes back unanswered.
+- **fish tabs do not resume.** Only zsh and bash carry the clause that starts a recorded program. A fish tab comes back as a plain shell in its last directory.
+- **When a restored program exits, the tab is a plain shell.** Quitting the agent leaves you in the shell it was started from, exactly as it would have if you had started it yourself. It is not launched again.
+- **A kept flag can bring the word after it along.** A recipe knows which flags its agent has, not which of them take a value, so a plain word following a flag that takes none is read as that flag's value. A tab started with `claude --verbose fix the bug` comes back with a stray `fix` rather than with the prompt you typed.
+
 ### Agent Usage limits
 
 Open **Agent Usage limits** in the status bar to enable provider quota tracking,
@@ -79,19 +98,19 @@ Always-on context for the focused tab — refreshed every couple of seconds, nev
 
 Most agents now tell the terminal what they are doing. They emit the **OSC 7501 program status protocol** on the stream the terminal already owns, so Agent Terminal reads their state directly: nothing to install, no config file of yours to edit, nothing leaving your machine.
 
-| Agent | How state arrives |
-|---|---|
-| [Claude Code](https://claude.ai/code) | ✅ Reports its own state |
-| [Codex CLI](https://github.com/openai/codex) | ✅ Reports its own state |
-| [opencode](https://github.com/sst/opencode) | ✅ Reports its own state |
-| [Amp](https://ampcode.com) | ✅ Reports its own state |
-| [Kimi Code](https://www.kimi.com) | ✅ Reports its own state |
-| [Kilo Code](https://kilo.ai) | 🧪 Hook integration |
-| [Mastra](https://mastra.ai) | 🧪 Hook integration |
-| [Cursor](https://www.cursor.com) | 🔜 Planned |
-| [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned |
+| Agent | How state arrives | Comes back after a restart |
+|---|---|---|
+| [Claude Code](https://claude.ai/code) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [Codex CLI](https://github.com/openai/codex) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [opencode](https://github.com/sst/opencode) | ✅ Reports its own state | ➖ Plain shell |
+| [Amp](https://ampcode.com) | ✅ Reports its own state | ➖ Plain shell |
+| [Kimi Code](https://www.kimi.com) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [Kilo Code](https://kilo.ai) | 🧪 Hook integration | ✅ Reopens the conversation |
+| [Mastra](https://mastra.ai) | 🧪 Hook integration | ➖ Plain shell |
+| [Cursor](https://www.cursor.com) | 🔜 Planned | 🔜 Planned |
+| [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned | 🔜 Planned |
 
-**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet.
+**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet. In the last column, ➖ means the agent documents no way to ask for its last conversation from the command line, so a tab that was running it comes back as a plain shell rather than as a guess.
 
 **The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
 
@@ -147,6 +166,7 @@ Already shipped:
 - ✅ Keyboard shortcuts
 - ✅ Universal macOS binary (Apple Silicon + Intel)
 - ✅ Theme toggle with light / dark / system support
+- ✅ Tabs that come back as the programs they were running
 
 Coming next:
 - 🚧 More agent integrations (Cursor, and more)

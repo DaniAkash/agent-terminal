@@ -13,6 +13,7 @@ Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md) in all project spaces.
 - [Branch and commit conventions](#branch-and-commit-conventions)
 - [Pull request process](#pull-request-process)
 - [Adding a new agent (agent registry)](#adding-a-new-agent-agent-registry)
+- [Teaching an agent to come back (resume recipes)](#teaching-an-agent-to-come-back-resume-recipes)
 - [Reporting bugs](#reporting-bugs)
 - [Requesting features](#requesting-features)
 - [Releasing](#releasing)
@@ -432,6 +433,81 @@ bun run tauri:dev
 ```
 
 Launch the agent in a tab and verify the badge cycles idle -> in-progress -> awaiting -> completed, and that hovering the sidebar row shows the agent's own status line and any subagents. Then kill the agent mid-turn (Ctrl-C or close the pane) and confirm the badge returns to idle within a couple seconds rather than sticking. That is the floor doing its job, and for a program with no registry entry it is also what releases the tab's adopted name.
+
+## Teaching an agent to come back (resume recipes)
+
+A tab that was running an agent comes back running that agent. The process itself is gone, so what comes back is a command line rebuilt from the one that was observed, which means deciding flag by flag what is safe to apply a second time. That is agent knowledge, so it lives in the registry beside the hook and OSC signatures, as the optional `resume` field on `AgentProfile`.
+
+```rust
+resume: Some(ResumeRecipe {
+    template: &["my-agent", "--continue"],
+    flags: FLAGS,
+    except: EXCEPT,
+    env_keep: Some("MY_AGENT_HOME"),
+    session: SessionSource::None,
+}),
+```
+
+`template` is the command the tab comes back as, with the surviving flags appended. The token `SESSION` in it is replaced with the id of the conversation the tab was in, and may only appear if `session` can find one.
+
+**No recipe is a correct answer.** `resume: None` means a tab running that agent comes back as a plain shell in its last directory, which is a small disappointment. A recipe built on a flag nobody has read in that agent's own help is a command that does something nobody asked for, which is not. Read the flags off the installed binary's `--help`, or off the agent's published command reference, and if neither states how it reopens a conversation, leave the profile alone and say so in the pull request.
+
+### The three flag policies
+
+Every flag the agent was started with is read against `flags`, a table of `(name, FlagPolicy)` pairs matched on the flag name alone, so `--model` and `--model=sonnet` are the same entry.
+
+| Policy | Meaning |
+|---|---|
+| `Keep` | Comes back as it was, with its value. |
+| `Drop` | Was fine at launch and must not be applied again, because the recipe supplies what it asked for. Stripped from the rebuilt command. |
+| `Refuse` | Listed only to say that it refuses, for a flag whose absence from the table would read as an oversight. |
+
+**`Drop` is not a rejection, and this is the one that gets misread.** A tab started with `--continue` has a perfectly resumable session: the flag is dropped because the template is about to name that session itself, and passing both would either collide or fork. The same goes for the flags whose work already happened, such as one that created a worktree the resumed session will find still there.
+
+**A flag that is not in the table refuses the whole resume.** This is the default and it is deliberate. An unread flag could have changed anything about the session, and a tab that comes back as a plain shell is a smaller surprise than one that comes back wrong, so the table is a list of what is allowed rather than a list of what is forbidden. It is also why a partial table is safe to ship: it can only be wrong in the direction of refusing something that would have worked.
+
+Two consequences worth knowing before you write one:
+
+- **A flag that skips the agent's permission prompts is `Keep`.** A session that was started with its guardrails down comes back with them down. That is deliberate, it is documented in the README, and it is pinned by a test per agent so it can never change by accident.
+- **There is no arity table.** The filter knows which flags an agent has, not which of them take a value, and it guesses in the direction that keeps `--model sonnet` working: a plain word after a flag is read as its value. So a value-less `Keep` flag brings the following word along. Adding arity later is a deliberate change rather than a silent one, because the current behaviour is pinned by a test.
+
+### Subcommands that must refuse
+
+`except` lists the agent's subcommands. **List every one of them, aliases included, not the handful that look most like tools.** They all run under the same process name, so the scan sees `my-agent doctor` exactly as it sees a session, and without the entry it would come back rebuilt as an agent with the project's history loaded.
+
+A token counts as a subcommand only in the one position a subcommand can be in, the first plain argument. After that it is an ordinary word, so a kept `--add-dir logs` keeps its value even when `logs` is a subcommand name. The cost of a long list is a false refusal: if the agent also takes a project directory in that position, `my-agent config` refuses instead of resuming. That trade is the right way round, because a false refusal costs a plain shell and reading a subcommand as a directory costs the wrong program.
+
+### Finding the conversation
+
+`SessionSource` says where, if anywhere, the conversation a tab was in can be found.
+
+- **`ClaudeProjectDir`** is the shape where the agent keeps one transcript per session under a directory named after the project, and the filename is the id. The slug is measured, not derived: every character outside `[A-Za-z0-9-]` becomes a dash, nothing is collapsed, and the count is in UTF-16 code units, so an emoji leaves two dashes. The path is resolved through its symlinks first, because the agent names the directory after a path the OS already resolved while the tab's directory carries what the shell reported.
+- **`None`** is for an agent that answers the question itself, with a flag such as `--continue` that means "the most recent conversation here". The template must then name no session, and a restored program starts in the directory the record names, so the directory the agent answers by is the right one.
+
+**The id is pinned while the agent is still running, not looked up when the tab is opened.** Restoring is lazy, so a tab can be opened days later, by which time "the newest session for this directory" is whichever conversation has been had since. While the agent runs, the project directory is swept and the one transcript whose mtime advanced is pinned to the tab. Discovery by newest file stays only as the fallback for a record written before anything pinned.
+
+**Two tabs may not reopen one conversation.** Tabs in the same project share a session store, and for a `None` agent the directory is the conversation outright, so both cases end with the more recently active tab taking it and the other coming back as a plain shell naming the tab that took it. Handing two tabs the same conversation is worse than not resuming one of them.
+
+`env_keep` names the single variable that says where the agent keeps its sessions, such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. It is passed to the restored program so it reads the same store the recorded session was written to. Nothing else from the environment is carried.
+
+### Testing a recipe
+
+Unit tests go next to the profile. Each recipe should pin, at minimum: the template and session source, that each session-naming flag is `Drop`, that a one-shot or print-only flag refuses, that every name in `except` refuses, that a permission-skipping flag is `Keep`, and that no flag is listed twice.
+
+```sh
+cargo test --manifest-path apps/desktop/Cargo.toml --lib -- agents::
+```
+
+Then run it for real, because the part that matters has no cheap assertion. A dev build writes to `~/.config/agent-terminal-dev/`, so a production install is untouched.
+
+1. `bun run tauri:dev`, open a tab, start the agent, and have a short exchange so the conversation exists on disk.
+2. Read `projects.json` in that config directory and check the tab has a `resume` block whose `argv` is what you expect.
+3. `kill -9` the app rather than quitting it. A clean quit would let a quit-time write cover for a missing one, and surviving the case where no handler runs is the whole point.
+4. Relaunch, open the tab, and look at it. **The acceptance criterion is that the pane shows the prior conversation rather than a fresh banner**, which a script cannot tell apart from a successful resume of nothing.
+
+Then the negative cases, each a real failure mode: a flag the table does not name must come back as a plain shell; a `Drop` flag must be absent from the rebuilt command while the resume still happens; a permission-skipping flag must be present, asserted on purpose; two tabs in one project must leave exactly one resuming; and a tab closed deliberately must not come back at all.
+
+A tab resumes only under zsh and bash. Any other shell, fish included, has no clause for starting a recorded program and refuses before any of the above runs, so test under one of those two.
 
 ## Reporting bugs
 
