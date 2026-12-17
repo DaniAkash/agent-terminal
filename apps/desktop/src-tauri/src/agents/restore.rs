@@ -51,6 +51,15 @@ pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore,
     plan_in(tab_id, records, shell, claude_config_root().as_deref())
 }
 
+/// One directory, spelled the one way, so two tabs that reached the same place
+/// through different symlinks are recognised as being in the same place.
+fn canonical_key(cwd: &str) -> String {
+    std::fs::canonicalize(cwd)
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string))
+        .unwrap_or_else(|| cwd.to_string())
+}
+
 fn plan_in(
     tab_id: &str,
     records: &[TabRecord],
@@ -79,7 +88,36 @@ fn plan_in(
     let flags = resumable_flags(recipe, &record.argv)?;
 
     let session = match recipe.session {
-        SessionSource::None => None,
+        SessionSource::None => {
+            // An agent with no session store to read is told to reopen the
+            // most recent conversation where it is started, so the directory
+            // is the conversation: two tabs that recorded the same agent in
+            // the same directory would both be handed it, and nothing on the
+            // agent's side can tell them apart. The more recently active one
+            // takes it, exactly as it would for an agent whose session can be
+            // named, and the other is told which tab took it.
+            let resolved: Vec<(String, String, u64)> = records
+                .iter()
+                .filter(|entry| entry.record.agent_id == record.agent_id)
+                .map(|entry| {
+                    (
+                        entry.tab_id.clone(),
+                        canonical_key(&entry.record.cwd),
+                        entry.record.recorded_at,
+                    )
+                })
+                .collect();
+            let claims: Vec<SessionClaim<'_>> = resolved
+                .iter()
+                .map(|(tab, place, at)| SessionClaim {
+                    tab_id: tab,
+                    session_id: place,
+                    recorded_at: *at,
+                })
+                .collect();
+            claim_session(tab_id, &claims)?;
+            None
+        }
         SessionSource::ClaudeProjectDir => {
             let root = claude_root.ok_or(Refusal::NoSession)?;
             let session = resolve_session(root, &cwd, record.session_id.as_deref())?;
@@ -237,6 +275,50 @@ mod tests {
         assert_eq!(
             plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
             Err(Refusal::NoRecipe("opencode".to_string())),
+        );
+    }
+
+    /// Two tabs that ran the same agent in the same directory would both be
+    /// told to reopen the most recent conversation there, which is one
+    /// conversation. The backstop that settles that for a named session has
+    /// to settle it here too, where there is no id to compare.
+    #[test]
+    fn two_tabs_told_to_reopen_the_same_last_conversation_leave_one_resuming() {
+        let store = store(&[]);
+        let mut older = record(&store.cwd, &["codex"]);
+        older.agent_id = "codex".to_string();
+        let mut newer = older.clone();
+        newer.recorded_at += 5_000;
+        let records = [entry("p:a", older), entry("p:b", newer)];
+
+        assert!(plan_in("p:b", &records, ZSH, Some(&store.root)).is_ok());
+        assert_eq!(
+            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            Err(Refusal::SessionTaken("p:b".to_string())),
+        );
+    }
+
+    /// The directory is what these agents answer by, so two tabs in different
+    /// directories are in different conversations and both come back.
+    #[test]
+    fn two_tabs_in_different_directories_both_reopen_their_own() {
+        let store = store(&[]);
+        let other = format!("{}/nested", store.cwd);
+        std::fs::create_dir_all(&other).unwrap();
+        let mut ours = record(&store.cwd, &["codex"]);
+        ours.agent_id = "codex".to_string();
+        let mut theirs = record(&other, &["codex"]);
+        theirs.agent_id = "codex".to_string();
+        theirs.recorded_at += 5_000;
+        let records = [entry("p:a", ours), entry("p:b", theirs)];
+
+        assert_eq!(
+            plan_in("p:a", &records, ZSH, Some(&store.root)).map(|r| r.cwd),
+            Ok(store.cwd.clone()),
+        );
+        assert_eq!(
+            plan_in("p:b", &records, ZSH, Some(&store.root)).map(|r| r.cwd),
+            Ok(other),
         );
     }
 
