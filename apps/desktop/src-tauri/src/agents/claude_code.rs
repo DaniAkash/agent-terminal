@@ -4,7 +4,7 @@
 //! strictly more than the lifecycle hooks did. The OSC title signature stays as
 //! a corrector for builds that predate the protocol.
 
-use super::{is_braille, AgentProfile, OscState, OscView};
+use super::{is_braille, AgentProfile, FlagPolicy, OscState, OscView, ResumeRecipe, SessionSource};
 
 /// Claude's OSC signature (reference: herdr `src/detect/manifests/claude.toml`,
 /// facts re-implemented fresh):
@@ -33,6 +33,81 @@ fn state_from_osc(view: &OscView) -> Option<OscState> {
     None
 }
 
+
+/// Every flag `claude --help` offers that a resumed session may be started
+/// with, and what happens to it.
+///
+/// `Drop` is for the flags that pick a conversation: the template supplies one
+/// and a second opinion about which session to open would either collide with
+/// it or fork it. The flags that create something for the session to live in
+/// are dropped for the same reason, since whatever they created is still there.
+///
+/// A flag that is in neither list refuses the resume. `--print` and `-p` are
+/// the ones to notice: a one-shot run has no conversation to come back to, so
+/// the tab comes back as a plain shell rather than as a command that would run
+/// itself again and exit.
+static FLAGS: &[(&str, FlagPolicy)] = &[
+    // The session the template is about to supply.
+    ("--continue", FlagPolicy::Drop),
+    ("-c", FlagPolicy::Drop),
+    ("--resume", FlagPolicy::Drop),
+    ("-r", FlagPolicy::Drop),
+    ("--session-id", FlagPolicy::Drop),
+    ("--fork-session", FlagPolicy::Drop),
+    // One-time startup work whose result outlived the process.
+    ("--file", FlagPolicy::Drop),
+    ("--from-pr", FlagPolicy::Drop),
+    ("--worktree", FlagPolicy::Drop),
+    ("-w", FlagPolicy::Drop),
+    ("--teleport", FlagPolicy::Drop),
+    ("--tmux", FlagPolicy::Drop),
+    // Everything else about how the session was configured.
+    ("--add-dir", FlagPolicy::Keep),
+    ("--agent", FlagPolicy::Keep),
+    ("--agents", FlagPolicy::Keep),
+    ("--allow-dangerously-skip-permissions", FlagPolicy::Keep),
+    ("--allowed-tools", FlagPolicy::Keep),
+    ("--allowedTools", FlagPolicy::Keep),
+    ("--append-system-prompt", FlagPolicy::Keep),
+    ("--autocompact", FlagPolicy::Keep),
+    ("--ax-screen-reader", FlagPolicy::Keep),
+    ("--bare", FlagPolicy::Keep),
+    ("--betas", FlagPolicy::Keep),
+    ("--brief", FlagPolicy::Keep),
+    ("--chrome", FlagPolicy::Keep),
+    ("--dangerously-skip-permissions", FlagPolicy::Keep),
+    ("--debug", FlagPolicy::Keep),
+    ("--debug-file", FlagPolicy::Keep),
+    ("--disable-slash-commands", FlagPolicy::Keep),
+    ("--disallowed-tools", FlagPolicy::Keep),
+    ("--disallowedTools", FlagPolicy::Keep),
+    ("--effort", FlagPolicy::Keep),
+    ("--exclude-dynamic-system-prompt-sections", FlagPolicy::Keep),
+    ("--fallback-model", FlagPolicy::Keep),
+    ("--ide", FlagPolicy::Keep),
+    ("--mcp-config", FlagPolicy::Keep),
+    ("--model", FlagPolicy::Keep),
+    ("--name", FlagPolicy::Keep),
+    ("--no-chrome", FlagPolicy::Keep),
+    ("--permission-mode", FlagPolicy::Keep),
+    ("--plugin-dir", FlagPolicy::Keep),
+    ("--plugin-url", FlagPolicy::Keep),
+    ("--prompt-suggestions", FlagPolicy::Keep),
+    ("--remote-control", FlagPolicy::Keep),
+    ("--remote-control-session-name-prefix", FlagPolicy::Keep),
+    ("--restricted", FlagPolicy::Keep),
+    ("--safe-mode", FlagPolicy::Keep),
+    ("--setting-sources", FlagPolicy::Keep),
+    ("--settings", FlagPolicy::Keep),
+    ("--strict-mcp-config", FlagPolicy::Keep),
+    ("--system-prompt", FlagPolicy::Keep),
+    ("--system-prompt-snapshot", FlagPolicy::Keep),
+    ("--tools", FlagPolicy::Keep),
+    ("--verbose", FlagPolicy::Keep),
+    ("-d", FlagPolicy::Keep),
+    ("-n", FlagPolicy::Keep),
+];
+
 pub static PROFILE: AgentProfile = AgentProfile {
     id: "claude-code",
     display_name: "Claude Code",
@@ -40,6 +115,15 @@ pub static PROFILE: AgentProfile = AgentProfile {
     runtime_wrapped: false,
     hook: None,
     osc: Some(state_from_osc),
+    resume: Some(ResumeRecipe {
+        template: &["claude", "--resume", "SESSION"],
+        flags: FLAGS,
+        // Subcommands that are a tool run in a terminal rather than a
+        // conversation, so there is nothing for a resume to reopen.
+        except: &["mcp", "ultrareview", "attach", "agents"],
+        env_keep: Some("CLAUDE_CONFIG_DIR"),
+        session: SessionSource::ClaudeProjectDir,
+    }),
     interrupt_ends_turn: true,
 };
 

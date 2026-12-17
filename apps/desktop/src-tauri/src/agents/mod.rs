@@ -10,7 +10,9 @@
 //! - **hooks**: how to install the agent's lifecycle hook and what each event
 //!   means (its `EventRole`),
 //! - **osc**: an optional pure function mapping the agent's OSC title/progress
-//!   to a coarse state, for the agents that emit it (Claude, Codex).
+//!   to a coarse state, for the agents that emit it (Claude, Codex),
+//! - **resume**: an optional recipe for starting the agent again after the app
+//!   went away, for the agents whose session can be found on disk.
 //!
 //! The state engine fuses the hook and OSC signals with an agent-agnostic
 //! process/prompt floor; see the agent-state mod.
@@ -22,6 +24,9 @@ pub mod kilo;
 pub mod kimi;
 pub mod mastracode;
 pub mod opencode;
+pub mod resume;
+
+pub use resume::{FlagPolicy, Refusal, ResumeRecipe, SessionSource, resumable_flags};
 
 /// Coarse state derivable from an agent's OSC title/progress. Distinct from the
 /// engine's full state (which also has a hook-only `Completed`); this is only
@@ -149,6 +154,9 @@ pub struct AgentProfile {
     /// OSC title/progress signature, if the agent emits state via OSC. `None`
     /// for agents that do not (opencode).
     pub osc: Option<fn(&OscView) -> Option<OscState>>,
+    /// How this agent is started again after the app went away, if it can be.
+    /// `None` means a tab running it comes back as a plain shell.
+    pub resume: Option<ResumeRecipe>,
     /// True if a lone ESC or Ctrl-C ends the current turn without the agent
     /// firing its completion event, making the keypress the only signal that
     /// the turn is over. Opt-in per agent: an agent that does report its own

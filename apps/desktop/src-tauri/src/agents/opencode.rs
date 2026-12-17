@@ -13,5 +13,6 @@ pub static PROFILE: AgentProfile = AgentProfile {
     runtime_wrapped: true,
     hook: None,
     osc: None,
+    resume: None,
     interrupt_ends_turn: false,
 };

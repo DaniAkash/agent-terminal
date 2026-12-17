@@ -48,5 +48,6 @@ pub static PROFILE: AgentProfile = AgentProfile {
         timeout_ms: 10_000,
     }),
     osc: None,
+    resume: None,
     interrupt_ends_turn: false,
 };
