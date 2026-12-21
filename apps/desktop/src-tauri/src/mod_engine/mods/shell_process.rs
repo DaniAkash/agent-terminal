@@ -125,8 +125,8 @@ fn diff_agent_pids(
     }
     for (agent, (curr_pid, cmd)) in &current_pids {
         match prev_pids.get(agent) {
-            None => signaler.agent_detected(agent, cwd, cmd),
-            Some(prev_pid) if prev_pid != curr_pid => { signaler.agent_detected(agent, cwd, cmd); }
+            None => signaler.agent_detected(agent, cwd, cmd, *curr_pid),
+            Some(prev_pid) if prev_pid != curr_pid => { signaler.agent_detected(agent, cwd, cmd, *curr_pid); }
             _ => {}
         }
     }

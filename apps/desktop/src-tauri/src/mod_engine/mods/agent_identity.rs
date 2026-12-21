@@ -24,7 +24,7 @@ impl Mod for AgentIdentityMod {
         "agent_identity"
     }
 
-    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, cmd: &str, ctx: &ModContext) {
+    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, cmd: &str, _pid: u32, ctx: &ModContext) {
         let Some(profile) = agents::by_id(agent) else {
             return;
         };

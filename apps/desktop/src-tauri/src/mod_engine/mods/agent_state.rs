@@ -821,7 +821,7 @@ impl Mod for AgentStateMod {
         reconcile(&mut st, &handle.emitter, &self.notifications, Instant::now());
     }
 
-    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, _cmd: &str, ctx: &ModContext) {
+    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, _cmd: &str, _pid: u32, ctx: &ModContext) {
         if agents::by_id(agent).is_none() {
             return;
         }
@@ -1477,7 +1477,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         drain_states(&mut rx);
 
         m.on_output(
@@ -1497,7 +1497,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("codex", "/some/dir", "codex", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("codex", "/some/dir", "codex", 0, &h.ctx("proj:tab-1"));
 
         m.on_output(
             b"\x1b]7501;state=blocked:app=codex:kind=permission:id=startup/hooks\x1b\\",
@@ -1588,7 +1588,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
 
         let mut seen = Vec::new();
@@ -1608,7 +1608,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("codex", "/some/dir", "codex", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("codex", "/some/dir", "codex", 0, &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
 
         let seqs = sequences(CAPTURE);
@@ -1628,7 +1628,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
 
         m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
@@ -1646,7 +1646,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"]);
 
         m.on_output(b"\x1b]7501;state=error:app=claude-code\x07", &h.ctx("proj:tab-1"));
@@ -1661,7 +1661,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         drain_payloads(&mut rx);
 
         let mut payloads = Vec::new();
@@ -1706,7 +1706,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         drain_payloads(&mut rx);
 
         const REPORT: &[u8] = b"\x1b]7501;state=working:app=claude-code:msg=aGk=\x07";
@@ -1724,7 +1724,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle", "in-progress"]);
 
@@ -1762,7 +1762,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         drain_events(&mut rx);
 
         m.on_output(b"\x1b]7501;state=working:app=crush\x07", &h.ctx("proj:tab-1"));
@@ -1927,7 +1927,7 @@ mod tests {
         let mut m = AgentStateMod::new();
         let mut rx = register_tab(&mut m, "proj:tab-1");
         let h = CtxHarness::new();
-        m.on_agent_detected("claude-code", "/some/dir", "claude", &h.ctx("proj:tab-1"));
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
         m.on_foreground_process("claude", &h.ctx("proj:tab-1"));
         m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
         drain_events(&mut rx);

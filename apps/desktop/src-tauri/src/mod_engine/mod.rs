@@ -44,8 +44,9 @@ pub trait Mod: Send + 'static {
     /// (or a PID change for the same agent name) in this tab's CWD.
     /// `agent` is the binary name: `"claude"` or `"codex"`.
     /// `cmd` is the full command string used to launch the process (e.g. `"claude --dangerously-skip-permissions"`).
+    /// `pid` is the agent process itself.
     /// Default is a no-op.
-    fn on_agent_detected(&mut self, _agent: &str, _cwd: &str, _cmd: &str, _ctx: &ModContext) {}
+    fn on_agent_detected(&mut self, _agent: &str, _cwd: &str, _cmd: &str, _pid: u32, _ctx: &ModContext) {}
 
     /// Called by the engine when `ProcessInspectorMod` no longer sees an agent
     /// process that was previously detected in this tab's CWD. Default is a no-op.
