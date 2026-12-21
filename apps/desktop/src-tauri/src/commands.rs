@@ -351,9 +351,28 @@ pub async fn save_projects(mut projects: serde_json::Value) -> Result<(), String
 /// target. Rename is atomic, so a reader (including the next cold start)
 /// sees either the whole old file or the whole new one, never a half
 /// written or over-long one.
+///
+/// The file is readable by its owner only, and is made so before anything is
+/// written to it: it holds the command lines and kept variables of programs
+/// that may be started again, which are as sensitive as a shell startup file.
 async fn write_file_atomically(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
     let tmp = path.with_extension("json.tmp");
-    tokio::fs::write(&tmp, bytes).await.map_err(|e| e.to_string())?;
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&tmp).await.map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    file.write_all(bytes).await.map_err(|e| e.to_string())?;
+    file.flush().await.map_err(|e| e.to_string())?;
+    drop(file);
     match tokio::fs::rename(&tmp, path).await {
         Ok(()) => Ok(()),
         Err(e) => {
@@ -746,6 +765,25 @@ mod tests {
         let (hostname, ips) = snapshot().resolve(None, vec!["192.168.1.42".into()]);
         assert_eq!(hostname.as_deref(), Some("old-host.local"));
         assert_eq!(ips, vec!["192.168.1.42".to_string()]);
+    }
+
+    /// Records hold command lines and kept variables, so another user on
+    /// the machine must not be able to read them, even when an earlier
+    /// version of the file, or a stale temp file, was readable.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn projects_are_readable_by_their_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("projects.json");
+        std::fs::write(&path, b"[]").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let stale = path.with_extension("json.tmp");
+        std::fs::write(&stale, b"old").unwrap();
+        std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o666)).unwrap();
+        write_file_atomically(&path, b"[]").await.expect("write");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
     }
 
     #[tokio::test]
