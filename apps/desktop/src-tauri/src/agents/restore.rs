@@ -272,6 +272,21 @@ mod tests {
         assert_eq!(restore.cwd, store.cwd, "comes back where it was");
     }
 
+    /// The second crash. A tab that already came back once was last seen
+    /// running the command it came back as, so its record names the session it
+    /// was reopening. The recipe supplies the session, so the one carried in
+    /// the record is dropped rather than refused, and the tab comes back on
+    /// whatever it was pinned to this time.
+    #[test]
+    fn a_tab_that_already_resumed_once_comes_back_again() {
+        let store = store(&["first", "second"]);
+        let mut rec = record(&store.cwd, &["claude", "--resume", "first"]);
+        rec.session_id = Some("second".to_string());
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+        assert_eq!(restore.program.argv, ["claude", "--resume", "second"]);
+    }
+
     #[test]
     fn a_tab_with_no_record_of_its_own_has_nothing_to_come_back_as() {
         let store = store(&["sess-1"]);

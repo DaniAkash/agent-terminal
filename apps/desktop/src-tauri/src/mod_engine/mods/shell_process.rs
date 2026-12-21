@@ -192,7 +192,10 @@ fn is_runtime_wrapper(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{identify_agent, is_interactive_shell, unrecognised_foreground, walk_descendants};
+    use super::{
+        identify_agent, is_interactive_shell, pty_runs_the_program, unrecognised_foreground,
+        walk_descendants,
+    };
     use std::collections::HashMap;
 
     #[test]
@@ -203,6 +206,52 @@ mod tests {
         for command in ["fish -c 'sleep 10'", "bash build.sh", "zsh -lc server", "ping example.com"] {
             assert!(!is_interactive_shell(command), "{command}");
         }
+    }
+
+    /// A tab whose pty process is still a shell is scanned the way it always
+    /// was, through its children. Every spelling a pty can carry counts: the
+    /// login shell a tab is born with, the bare shell left by `exec zsh`, and
+    /// a pty whose argv could not be read at all.
+    #[test]
+    fn a_shell_tab_is_still_scanned_through_its_children() {
+        for command in ["/bin/zsh -l", "-zsh", "zsh", "fish", "/usr/bin/bash --login"] {
+            assert!(!pty_runs_the_program(Some(command)), "{command}");
+        }
+        assert!(!pty_runs_the_program(None), "an unreadable pty changes nothing");
+    }
+
+    /// The restored tab: the job clause `exec`ed the recorded program, so the
+    /// pty process is that program and there is no shell above it to look
+    /// under.
+    #[test]
+    fn a_pty_that_execed_the_recorded_program_is_scanned_as_that_program() {
+        for command in [
+            "claude --resume 7c2f1a90-0e55-4f0a-9a1e-6f1c2d3e4b5a",
+            "codex resume --last",
+            "npm run dev",
+        ] {
+            assert!(pty_runs_the_program(Some(command)), "{command}");
+        }
+    }
+
+    /// What the two scans hand the rest of the tab. A restored agent is
+    /// reported as itself, which is the whole of its identity: the registry
+    /// recognises it, so the tab is not named after it as an unknown program
+    /// either. Scanning the children instead would have handed over the MCP
+    /// server the agent spawned, under its own name.
+    #[test]
+    fn a_resumed_agent_is_reported_as_the_agent_and_not_as_its_mcp_child() {
+        let proc = |name: &str, cmd: &str| serde_json::json!({"name": name, "command": cmd});
+        let resumed = "claude --resume 7c2f1a90-0e55-4f0a-9a1e-6f1c2d3e4b5a";
+
+        assert_eq!(identify_agent("claude", resumed), Some("claude-code"));
+        assert_eq!(unrecognised_foreground(&[proc("claude", resumed)]), None);
+
+        assert_eq!(
+            unrecognised_foreground(&[proc("paper", "/Users/x/.paper/bin/paper mcp")]).as_deref(),
+            Some("paper"),
+            "the child scan would have named the tab after the MCP server",
+        );
     }
 
     #[test]
@@ -281,6 +330,26 @@ mod tests {
         assert_eq!(got, vec![(300, 200), (400, 200), (500, 200)]);
     }
 
+    /// Ports keep working for a restored tab. The pty process is the root
+    /// there rather than a child of one, so everything the restored program
+    /// spawns has to attribute back to it for lsof to find the listener.
+    ///
+    /// Synthetic tree:
+    ///   claude (200)      ← the pty process itself, passed as the root
+    ///     paper mcp (300) ← the agent's own child
+    ///     bun dev (400)
+    ///       node/vite (500) ← the real listener
+    #[test]
+    fn walk_descendants_attributes_a_resumed_programs_subtree_to_the_pty() {
+        let mut edges = HashMap::new();
+        edges.insert(200, vec![300, 400]);
+        edges.insert(400, vec![500]);
+
+        let mut got = walk_descendants(&[200], &edges, 8);
+        got.sort();
+        assert_eq!(got, vec![(300, 200), (400, 200), (500, 200)]);
+    }
+
     #[test]
     fn walk_descendants_respects_depth_cap() {
         // Chain of 10 processes with cap=3 must yield exactly 3 descendants.
@@ -349,15 +418,24 @@ struct ProcessEntry {
     listening_ports: Vec<u16>,
 }
 
-/// Scan for all direct children of `shell_pid` that have been running for at
-/// least 2 seconds, collecting aggregated metrics across the process subtree.
+/// Scan the processes a tab is running that have been up for at least 2
+/// seconds, collecting aggregated metrics across the process subtree.
+///
+/// Those are the direct children of `shell_pid`, or `shell_pid` itself where
+/// it is no longer a shell (see `pty_runs_the_program`).
 async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, bool) {
     if shell_pid == 0 {
         return (Vec::new(), Vec::new(), false);
     }
 
-    // Step 1: find all direct children of shell_pid
-    let mut pids = find_children_of_shell(shell_pid).await;
+    // Step 1: find the processes this tab is running, which are the direct
+    // children of its shell, unless the pty process is the program itself.
+    let pty_command = get_process_args(&[shell_pid]).await.remove(&shell_pid);
+    let mut pids = if pty_runs_the_program(pty_command.as_deref()) {
+        vec![shell_pid]
+    } else {
+        find_children_of_shell(shell_pid).await
+    };
     let mut nested_shell = false;
     for _ in 0..MAX_DESCENDANT_DEPTH {
         let args = get_process_args(&pids).await;
@@ -439,6 +517,22 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
         }
     }
     (processes, agents, false)
+}
+
+/// Whether the tab's pty process is the program to report rather than a shell
+/// to look underneath.
+///
+/// A pty process is normally the user's shell, and whatever the tab is running
+/// is one of its children. A restored tab is the exception: the job clause
+/// `exec`s the recorded program, so the pty process is that program, and its
+/// children are the program's own. Looking only at those children names the
+/// tab after whatever the program happened to spawn, an agent's MCP server
+/// say, and the agent itself is never seen at all.
+///
+/// A command that could not be read is answered as a shell, so a pty whose
+/// argv `ps` did not return is scanned exactly as it was before.
+fn pty_runs_the_program(pty_command: Option<&str>) -> bool {
+    pty_command.is_some_and(|command| !is_interactive_shell(command))
 }
 
 // Bare interactive shells are session context; shell scripts remain tasks.
