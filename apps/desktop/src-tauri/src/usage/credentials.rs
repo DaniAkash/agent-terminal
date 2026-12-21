@@ -204,15 +204,13 @@ pub(super) fn opencode_keys(json: &Value) -> Vec<Credential> {
 fn claude() -> Result<Credential, CollectionError> {
     let root = provider_home("CLAUDE_CONFIG_DIR", ".claude")?;
     let path = root.join(".credentials.json");
-    let (json, source) = if path.exists() {
-        (read_json(&path)?, "Claude Code local OAuth session")
+    let (json, source, held) = if path.exists() {
+        (read_json(&path)?, "Claude Code local OAuth session", false)
     } else {
         #[cfg(target_os = "macos")]
         {
-            if std::env::var_os("CLAUDE_CONFIG_DIR").is_some() {
-                return Err(missing("No credentials in the selected Claude profile."));
-            }
-            (claude_keychain(false)?, "Claude Code Keychain session")
+            let (json, source) = claude_keychain_session()?;
+            (json, source, true)
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -226,6 +224,9 @@ fn claude() -> Result<Credential, CollectionError> {
         .and_then(Value::as_f64)
     {
         if expiry / 1000.0 <= now() as f64 + 60.0 {
+            if held {
+                forget_claude_keychain();
+            }
             return Err(missing(
                 "Claude Code's session has expired. Open claude to renew it, then refresh.",
             ));
@@ -239,12 +240,67 @@ fn claude() -> Result<Credential, CollectionError> {
     })
 }
 
+/// The collection path's view of the Keychain: the session the user already granted, never the
+/// Keychain itself. Returning NotConfigured here is what puts the authorize action back in the UI.
 #[cfg(target_os = "macos")]
-fn claude_keychain(allow_prompt: bool) -> Result<Value, CollectionError> {
+pub fn claude_keychain_session() -> Result<(Value, &'static str), CollectionError> {
+    if std::env::var_os("CLAUDE_CONFIG_DIR").is_some() {
+        return Err(missing("No credentials in the selected Claude profile."));
+    }
+    match held_claude_keychain() {
+        Some(json) => Ok((json, "Claude Code Keychain session")),
+        None => Err(missing(
+            "Claude Code keeps its session in Keychain. Click Authorize Keychain access to let Agent Usage limits read it.",
+        )),
+    }
+}
+
+/// The session the user granted on their own click, held in memory only for the life of the
+/// process. Never written to disk: the module's contract is that credentials are never saved.
+#[cfg(target_os = "macos")]
+static CLAUDE_KEYCHAIN: std::sync::OnceLock<std::sync::Mutex<Option<Value>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(target_os = "macos")]
+fn claude_keychain_slot() -> &'static std::sync::Mutex<Option<Value>> {
+    CLAUDE_KEYCHAIN.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+#[cfg(target_os = "macos")]
+fn held_claude_keychain() -> Option<Value> {
+    claude_keychain_slot().lock().ok()?.clone()
+}
+
+#[cfg(target_os = "macos")]
+pub fn hold_claude_keychain(json: Value) {
+    if let Ok(mut slot) = claude_keychain_slot().lock() {
+        *slot = Some(json);
+    }
+}
+
+/// Drops the held session so the next round reports Claude Code as unconfigured and the user is
+/// offered the authorize action again, instead of the app pinning a dead token for the process.
+pub fn forget_claude_keychain() {
+    #[cfg(target_os = "macos")]
+    if let Ok(mut slot) = claude_keychain_slot().lock() {
+        *slot = None;
+    }
+}
+
+/// Raises the macOS authorization prompt. Only the explicit authorize action may call this, so no
+/// background round can put a Keychain dialog on screen.
+#[cfg(target_os = "macos")]
+fn read_claude_keychain() -> Result<Value, CollectionError> {
     use security_framework::item::{ItemClass, ItemSearchOptions, SearchResult};
-    let results = ItemSearchOptions::new().class(ItemClass::generic_password())
-        .service("Claude Code-credentials").load_data(true).skip_authenticated_items(!allow_prompt)
-        .search().map_err(|_| missing("Claude Code's Keychain session is unavailable to Agent Usage limits. Use a readable Claude profile credential file or authorize Keychain access for Agent Terminal."))?;
+    let results = ItemSearchOptions::new()
+        .class(ItemClass::generic_password())
+        .service("Claude Code-credentials")
+        .load_data(true)
+        .search()
+        .map_err(|error| {
+            eprintln!("[usage] Claude Keychain search failed: OSStatus {}", error.code());
+            missing("Claude Code's Keychain session is unavailable to Agent Usage limits. Use a readable Claude profile credential file or authorize Keychain access for Agent Terminal.")
+        })?;
     match results.into_iter().next() {
         Some(SearchResult::Data(bytes)) if bytes.len() <= 1024 * 1024 => {
             serde_json::from_slice(&bytes).map_err(|_| {
@@ -264,8 +320,9 @@ pub fn authorize_claude_keychain() -> Result<(), String> {
         if std::env::var_os("CLAUDE_CONFIG_DIR").is_some() {
             return Err("The selected Claude profile uses its own credential file. Sign in with that profile and refresh.".into());
         }
-        let json = claude_keychain(true).map_err(|error| error.message)?;
+        let json = read_claude_keychain().map_err(|error| error.message)?;
         token(&json, "/claudeAiOauth/accessToken").map_err(|error| error.message)?;
+        hold_claude_keychain(json);
         Ok(())
     }
     #[cfg(not(target_os = "macos"))]
