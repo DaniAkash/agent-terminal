@@ -352,9 +352,24 @@ impl PairedTokens {
             .name("paired-tokens-load".into())
             .spawn(move || this.run_load());
         if let Err(e) = spawned {
-            eprintln!("[pairing] could not start the paired devices load: {e}");
-            self.run_load();
+            // Reading inline instead could block the main thread on a
+            // prompt, the exact hang this thread exists to prevent.
+            eprintln!(
+                "[pairing] could not start the paired devices load: {e}. \
+                 Starting with an empty in-memory store."
+            );
+            self.settle_without_keychain();
         }
+    }
+
+    fn settle_without_keychain(&self) {
+        self.keychain_backed.store(false, Ordering::SeqCst);
+        {
+            let mut st = self.lock();
+            st.map.clear();
+            st.phase = Phase::Loaded;
+        }
+        self.settled.send_replace(true);
     }
 
     /// `begin_load`, then wait for it.
