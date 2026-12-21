@@ -273,6 +273,12 @@ fn user_rule(name: &str, body: &serde_json::Map<String, Value>) -> Result<UserRu
     if let Some(bad) = env_keep.iter().find(|n| !crate::resume_job::is_variable_name(n)) {
         return Err(format!("`{bad}` in `env` is not a variable name"));
     }
+    if env_keep.iter().any(|n| n == crate::program_resume::TOKEN_VAR) {
+        return Err(format!(
+            "`{}` is the terminal's own secret and cannot be kept",
+            crate::program_resume::TOKEN_VAR
+        ));
+    }
 
     let detect = boolean(body.get("detect"), "detect", true)?;
     let ask = boolean(body.get("ask"), "ask", true)?;
@@ -571,6 +577,7 @@ mod tests {
                 "not-a-flag": { "command": ["x"], "flags": { "a": "keep" } },
                 "relative": { "command": ["x"], "directories": ["code"] },
                 "env": { "command": ["x"], "env": ["NOT A NAME"] },
+                "token": { "command": ["x"], "env": ["OSC7577_TOKEN"] },
                 "ask": { "command": ["x"], "ask": "yes" },
                 "claude-code": { "command": ["claude"] },
                 "unknown-bool": true
@@ -578,7 +585,7 @@ mod tests {
         );
         assert_eq!(set.rules.len(), 1);
         assert_eq!(set.rules[0].recipe.name, "good");
-        assert_eq!(set.errors.len(), 11, "{:#?}", set.errors);
+        assert_eq!(set.errors.len(), 12, "{:#?}", set.errors);
         assert!(set.built_ins.is_empty(), "an object cannot redefine a built-in");
     }
 

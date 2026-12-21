@@ -1,4 +1,5 @@
 use crate::mod_engine::{CwdTable, ModEngineHandle};
+use crate::program_resume::{self, ResumeState, Token};
 use crate::program_status;
 use crate::projects_cache::ProjectsCache;
 use crate::resume_job::ResumeProgram;
@@ -75,6 +76,10 @@ pub struct PtyHandle {
     /// RESPAWN_RATE_WINDOW, it bails out and emits pty:exit instead. Stops
     /// a broken `.zshrc` from looping forever.
     pub respawn_history: Arc<Mutex<Vec<Instant>>>,
+    /// This pty's Program Resume token and records. Replaced with a fresh
+    /// one on respawn, because the respawned shell is a new terminal to the
+    /// programs in it.
+    pub program_resume: Arc<Mutex<ResumeState>>,
 }
 
 pub type PtyMap = Arc<Mutex<HashMap<String, PtyHandle>>>;
@@ -322,7 +327,14 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
     // A respawn is the shell coming back after it exited, which includes the
     // shell a resumed program left behind when it finished. Running the
     // program again there would make a tab impossible to get out of.
-    let cmd = build_shell_command(&handle.shell_path, cwd.as_deref(), &ctx.tab_id, None);
+    let resume_state = ResumeState::new();
+    let cmd = build_shell_command(
+        &handle.shell_path,
+        cwd.as_deref(),
+        &ctx.tab_id,
+        None,
+        resume_state.token(),
+    );
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let new_pid = child.process_id().unwrap_or(0);
 
@@ -340,6 +352,7 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
     handle.writer = new_writer;
     handle.child = child;
     handle.reader_alive = new_alive.clone();
+    handle.program_resume = Arc::new(Mutex::new(resume_state));
     // closing stays whatever it was (false here, since we only respawn on
     // self-exit). Channel arc stays shared so frontend keeps writing into
     // the same xterm.
@@ -482,11 +495,16 @@ pub fn try_reattach(
 /// whose integration script has no job clause ignores the variable and comes
 /// back as a plain shell, which is the right degradation for a shell nothing
 /// here knows how to write a prompt hook for.
+///
+/// `token` is this pty's Program Resume token. Without one the variable is
+/// removed rather than left alone, so a token this app inherited from the
+/// terminal it was started in never reaches a tab.
 fn build_shell_command(
     shell_path: &str,
     cwd: Option<&str>,
     tab_id: &str,
     resume: Option<&ResumeProgram>,
+    token: Option<&Token>,
 ) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(shell_path);
     for (key, value) in crate::host_env::overrides() {
@@ -504,6 +522,10 @@ fn build_shell_command(
         }
     }
     cmd.env("AGENT_TERMINAL_TAB_ID", tab_id);
+    match token {
+        Some(token) => cmd.env(program_resume::TOKEN_VAR, token.as_str()),
+        None => cmd.env_remove(program_resume::TOKEN_VAR),
+    }
     // Plugin-based agents (opencode) report over HTTP from their own runtime,
     // so they need the hook port at runtime. The shell hook scripts hardcode it
     // at generation time; the plugin reads it from this env var.
@@ -617,10 +639,10 @@ mod macos_environment_tests {
     #[test]
     fn macos_keeps_inherited_path_and_shell_arguments() {
         let path = std::env::var_os("PATH");
-        let zsh = build_shell_command("/bin/zsh", None, "regression-test", None);
+        let zsh = build_shell_command("/bin/zsh", None, "regression-test", None, None);
         assert_eq!(zsh.get_env("PATH"), path.as_deref());
         assert_eq!(zsh.get_argv().last().and_then(|v| v.to_str()), Some("-l"));
-        let bash = build_shell_command("/bin/bash", None, "regression-test", None);
+        let bash = build_shell_command("/bin/bash", None, "regression-test", None, None);
         assert_eq!(bash.get_env("PATH"), path.as_deref());
         assert!(bash.get_argv().iter().any(|v| v == "--init-file"));
     }
@@ -642,7 +664,7 @@ mod resume_argv_tests {
             env: Vec::new(),
             ask: None,
         };
-        let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program));
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program), None);
         let job = cmd
             .get_env("AGENT_TERMINAL_RESUME_JOB")
             .expect("the shell is told where the job is");
@@ -656,8 +678,29 @@ mod resume_argv_tests {
 
     #[test]
     fn a_plain_shell_is_told_nothing() {
-        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None);
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, None);
         assert!(cmd.get_env("AGENT_TERMINAL_RESUME_JOB").is_none());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod program_resume_token_tests {
+    use super::build_shell_command;
+    use crate::program_resume::{Token, TOKEN_VAR};
+
+    #[test]
+    fn the_first_process_is_given_this_ptys_token() {
+        let token = Token::generate();
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, Some(&token));
+        assert_eq!(cmd.get_env(TOKEN_VAR).and_then(|v| v.to_str()), Some(token.as_str()));
+    }
+
+    /// A token in this app's own environment belongs to whatever terminal the
+    /// app was started from, and must never be passed on to a tab.
+    #[test]
+    fn a_pty_without_a_token_does_not_inherit_one() {
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, None);
+        assert!(cmd.get_env(TOKEN_VAR).is_none());
     }
 }
 
@@ -704,7 +747,14 @@ pub fn spawn_pty(
 
     let shell_path = resolved_shell(shell.as_deref());
 
-    let cmd = build_shell_command(&shell_path, cwd.as_deref(), &tab_id, resume.as_ref());
+    let resume_state = ResumeState::new();
+    let cmd = build_shell_command(
+        &shell_path,
+        cwd.as_deref(),
+        &tab_id,
+        resume.as_ref(),
+        resume_state.token(),
+    );
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let shell_pid = child.process_id().unwrap_or(0);
 
@@ -753,6 +803,7 @@ pub fn spawn_pty(
             shell_path,
             spawn_cwd: cwd,
             respawn_history,
+            program_resume: Arc::new(Mutex::new(resume_state)),
         },
     );
 

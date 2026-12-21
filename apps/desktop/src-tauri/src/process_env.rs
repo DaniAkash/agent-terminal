@@ -23,10 +23,19 @@ use std::collections::BTreeMap;
 /// value into the record that the program never had. macOS also withholds
 /// the environment of its own platform binaries, which reads as every
 /// variable being unset, so those are left out the same way.
+///
+/// The Program Resume token is never returned, whoever asks for it: a value
+/// read here can end up in `projects.json`.
 pub fn initial_env(pid: u32, names: &[&str]) -> Option<BTreeMap<String, String>> {
     if pid == 0 {
         return None;
     }
+    let names: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|name| *name != crate::program_resume::TOKEN_VAR)
+        .collect();
+    let names = names.as_slice();
     if names.is_empty() {
         return Some(BTreeMap::new());
     }
@@ -201,11 +210,12 @@ mod tests {
             .env("AT_SLEEPING_HELPER", "1")
             .env("AT_KEEP_THIS", "the program's own value")
             .env("AT_NOT_ASKED_FOR", "never copied")
+            .env(crate::program_resume::TOKEN_VAR, "never copied either")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        let found = initial_env(child.id(), &["AT_KEEP_THIS"]);
+        let found = initial_env(child.id(), &["AT_KEEP_THIS", crate::program_resume::TOKEN_VAR]);
         child.kill().unwrap();
         let _ = child.wait();
         assert_eq!(
