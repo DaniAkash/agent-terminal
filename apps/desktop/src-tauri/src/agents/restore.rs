@@ -13,7 +13,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::resume::{resumable_flags, Refusal, SessionSource};
+use super::resume::{resumable_flags, Refusal, ResumeRecipe, SessionSource};
 use super::session::{claim_session, claude_config_root, resolve_session, SessionClaim};
 use crate::projects_cache::ResumeRecord;
 use crate::resume_job::ResumeProgram;
@@ -51,6 +51,22 @@ pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore,
     plan_in(tab_id, records, shell, claude_config_root().as_deref())
 }
 
+/// The recipe for what a record names, or why there is none.
+///
+/// This is the whole of the trust decision, and it is made here rather than
+/// where the record is written. A record exists for any program a tab was
+/// seen running, so a program the registry does not recognise is kept under
+/// its own name and refused by it, which leaves something to widen later
+/// instead of nothing.
+pub fn recipe_for(record: &ResumeRecord) -> Result<&'static ResumeRecipe, Refusal> {
+    let Some(agent) = record.agent_id.as_deref() else {
+        return Err(Refusal::NoRule(record.program.clone()));
+    };
+    super::by_id(agent)
+        .and_then(|profile| profile.resume.as_ref())
+        .ok_or_else(|| Refusal::NoRecipe(agent.to_string()))
+}
+
 /// One directory, spelled the one way, so two tabs that reached the same place
 /// through different symlinks are recognised as being in the same place.
 fn canonical_key(cwd: &str) -> String {
@@ -76,10 +92,7 @@ fn plan_in(
         return Err(Refusal::Shell(crate::shell_integration::shell_name(shell)));
     }
 
-    let profile = super::by_id(&record.agent_id);
-    let recipe = profile
-        .and_then(|profile| profile.resume.as_ref())
-        .ok_or_else(|| Refusal::NoRecipe(record.agent_id.clone()))?;
+    let recipe = recipe_for(record)?;
 
     let cwd = crate::spawn_cwd::resolve_spawn_cwd(&[Some(record.cwd.as_str())])
         .filter(|resolved| *resolved == record.cwd)
@@ -174,9 +187,23 @@ mod tests {
 
     fn record(cwd: &str, argv: &[&str]) -> ResumeRecord {
         ResumeRecord {
+            program: argv.first().copied().unwrap_or_default().to_string(),
             argv: argv.iter().map(|a| (*a).to_string()).collect(),
             cwd: cwd.to_string(),
-            agent_id: "claude-code".to_string(),
+            agent_id: Some("claude-code".to_string()),
+            session_id: None,
+            recorded_at: 1_765_000_000_000,
+        }
+    }
+
+    /// What a tab running something the registry never recognised leaves
+    /// behind: the program's name, where it was, and nothing else.
+    fn program_record(cwd: &str, program: &str) -> ResumeRecord {
+        ResumeRecord {
+            program: program.to_string(),
+            argv: Vec::new(),
+            cwd: cwd.to_string(),
+            agent_id: None,
             session_id: None,
             recorded_at: 1_765_000_000_000,
         }
@@ -267,11 +294,61 @@ mod tests {
         assert_eq!(refusal.reason(), "`fish` does not start a recorded program");
     }
 
+    /// The point of keeping a record for every program: a tab that ran
+    /// something nothing can restart still says what it ran, under its own
+    /// name, instead of coming back as a shell that explains nothing.
+    #[test]
+    fn a_program_the_registry_never_recognised_refuses_by_its_own_name() {
+        let store = store(&[]);
+        let rec = program_record(&store.cwd, "npm");
+        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root))
+            .expect_err("nothing knows how to start npm again");
+        assert_eq!(refusal, Refusal::NoRule("npm".to_string()));
+        assert_eq!(
+            refusal.reason(),
+            "`npm` is not a program this can start again",
+        );
+    }
+
+    /// A program with no recipe is refused before the session store or the
+    /// filesystem is consulted, so a record naming one is answered the same
+    /// way wherever it was written.
+    #[test]
+    fn a_program_with_no_recipe_is_refused_without_a_session_lookup() {
+        let store = store(&["sess-1"]);
+        let gone = format!("{}/was-here", store.cwd);
+        let rec = program_record(&gone, "vite");
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            Err(Refusal::NoRule("vite".to_string())),
+        );
+    }
+
+    /// Two tabs that each ran an unrecognised program share no session and
+    /// must not be read as having claimed each other's: both are refused on
+    /// their own program, neither on the other.
+    #[test]
+    fn two_tabs_running_unrecognised_programs_are_each_refused_on_their_own() {
+        let store = store(&[]);
+        let ours = program_record(&store.cwd, "npm");
+        let mut theirs = program_record(&store.cwd, "vite");
+        theirs.recorded_at += 5_000;
+        let records = [entry("p:a", ours), entry("p:b", theirs)];
+        assert_eq!(
+            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            Err(Refusal::NoRule("npm".to_string())),
+        );
+        assert_eq!(
+            plan_in("p:b", &records, ZSH, Some(&store.root)),
+            Err(Refusal::NoRule("vite".to_string())),
+        );
+    }
+
     #[test]
     fn an_agent_with_no_recipe_refuses_by_name() {
         let store = store(&["sess-1"]);
         let mut rec = record(&store.cwd, &["opencode"]);
-        rec.agent_id = "opencode".to_string();
+        rec.agent_id = Some("opencode".to_string());
         assert_eq!(
             plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
             Err(Refusal::NoRecipe("opencode".to_string())),
@@ -286,7 +363,7 @@ mod tests {
     fn two_tabs_told_to_reopen_the_same_last_conversation_leave_one_resuming() {
         let store = store(&[]);
         let mut older = record(&store.cwd, &["codex"]);
-        older.agent_id = "codex".to_string();
+        older.agent_id = Some("codex".to_string());
         let mut newer = older.clone();
         newer.recorded_at += 5_000;
         let records = [entry("p:a", older), entry("p:b", newer)];
@@ -306,9 +383,9 @@ mod tests {
         let other = format!("{}/nested", store.cwd);
         std::fs::create_dir_all(&other).unwrap();
         let mut ours = record(&store.cwd, &["codex"]);
-        ours.agent_id = "codex".to_string();
+        ours.agent_id = Some("codex".to_string());
         let mut theirs = record(&other, &["codex"]);
-        theirs.agent_id = "codex".to_string();
+        theirs.agent_id = Some("codex".to_string());
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 
@@ -329,7 +406,7 @@ mod tests {
     fn an_agent_that_finds_its_own_conversation_needs_no_session_lookup() {
         let store = store(&[]);
         let mut rec = record(&store.cwd, &["codex", "--model", "gpt-5"]);
-        rec.agent_id = "codex".to_string();
+        rec.agent_id = Some("codex".to_string());
         let restore =
             plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
         assert_eq!(
@@ -410,7 +487,7 @@ mod tests {
         let mut ours = record(&store.cwd, &["claude"]);
         ours.session_id = Some("only".to_string());
         let mut theirs = record(&store.cwd, &["codex"]);
-        theirs.agent_id = "codex".to_string();
+        theirs.agent_id = Some("codex".to_string());
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 

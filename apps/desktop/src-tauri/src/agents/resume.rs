@@ -58,6 +58,10 @@ pub enum Refusal {
     /// Nothing in the registry says how this agent comes back. Carries the
     /// agent id, which is the thing a reader would go looking for.
     NoRecipe(String),
+    /// The record names a program the registry does not recognise at all, so
+    /// there is no recipe to look for. Carries the program name, which is the
+    /// whole of what was recorded for it.
+    NoRule(String),
     /// The shell this tab starts has no clause for running a recorded
     /// program, so there is nothing to hand the command to.
     Shell(String),
@@ -87,6 +91,9 @@ impl Refusal {
         match self {
             Refusal::NoProgram => "nothing was recorded for this tab".to_string(),
             Refusal::NoRecipe(agent) => format!("`{agent}` has no way to come back yet"),
+            Refusal::NoRule(program) => {
+                format!("`{program}` is not a program this can start again")
+            }
             Refusal::Shell(shell) => format!("`{shell}` does not start a recorded program"),
             Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
             Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),

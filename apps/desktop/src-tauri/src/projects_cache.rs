@@ -195,16 +195,32 @@ pub(crate) struct StoredProject {
 /// What a tab was running, written down while the program is alive so a tab
 /// that never got the chance to close has something to come back to.
 ///
-/// `argv` is the command line as it was observed, not a rebuilt one. The flag
-/// policy that decides what may come back lives in the agent registry and is
-/// applied when the tab is restored, so a record written by an older build is
-/// judged by the current rules rather than trusted.
+/// Recording and restarting are two questions, not one. A record is written
+/// for any program a tab was seen running; whether that program may be
+/// started again is decided when the tab is restored, so a program nothing
+/// knows how to start is named here rather than forgotten.
+///
+/// `argv` is the command line as it was observed, not a rebuilt one, and is
+/// kept only for a program the agent registry recognises. This file is
+/// plaintext on disk and an arbitrary command line can carry a bearer token
+/// or a database URL, so a program that could not be started again anyway is
+/// recorded by name alone. The flag policy that decides what may come back
+/// lives in the registry and is applied at restore time, so a record written
+/// by an older build is judged by the current rules rather than trusted.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResumeRecord {
+    /// The program the tab was running, by the name the process scan
+    /// reported. Empty on a record written before this field existed, which
+    /// names what it ran by its agent id instead.
+    #[serde(default)]
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub argv: Vec<String>,
     pub cwd: String,
-    #[serde(rename = "agentId")]
-    pub agent_id: String,
+    /// The agent the program was recognised as, absent for a program the
+    /// registry does not know.
+    #[serde(default, rename = "agentId", skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
     /// The conversation the tab was in, pinned while the agent was running.
     /// Absent on a record written before anything pinned, which falls back to
     /// the newest conversation for the directory.
@@ -727,6 +743,7 @@ mod tests {
                 "id": "t1",
                 "label": "claude",
                 "resume": {
+                    "program": "claude",
                     "argv": ["claude", "--model", "sonnet"],
                     "cwd": "/tmp/agent-terminal",
                     "agentId": "claude-code",
@@ -742,9 +759,10 @@ mod tests {
             .resume
             .as_ref()
             .expect("the record must survive the parse");
+        assert_eq!(record.program, "claude");
         assert_eq!(record.argv, ["claude", "--model", "sonnet"]);
         assert_eq!(record.cwd, "/tmp/agent-terminal");
-        assert_eq!(record.agent_id, "claude-code");
+        assert_eq!(record.agent_id.as_deref(), Some("claude-code"));
         assert_eq!(record.session_id.as_deref(), Some("1a2b3c"));
         // Milliseconds. A record kept in seconds reads as 1970 the first
         // time it is compared against any other timestamp on the tab.
@@ -753,6 +771,7 @@ mod tests {
         // Back out to disk under the names the renderer wrote.
         let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
         let back = wire.get("resume").expect("the record must serialise");
+        assert!(back.get("program").is_some(), "{back}");
         assert!(back.get("agentId").is_some(), "{back}");
         assert!(back.get("sessionId").is_some(), "{back}");
         assert!(back.get("recordedAt").is_some(), "{back}");
@@ -786,6 +805,63 @@ mod tests {
         let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
         let record = stored.tabs[0].resume.as_ref().expect("the record survives");
         assert!(record.session_id.is_none());
+    }
+
+    /// A program with no recipe is recorded by name alone. This file is
+    /// plaintext, and an arbitrary command line can carry a bearer token or a
+    /// database URL, so nothing writes one for a program that could not be
+    /// started again anyway.
+    #[test]
+    fn a_program_the_registry_does_not_know_is_recorded_by_name_alone() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "dev",
+                "resume": {
+                    "program": "npm",
+                    "cwd": "/tmp/agent-terminal",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert_eq!(record.program, "npm");
+        assert!(record.agent_id.is_none());
+        assert!(record.argv.is_empty());
+
+        // And nothing empty is written back out, so the record on disk stays
+        // the name it was.
+        let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
+        let back = wire.get("resume").expect("the record must serialise");
+        assert!(back.get("argv").is_none(), "{back}");
+        assert!(back.get("agentId").is_none(), "{back}");
+    }
+
+    /// A record written by a build that named its program only by its agent
+    /// id still loads, and is still judged by that id.
+    #[test]
+    fn a_record_written_without_a_program_name_still_loads() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert!(record.program.is_empty());
+        assert_eq!(record.agent_id.as_deref(), Some("claude-code"));
     }
 
     /// What crosses the wire is the verdict alone. The argv can hold an API
