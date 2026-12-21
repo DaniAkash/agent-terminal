@@ -513,20 +513,17 @@ pub fn run() {
                             .map(|(fp, _)| fp.clone());
 
                         // Paired-tokens + pairing-window shared handles.
-                        // Load or init the Keychain-backed map; dev
-                        // namespace so a dev build does not read prod
-                        // paired devices.
+                        // Dev namespace so a dev build does not read prod
+                        // paired devices. Nothing here touches the
+                        // Keychain: a read that raises a prompt on the
+                        // main thread keeps the window from ever painting,
+                        // so the load runs on its own thread, and only
+                        // when a phone may be paired.
                         let dev_ns = cfg!(feature = "dev-instance");
-                        let paired_tokens = match PairedTokens::load(dev_ns) {
-                            Ok(pt) => Arc::new(pt),
-                            Err(e) => {
-                                eprintln!(
-                                    "[wss] paired tokens load failed: {e}. \
-                                     Starting with an empty in-memory store."
-                                );
-                                Arc::new(PairedTokens::new_ephemeral())
-                            }
-                        };
+                        let paired_tokens = Arc::new(PairedTokens::open_keychain(dev_ns, &dir));
+                        if paired_tokens.needs_startup_load() {
+                            paired_tokens.begin_load();
+                        }
                         let pairing_window = Arc::new(PairingWindow::new());
                         let paired_conns = Arc::new(PairedConnMap::new());
 
