@@ -355,3 +355,42 @@ fn snapshot_wire_shape_contains_no_credentials_or_internal_owners() {
         .iter()
         .all(|agent| ids.contains(&agent.id)));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn claude_collection_never_reaches_the_keychain_without_an_authorized_session() {
+    credentials::forget_claude_keychain();
+    let error = credentials::claude_keychain_session()
+        .err()
+        .expect("an unauthorized session must not resolve");
+    assert_eq!(error.status, UsageStatus::NotConfigured);
+    assert!(error.message.contains("Authorize Keychain access"));
+
+    credentials::hold_claude_keychain(json!({
+        "claudeAiOauth": {"accessToken": "synthetic", "expiresAt": 4102444800000_i64}
+    }));
+    let (json, source) =
+        credentials::claude_keychain_session().expect("an authorized session must resolve");
+    assert_eq!(
+        json.pointer("/claudeAiOauth/accessToken").unwrap(),
+        "synthetic"
+    );
+    assert_eq!(source, "Claude Code Keychain session");
+
+    credentials::forget_claude_keychain();
+    assert!(credentials::claude_keychain_session().is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_rejected_claude_session_is_dropped_rather_than_pinned_for_the_process() {
+    credentials::hold_claude_keychain(json!({
+        "claudeAiOauth": {"accessToken": "synthetic", "expiresAt": 4102444800000_i64}
+    }));
+    assert!(credentials::claude_keychain_session().is_ok());
+    credentials::forget_claude_keychain();
+    let error = credentials::claude_keychain_session()
+        .err()
+        .expect("a dropped session must send the user back to the authorize action");
+    assert_eq!(error.status, UsageStatus::NotConfigured);
+}
