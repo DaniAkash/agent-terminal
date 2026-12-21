@@ -136,35 +136,41 @@ pub fn pin_advanced(
     }
 }
 
-/// The most recently written session in a project directory.
-///
-/// This is the fallback, not the path: it answers "which conversation was had
-/// here last", which is only the same question as "which conversation was this
-/// tab in" while nothing else has happened since.
-pub fn newest_session(dir: &Path) -> Option<String> {
-    session_mtimes(dir)
-        .into_iter()
-        .max_by_key(|(_, mtime)| *mtime)
-        .map(|(id, _)| id)
-}
-
 /// The session a record reopens.
 ///
-/// A pinned id still has to name a transcript that is there. A conversation
+/// The id still has to name a transcript that is there. A conversation
 /// deleted since the record was written is gone, and `--resume` on a missing
 /// id opens a picker rather than a session, which is a worse surprise than a
-/// plain shell.
-pub fn resolve_session(
-    config_root: &Path,
-    cwd: &str,
-    pinned: Option<&str>,
-) -> Result<String, Refusal> {
+/// plain shell. There is deliberately no answer for a record that names no
+/// id: the newest transcript in the directory is whichever conversation was
+/// had there last, which with two agents in one directory is the other tab's.
+pub fn resolve_session(config_root: &Path, cwd: &str, pinned: &str) -> Result<String, Refusal> {
     let dir = claude_project_dir(config_root, cwd);
-    match pinned {
-        Some(id) if dir.join(format!("{id}.jsonl")).is_file() => Ok(id.to_string()),
-        Some(_) => Err(Refusal::NoSession),
-        None => newest_session(&dir).ok_or(Refusal::NoSession),
+    if dir.join(format!("{pinned}.jsonl")).is_file() {
+        Ok(pinned.to_string())
+    } else {
+        Err(Refusal::NoSession)
     }
+}
+
+/// The conversation a Claude Code command line names with `--resume <id>`,
+/// `--resume=<id>` or `-r <id>`, held to the shape real ids have. Nothing when
+/// it names none, or names two that differ, which no single answer is right for.
+pub fn claude_session_in(argv: &[String]) -> Option<String> {
+    let mut found: Option<&str> = None;
+    let mut args = argv.iter().skip(1).map(String::as_str).peekable();
+    while let Some(arg) = args.next() {
+        let id = match arg {
+            "--resume" | "-r" => args.next_if(|next| super::claude_registry::is_session_id(next)),
+            _ => arg.strip_prefix("--resume="),
+        };
+        let Some(id) = id else { continue };
+        if !super::claude_registry::is_session_id(id) || found.is_some_and(|seen| seen != id) {
+            return None;
+        }
+        found = Some(id);
+    }
+    found.map(str::to_string)
 }
 
 /// One tab's claim on a session, for deciding between tabs that recorded the
@@ -313,7 +319,6 @@ mod tests {
     fn a_directory_that_is_not_there_has_no_sessions() {
         let tmp = tempfile::tempdir().unwrap();
         assert!(session_mtimes(&tmp.path().join("absent")).is_empty());
-        assert_eq!(newest_session(&tmp.path().join("absent")), None);
     }
 
     #[test]
@@ -362,16 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_transcript_is_the_fallback() {
-        let tmp = tempfile::tempdir().unwrap();
-        touch(tmp.path(), "older", at(0));
-        touch(tmp.path(), "newest", at(30));
-        touch(tmp.path(), "middle", at(10));
-        assert_eq!(newest_session(tmp.path()), Some("newest".to_string()));
-    }
-
-    #[test]
-    fn a_pinned_session_is_taken_over_the_newest_one() {
+    fn a_pinned_session_is_taken_however_new_another_one_is() {
         let tmp = tempfile::tempdir().unwrap();
         let project = claude_project_dir(tmp.path(), "/Users/me/code");
         std::fs::create_dir_all(&project).unwrap();
@@ -379,13 +375,33 @@ mod tests {
         touch(&project, "newer", at(60));
 
         assert_eq!(
-            resolve_session(tmp.path(), "/Users/me/code", Some("pinned")),
+            resolve_session(tmp.path(), "/Users/me/code", "pinned"),
             Ok("pinned".to_string()),
         );
-        assert_eq!(
-            resolve_session(tmp.path(), "/Users/me/code", None),
-            Ok("newer".to_string()),
-        );
+    }
+
+    #[test]
+    fn a_command_line_names_its_conversation_by_resume() {
+        let line = |l: &str| l.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let id = "6444a465-890d-40d5-8259-5246ac9a2d31";
+        for spelled in [
+            format!("claude --resume {id}"),
+            format!("/opt/bin/claude -r {id} --dangerously-skip-permissions"),
+            format!("claude --model opus --resume={id}"),
+            format!("claude --resume {id} --resume {id}"),
+        ] {
+            assert_eq!(claude_session_in(&line(&spelled)), Some(id.to_string()), "{spelled}");
+        }
+        for unnamed in [
+            "claude".to_string(),
+            "claude --continue".to_string(),
+            "claude --resume --model opus".to_string(),
+            "claude --resume ../../etc/passwd".to_string(),
+            format!("claude --resume {id} -r 0000aaaa-0000-0000-0000-000000000000"),
+            format!("claude --resume={id}/x"),
+        ] {
+            assert_eq!(claude_session_in(&line(&unnamed)), None, "{unnamed}");
+        }
     }
 
     /// `--resume` on an id that is gone opens a picker rather than a session,
@@ -398,7 +414,7 @@ mod tests {
         touch(&project, "other", at(0));
 
         assert_eq!(
-            resolve_session(tmp.path(), "/Users/me/code", Some("deleted")),
+            resolve_session(tmp.path(), "/Users/me/code", "deleted"),
             Err(Refusal::NoSession),
         );
     }
@@ -407,7 +423,7 @@ mod tests {
     fn a_project_with_no_sessions_refuses() {
         let tmp = tempfile::tempdir().unwrap();
         assert_eq!(
-            resolve_session(tmp.path(), "/Users/me/code", None),
+            resolve_session(tmp.path(), "/Users/me/code", "pinned"),
             Err(Refusal::NoSession),
         );
     }

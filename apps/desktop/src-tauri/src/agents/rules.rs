@@ -704,6 +704,7 @@ mod tests {
             ("npm run migrate", false),
             ("psql postgres://user:secret@host/db", false),
             ("claude", true),
+            ("claude --resume 6444a465-890d-40d5-8259-5246ac9a2d31", true),
             ("codex resume 019b0000-0000-7000-8000-000000000000", true),
             ("crush --session 3f2c0000-0000-4000-8000-000000000000", true),
         ] {
@@ -713,8 +714,11 @@ mod tests {
             assert_eq!(told.trusted, expected, "{line}");
             assert_eq!(!told.argv.is_empty(), told.trusted, "{line}: argv only when trusted");
             assert!(told.trusted || told.env.is_empty(), "{line}: nothing kept when untrusted");
-            if matches!(told.program.as_str(), "codex" | "crush") {
+            if matches!(told.program.as_str(), "codex" | "crush") || line.starts_with("claude --resume") {
                 assert_eq!(told.session_id.as_deref(), argv.last().copied(), "{line}: the session it reported");
+            }
+            if line == "claude" {
+                assert_eq!(told.session_id, None, "{line}: names no conversation");
             }
 
             let mut judged = crate::program_resume::as_resume_record(&record);

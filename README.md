@@ -136,7 +136,7 @@ These agents report themselves and come back through their own report, in exactl
 - **Codex CLI**, from 0.176 on, when it runs with its default settings on a local terminal. Codex does not report when started with sandbox, approval, config override or profile options, or over `ssh`, and is then found by the process scan and comes back with `codex resume --last` in its directory.
 - **Crush** from 0.103, **Pi** from 1.7 and **Mistral Vibe** from 3.2, when their report holds only the session. A report with other flags, such as an auto-approve flag, comes back as a plain shell that names the flag, rather than restarting with permissions nobody confirmed.
 
-**Claude Code does not report itself.** It comes back through its own record of which conversation each running Claude Code process is in, the session registry under its config directory, checked against the process's start time so a reused process id is never mistaken for it.
+**Claude Code does not report itself.** It comes back through its own record of which conversation each running Claude Code process is in, the session registry under its config directory, checked against the process's start time so a reused process id is never mistaken for it. A hook installed by another tool can report a Claude Code tab over OSC 7577; its conversation is still taken from the registry where there is one, and from the report only where there is not. A Claude Code tab with no recorded conversation comes back as a plain shell rather than in whichever conversation was had in its directory last.
 
 ### Agent Usage limits
 

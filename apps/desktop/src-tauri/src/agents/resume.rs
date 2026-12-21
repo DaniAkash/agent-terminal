@@ -47,10 +47,8 @@ pub struct ResumeRecipe {
     pub flags: &'static [(&'static str, FlagPolicy)],
     /// Subcommands that are never resumed.
     pub except: &'static [&'static str],
-    /// Variables the program comes back with, each taking the value it has
-    /// in this app's own environment when the tab is restored. Nothing is
-    /// read from the program that was recorded, so no value is ever written
-    /// into the record.
+    /// Variables the program comes back with, each with the value the recorded
+    /// program was started with.
     pub env_keep: &'static [&'static str],
     pub session: SessionSource,
 }
@@ -88,10 +86,12 @@ pub enum Refusal {
     /// The directory the program was recorded in is outside every directory
     /// its recipe is limited to. Carries that directory.
     Directory(String),
-    /// This agent reopens a session and there is none to reopen: nothing was
-    /// pinned and the project holds no transcript, or the one that was pinned
-    /// has since been deleted.
+    /// The conversation the record names has since been deleted.
     NoSession,
+    /// This agent reopens a conversation and the record names none. Guessing
+    /// the newest one in the directory would hand two tabs in one directory
+    /// each other's conversation.
+    NoRecordedSession,
     /// Another tab recorded the same session and was running more recently, so
     /// that tab is the one that reopens it. Carries that tab's id.
     SessionTaken(String),
@@ -117,6 +117,7 @@ impl Refusal {
                 format!("`{cwd}` is outside the directories this program may come back in")
             }
             Refusal::NoSession => "the conversation this tab was in is gone".to_string(),
+            Refusal::NoRecordedSession => "no conversation was recorded for this tab".to_string(),
             Refusal::SessionTaken(tab) => {
                 format!("another tab was in this conversation more recently ({tab})")
             }

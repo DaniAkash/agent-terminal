@@ -67,6 +67,22 @@ function standingReport(meta: TabMeta): ReportedProgram | undefined {
   return stillSeen ? reported : undefined
 }
 
+/**
+ * The conversation a reported program is in. Where the scan pinned one for the
+ * same process, that pin wins: it is read from the agent's own session registry
+ * every couple of seconds and checked against the process's start time, while
+ * a report is whatever its sender said last. Claude Code is the case this is
+ * for, since it is reported by a hook rather than by itself.
+ */
+function reportedSession(
+  meta: TabMeta,
+  reported: ReportedProgram,
+): string | undefined {
+  const pinned =
+    meta.agentPid === reported.pid ? meta.agentSessionId : undefined
+  return pinned ?? reported.sessionId
+}
+
 /** What the tab is running, as far as it may be written down. */
 function observed(meta: TabMeta): Observed | undefined {
   const reported = standingReport(meta)
@@ -75,7 +91,7 @@ function observed(meta: TabMeta): Observed | undefined {
       program: reported.program,
       argv: reported.argv ?? [],
       agentId: reported.agentId,
-      sessionId: reported.sessionId,
+      sessionId: reportedSession(meta, reported),
       env: nonEmpty(reported.env),
       cwd: reported.cwd,
       source: 'reported',

@@ -739,11 +739,16 @@ pub fn reported(
 ) -> Reported {
     let judged = as_resume_record(record);
     let recipe = rules.recipe_for(&judged).ok();
-    let session_id = recipe
-        .as_ref()
-        .filter(|r| r.session == crate::agents::SessionSource::Reported)
-        .and_then(|r| crate::agents::reported::session_and_flags(r, &judged.argv).ok())
-        .map(|(session, _)| session);
+    // Claude Code does not report itself, but a hook running inside it can,
+    // and its record must still name the conversation: restore never guesses
+    // one for Claude Code.
+    let session_id = recipe.as_ref().and_then(|r| match r.session {
+        crate::agents::SessionSource::Reported => {
+            crate::agents::reported::session_and_flags(r, &judged.argv).ok().map(|(session, _)| session)
+        }
+        crate::agents::SessionSource::ClaudeProjectDir => crate::agents::session::claude_session_in(&judged.argv),
+        crate::agents::SessionSource::None => None,
+    });
     let env = recipe
         .as_ref()
         .map(|recipe| {

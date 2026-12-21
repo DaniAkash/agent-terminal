@@ -177,19 +177,19 @@ fn plan_in(
             Some(session)
         }
         SessionSource::ClaudeProjectDir => {
+            let pinned = record.session_id.as_deref().ok_or(Refusal::NoRecordedSession)?;
             let root = claude_root(record).ok_or(Refusal::NoSession)?;
-            let session = resolve_session(&root, &cwd, record.session_id.as_deref())?;
+            let session = resolve_session(&root, &cwd, pinned)?;
             // Only the tabs that keep their sessions in the same place can
             // be in the running for one of them. Another agent's record
-            // names an id this store knows nothing about, and the record
-            // with no id at all would otherwise fall back to the newest
-            // conversation here and take it from the tab whose it is.
+            // names an id this store knows nothing about.
             let resolved: Vec<(String, String, u64)> = records
                 .iter()
                 .filter(|entry| entry.record.agent_id == record.agent_id)
                 .filter(|entry| claude_root(&entry.record).as_ref() == Some(&root))
                 .filter_map(|entry| {
-                    resolve_session(&root, &entry.record.cwd, entry.record.session_id.as_deref())
+                    let id = entry.record.session_id.as_deref()?;
+                    resolve_session(&root, &entry.record.cwd, id)
                         .ok()
                         .map(|id| (entry.tab_id.clone(), id, entry.record.recorded_at))
                 })
@@ -548,9 +548,7 @@ mod tests {
     }
 
     /// A tab running something else keeps its sessions somewhere else, so it
-    /// is not in the running for this one. A record of another agent with
-    /// nothing pinned would otherwise fall back to the newest conversation
-    /// in this store and take it from the tab whose it is.
+    /// is not in the running for this one.
     #[test]
     fn a_tab_running_another_agent_does_not_take_the_conversation() {
         let store = store(&["only"]);
@@ -576,16 +574,38 @@ mod tests {
         );
     }
 
-    /// A record written before anything pinned falls back to the newest
-    /// conversation for its directory, which is the one case where guessing
-    /// beats refusing.
+    /// The newest conversation in the directory is whichever was had there
+    /// last, which with two agents in one directory is the other tab's. A
+    /// record that names none refuses rather than guess, however many
+    /// conversations the directory holds.
     #[test]
-    fn a_record_with_no_pin_falls_back_to_the_newest_conversation() {
-        let store = store(&["older", "newest"]);
-        let rec = record(&store.cwd, &["claude"]);
-        let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
-        assert_eq!(restore.program.argv, ["claude", "--resume", "newest"]);
+    fn a_record_that_names_no_conversation_refuses_rather_than_guess() {
+        for sessions in [&["older", "newest"][..], &["only"][..]] {
+            let store = store(sessions);
+            let rec = record(&store.cwd, &["claude"]);
+            assert_eq!(
+                plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
+                Err(Refusal::NoRecordedSession),
+            );
+        }
+        assert_eq!(Refusal::NoRecordedSession.reason(), "no conversation was recorded for this tab");
+    }
+
+    /// And a neighbour that names none is not in the running for anyone's.
+    #[test]
+    fn a_neighbour_that_names_no_conversation_takes_nothing() {
+        let store = store(&["ours", "newer"]);
+        let mut ours = record(&store.cwd, &["claude"]);
+        ours.session_id = Some("ours".to_string());
+        let mut theirs = record(&store.cwd, &["claude"]);
+        theirs.recorded_at += 5_000;
+        let records = [entry("p:a", ours), entry("p:b", theirs)];
+        let restore = plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
+        assert_eq!(restore.program.argv, ["claude", "--resume", "ours"]);
+        assert_eq!(
+            plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)),
+            Err(Refusal::NoRecordedSession),
+        );
     }
 
     /// The value comes from the record, which is what the program was
@@ -782,6 +802,64 @@ mod tests {
         assert_eq!(
             plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::SessionTaken("p:b".to_string())),
+        );
+    }
+
+    const CLAUDE_A: &str = "6444a465-890d-40d5-8259-5246ac9a2d31";
+    const CLAUDE_B: &str = "7a1c0000-0000-4000-8000-00000000000b";
+
+    /// What a hook that reports for Claude Code leaves behind: the reported
+    /// command, and the session the record was given for it.
+    fn reported_claude(cwd: &str, line: &str, session: Option<&str>) -> ResumeRecord {
+        let mut rec = reported(cwd, line);
+        rec.session_id = session.map(str::to_string);
+        rec
+    }
+
+    #[test]
+    fn claude_code_reported_by_a_hook_comes_back_in_its_own_session() {
+        let store = store(&[CLAUDE_A, "newer"]);
+        let rec = reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_A}"), Some(CLAUDE_A));
+        assert_eq!(rec.agent_id.as_deref(), Some("claude-code"));
+        let restore = plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root))
+            .expect("a reported Claude Code tab");
+        assert_eq!(restore.program.argv, ["claude", "--resume", CLAUDE_A]);
+        assert_eq!(restore.program.ask, None);
+    }
+
+    /// The swap this closes: two reported tabs in one directory, the second
+    /// conversation newer, each come back in their own.
+    #[test]
+    fn two_reported_claude_code_tabs_in_one_directory_each_come_back_in_their_own() {
+        let store = store(&[CLAUDE_A, CLAUDE_B]);
+        let mut a = reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_A}"), Some(CLAUDE_A));
+        a.recorded_at += 9_000;
+        let b = reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_B}"), Some(CLAUDE_B));
+        let records = [entry("p:a", a), entry("p:b", b)];
+        for (tab, id) in [("p:a", CLAUDE_A), ("p:b", CLAUDE_B)] {
+            let restore = plan_in(tab, &records, ZSH, &RuleSet::default(), &at(&store.root)).expect(tab);
+            assert_eq!(restore.program.argv, ["claude", "--resume", id], "{tab}");
+        }
+    }
+
+    /// The record's session is the one that comes back. Where the scan's pin
+    /// and the report disagreed the record holds the pin, and the reported
+    /// `--resume` is dropped like any other.
+    #[test]
+    fn the_recorded_session_wins_over_the_one_in_the_reported_command() {
+        let store = store(&[CLAUDE_A, CLAUDE_B]);
+        let rec = reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_A}"), Some(CLAUDE_B));
+        let restore = plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).unwrap();
+        assert_eq!(restore.program.argv, ["claude", "--resume", CLAUDE_B]);
+    }
+
+    #[test]
+    fn a_reported_claude_code_record_with_no_session_refuses_rather_than_guess() {
+        let store = store(&[CLAUDE_A]);
+        let rec = reported_claude(&store.cwd, "claude", None);
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
+            Err(Refusal::NoRecordedSession),
         );
     }
 

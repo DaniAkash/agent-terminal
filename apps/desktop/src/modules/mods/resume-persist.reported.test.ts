@@ -124,3 +124,44 @@ describe('resumeRecordFor, for a program that reported itself', () => {
     ).toBe('claude')
   })
 })
+
+describe('resumeRecordFor, for Claude Code reported by a hook', () => {
+  const REPORTED = '6444a465-890d-40d5-8259-5246ac9a2d31'
+  const PINNED = '7a1c0000-0000-4000-8000-00000000000b'
+  const hook = {
+    pid: 808,
+    program: 'claude',
+    argv: ['claude', '--resume', REPORTED],
+    cwd: '/work/repo',
+    agentId: 'claude-code',
+    sessionId: REPORTED,
+    trusted: true,
+  }
+
+  test('records the session the report names while nothing is pinned', () => {
+    const meta = agentMeta({ agentPid: 808, reported: hook })
+    expect(resumeRecordFor(meta, NOW)?.sessionId).toBe(REPORTED)
+  })
+
+  test('records the pin for the same process over the reported session', () => {
+    const meta = agentMeta({
+      agentPid: 808,
+      agentSessionId: PINNED,
+      reported: hook,
+    })
+    expect(resumeRecordFor(meta, NOW)).toMatchObject({
+      argv: hook.argv,
+      sessionId: PINNED,
+      source: 'reported',
+    })
+  })
+
+  test('never takes a pin that belongs to another process', () => {
+    const meta = agentMeta({
+      agentPid: 909,
+      agentSessionId: PINNED,
+      reported: hook,
+    })
+    expect(resumeRecordFor(meta, NOW)?.sessionId).toBe(REPORTED)
+  })
+})
