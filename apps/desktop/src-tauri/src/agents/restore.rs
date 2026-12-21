@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use super::resume::{resumable_flags, Refusal, ResumeRecipe, SessionSource};
+use super::resume::{Recipe, Refusal, SessionSource};
 use super::session::{claim_session, claude_root_for, resolve_session, SessionClaim};
 use crate::projects_cache::ResumeRecord;
 use crate::resume_job::ResumeProgram;
@@ -58,12 +58,13 @@ pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore,
 /// seen running, so a program the registry does not recognise is kept under
 /// its own name and refused by it, which leaves something to widen later
 /// instead of nothing.
-pub fn recipe_for(record: &ResumeRecord) -> Result<&'static ResumeRecipe, Refusal> {
+pub fn recipe_for(record: &ResumeRecord) -> Result<Recipe, Refusal> {
     let Some(agent) = record.agent_id.as_deref() else {
         return Err(Refusal::NoRule(record.program.clone()));
     };
     super::by_id(agent)
         .and_then(|profile| profile.resume.as_ref())
+        .map(|recipe| Recipe::built_in(agent, recipe))
         .ok_or_else(|| Refusal::NoRecipe(agent.to_string()))
 }
 
@@ -90,12 +91,12 @@ fn canonical_key(cwd: &str) -> String {
 /// than exported empty, which would tell it something it was never told. A
 /// name the recipe does not keep is never passed on, whatever the record says.
 fn kept_environment(
-    names: &[&str],
+    names: &[String],
     lookup: impl Fn(&str) -> Option<String>,
 ) -> Vec<(String, String)> {
     names
         .iter()
-        .filter_map(|name| lookup(name).map(|value| ((*name).to_string(), value)))
+        .filter_map(|name| lookup(name).map(|value| (name.clone(), value)))
         .collect()
 }
 
@@ -121,7 +122,9 @@ fn plan_in(
         .filter(|resolved| *resolved == record.cwd)
         .ok_or_else(|| Refusal::NoCwd(record.cwd.clone()))?;
 
-    let flags = resumable_flags(recipe, &record.argv)?;
+    recipe.allows_directory(&cwd)?;
+
+    let flags = recipe.rebuilt_flags(&record.argv)?;
 
     let session = match recipe.session {
         SessionSource::None => {
@@ -186,16 +189,16 @@ fn plan_in(
     };
 
     let mut argv: Vec<String> = Vec::with_capacity(recipe.template.len() + flags.len());
-    for token in recipe.template {
-        if *token == "SESSION" {
+    for token in &recipe.template {
+        if token == "SESSION" {
             argv.push(session.clone().ok_or(Refusal::NoSession)?);
         } else {
-            argv.push((*token).to_string());
+            argv.push(token.clone());
         }
     }
     argv.extend(flags);
 
-    let env = kept_environment(recipe.env_keep, |name| record.env.get(name).cloned());
+    let env = kept_environment(&recipe.env_keep, |name| record.env.get(name).cloned());
 
     Ok(Restore { program: ResumeProgram { argv, env }, cwd })
 }
@@ -628,7 +631,7 @@ mod tests {
             _ => None,
         };
         assert_eq!(
-            kept_environment(&["FIRST", "UNSET", "THIRD"], set),
+            kept_environment(&["FIRST".into(), "UNSET".into(), "THIRD".into()], set),
             [
                 ("FIRST".to_string(), "one".to_string()),
                 ("THIRD".to_string(), "three words".to_string()),

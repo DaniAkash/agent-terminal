@@ -78,6 +78,9 @@ pub enum Refusal {
     /// A flag the recipe can promise nothing about, whether it is absent from
     /// the table or listed as refusing.
     Flag(String),
+    /// The directory the program was recorded in is outside every directory
+    /// its recipe is limited to. Carries that directory.
+    Directory(String),
     /// This agent reopens a session and there is none to reopen: nothing was
     /// pinned and the project holds no transcript, or the one that was pinned
     /// has since been deleted.
@@ -101,6 +104,9 @@ impl Refusal {
             Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
             Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
             Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
+            Refusal::Directory(cwd) => {
+                format!("`{cwd}` is outside the directories this program may come back in")
+            }
             Refusal::NoSession => "the conversation this tab was in is gone".to_string(),
             Refusal::SessionTaken(tab) => {
                 format!("another tab was in this conversation more recently ({tab})")
@@ -117,6 +123,101 @@ impl ResumeRecipe {
             .iter()
             .find(|(name, _)| *name == flag)
             .map(|(_, policy)| *policy)
+    }
+}
+
+/// What a record is judged by when its tab is restored, whether the recipe
+/// was compiled in or written by the user. One type, so there is one trust
+/// path for both.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipe {
+    /// An agent id for a built-in recipe, the rule's key for a user rule.
+    pub name: String,
+    /// The argv template, with `SESSION` where the session id goes.
+    pub template: Vec<String>,
+    pub flags: Vec<(String, FlagPolicy)>,
+    pub except: Vec<String>,
+    pub env_keep: Vec<String>,
+    /// When not empty, the only directories, and the directories below them,
+    /// the program may come back in.
+    pub directories: Vec<String>,
+    pub session: SessionSource,
+}
+
+impl Recipe {
+    pub fn built_in(agent_id: &str, recipe: &ResumeRecipe) -> Self {
+        Self {
+            name: agent_id.to_string(),
+            template: recipe.template.iter().map(|t| (*t).to_string()).collect(),
+            flags: recipe.flags.iter().map(|(f, p)| ((*f).to_string(), *p)).collect(),
+            except: recipe.except.iter().map(|e| (*e).to_string()).collect(),
+            env_keep: recipe.env_keep.iter().map(|e| (*e).to_string()).collect(),
+            directories: Vec::new(),
+            session: recipe.session,
+        }
+    }
+
+    pub fn policy(&self, flag: &str) -> Option<FlagPolicy> {
+        self.flags
+            .iter()
+            .find(|(name, _)| name == flag)
+            .map(|(_, policy)| *policy)
+    }
+
+    /// The flags of an observed command line that may come back.
+    pub fn rebuilt_flags(&self, argv: &[String]) -> Result<Vec<String>, Refusal> {
+        resumable_flags(self, argv)
+    }
+
+    /// Whether `cwd` is somewhere this recipe may bring a program back.
+    ///
+    /// Both sides are resolved through their symlinks first, the same way
+    /// the session slug is, so `/tmp` and `/private/tmp` are one place. A
+    /// directory that cannot be resolved is compared as written, which can
+    /// only make a match less likely.
+    pub fn allows_directory(&self, cwd: &str) -> Result<(), Refusal> {
+        if self.directories.is_empty() {
+            return Ok(());
+        }
+        let here = canonical_path(cwd);
+        if self
+            .directories
+            .iter()
+            .any(|dir| here.starts_with(canonical_path(dir)))
+        {
+            Ok(())
+        } else {
+            Err(Refusal::Directory(cwd.to_string()))
+        }
+    }
+}
+
+fn canonical_path(path: &str) -> std::path::PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path))
+}
+
+/// The two questions the flag filter asks of a recipe, answered the same way
+/// by a compiled-in recipe and an owned one.
+pub trait FlagTable {
+    fn policy_of(&self, flag: &str) -> Option<FlagPolicy>;
+    fn is_subcommand(&self, token: &str) -> bool;
+}
+
+impl FlagTable for ResumeRecipe {
+    fn policy_of(&self, flag: &str) -> Option<FlagPolicy> {
+        self.policy(flag)
+    }
+    fn is_subcommand(&self, token: &str) -> bool {
+        self.except.contains(&token)
+    }
+}
+
+impl FlagTable for Recipe {
+    fn policy_of(&self, flag: &str) -> Option<FlagPolicy> {
+        self.policy(flag)
+    }
+    fn is_subcommand(&self, token: &str) -> bool {
+        self.except.iter().any(|e| e == token)
     }
 }
 
@@ -140,13 +241,13 @@ fn is_flag(token: &str) -> bool {
 /// like `logs` and `import` are ordinary enough directories that the stripped
 /// flag would then come back with its argument missing.
 fn value_after<'a>(
-    recipe: &ResumeRecipe,
+    recipe: &impl FlagTable,
     argv: &'a [String],
     i: usize,
     seen_plain: bool,
 ) -> Option<&'a str> {
     let next = argv.get(i + 1)?.as_str();
-    if next.starts_with('-') || (!seen_plain && recipe.except.contains(&next)) {
+    if next.starts_with('-') || (!seen_plain && recipe.is_subcommand(next)) {
         return None;
     }
     Some(next)
@@ -160,7 +261,7 @@ fn value_after<'a>(
 /// with it, as are plain arguments: a prompt belongs to the turn that was
 /// already taken, and re-sending it would start the resumed session by asking
 /// the same question twice.
-pub fn resumable_flags(recipe: &ResumeRecipe, argv: &[String]) -> Result<Vec<String>, Refusal> {
+pub fn resumable_flags(recipe: &impl FlagTable, argv: &[String]) -> Result<Vec<String>, Refusal> {
     if argv.is_empty() {
         return Err(Refusal::NoProgram);
     }
@@ -178,7 +279,7 @@ pub fn resumable_flags(recipe: &ResumeRecipe, argv: &[String]) -> Result<Vec<Str
         if !is_flag(token) {
             if !seen_plain {
                 seen_plain = true;
-                if recipe.except.contains(&token) {
+                if recipe.is_subcommand(token) {
                     return Err(Refusal::Subcommand(token.to_string()));
                 }
             }
@@ -196,7 +297,7 @@ pub fn resumable_flags(recipe: &ResumeRecipe, argv: &[String]) -> Result<Vec<Str
             value_after(recipe, argv, i, seen_plain)
         };
 
-        match recipe.policy(name) {
+        match recipe.policy_of(name) {
             None | Some(FlagPolicy::Refuse) => return Err(Refusal::Flag(name.to_string())),
             Some(FlagPolicy::Keep) => {
                 kept.push(token.to_string());
@@ -499,5 +600,48 @@ mod tests {
                 agent.id,
             );
         }
+    }
+
+    fn limited_to(directories: &[&str]) -> Recipe {
+        let mut recipe = Recipe::built_in("claude-code", claude());
+        recipe.directories = directories.iter().map(|d| (*d).to_string()).collect();
+        recipe
+    }
+
+    #[test]
+    fn a_recipe_with_no_directories_comes_back_anywhere() {
+        assert_eq!(limited_to(&[]).allows_directory("/anywhere/at/all"), Ok(()));
+    }
+
+    #[test]
+    fn a_limited_recipe_comes_back_in_its_directory_and_below_it_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("app");
+        let nested = app.join("packages/web");
+        let sibling = tmp.path().join("app-two");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(&sibling).unwrap();
+        let recipe = limited_to(&[app.to_str().unwrap()]);
+
+        assert_eq!(recipe.allows_directory(app.to_str().unwrap()), Ok(()));
+        assert_eq!(recipe.allows_directory(nested.to_str().unwrap()), Ok(()));
+        // A shared name prefix is not a shared directory.
+        let refusal = recipe.allows_directory(sibling.to_str().unwrap()).unwrap_err();
+        assert_eq!(refusal, Refusal::Directory(sibling.to_str().unwrap().to_string()));
+        assert!(refusal.reason().contains(sibling.to_str().unwrap()), "names the directory");
+    }
+
+    /// The limit and the record can spell one place two ways. On macOS that
+    /// is `/tmp` against `/private/tmp`, which is the same directory.
+    #[test]
+    fn a_limit_matches_the_same_directory_through_a_symlink() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        assert_eq!(limited_to(&[link.to_str().unwrap()]).allows_directory(real.to_str().unwrap()), Ok(()));
+        assert_eq!(limited_to(&[real.to_str().unwrap()]).allows_directory(link.to_str().unwrap()), Ok(()));
     }
 }
