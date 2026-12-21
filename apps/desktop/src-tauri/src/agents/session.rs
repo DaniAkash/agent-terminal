@@ -96,11 +96,11 @@ pub fn session_mtimes(dir: &Path) -> BTreeMap<String, SystemTime> {
 /// transcript is created when the agent starts, so the first sweep after
 /// detection is usually the one that finds it.
 ///
-/// Exactly one is the whole condition. Two tabs in the same project write into
-/// the same directory, so a sweep in which both advanced says only that one of
-/// them is each tab's, not which. Sessions another tab has already pinned are
-/// out of the running, which is what makes the common case of a second tab
-/// settle on the second sweep instead of never.
+/// Exactly one is the whole condition, and sessions another tab has already
+/// pinned are out of the running. This is the fallback for an agent Claude
+/// Code's registry says nothing trustworthy about, and the caller uses it
+/// only while that agent is alone in its directory: two agents write into the
+/// same place, and nothing here can tell whose write a transcript was.
 pub fn pin_advanced(
     before: &BTreeMap<String, SystemTime>,
     after: &BTreeMap<String, SystemTime>,
