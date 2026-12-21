@@ -31,6 +31,7 @@ const ZSH_SCRIPT: &str = r#"# Agent Terminal shell integration
 # parses nothing, so no argument can be read as shell source. The directory
 # goes at once, so a shell started inside this one cannot run it a second time.
 _at_resume_argv=()
+_at_resume_ask=
 if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]; then
   _at_job="$AGENT_TERMINAL_RESUME_JOB"
   while IFS= read -r -d $'\0' _at_arg; do
@@ -40,6 +41,9 @@ if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]
     while IFS= read -r -d $'\0' _at_env; do
       export "$_at_env"
     done < "$_at_job/env"
+  fi
+  if [[ -r "$_at_job/ask" ]]; then
+    IFS= read -r -d $'\0' _at_resume_ask < "$_at_job/ask"
   fi
   command rm -rf -- "$_at_job"
   unset _at_job _at_arg _at_env
@@ -70,10 +74,25 @@ clear() {
 # At the first prompt, and not before: the user's own startup files have run
 # where they can see them, on the real pty. `command` is what keeps an alias or
 # a function of the same name from standing in for the program.
+#
+# A program restored from a user rule asks first, on the real terminal, and
+# only `y` runs it. The command is printed with `%s`, as data. The job was
+# spent before the question, so declining is the one attempt.
 _at_resume() {
   (( ${#_at_resume_argv[@]} )) || return 0
   local -a _at_run=("${_at_resume_argv[@]}")
+  local _at_shown="$_at_resume_ask" _at_key=
   _at_resume_argv=()
+  _at_resume_ask=
+  if [[ -n "$_at_shown" ]]; then
+    printf 'Restart "%s" here? [y/N] ' "$_at_shown"
+    read -k1 _at_key
+    printf '\n'
+    if [[ "$_at_key" != y ]]; then
+      printf '\033[2m[Not resumed: skipped]\033[0m\n'
+      return 0
+    fi
+  fi
   exec command -- "${_at_run[@]}"
 }
 
@@ -86,6 +105,7 @@ const BASH_SCRIPT: &str = r#"# Agent Terminal shell integration
 # parses nothing, so no argument can be read as shell source. The directory
 # goes at once, so a shell started inside this one cannot run it a second time.
 _at_resume_argv=()
+_at_resume_ask=
 if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]; then
   _at_job="$AGENT_TERMINAL_RESUME_JOB"
   while IFS= read -r -d $'\0' _at_arg; do
@@ -95,6 +115,9 @@ if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]
     while IFS= read -r -d $'\0' _at_env; do
       export "$_at_env"
     done < "$_at_job/env"
+  fi
+  if [[ -r "$_at_job/ask" ]]; then
+    IFS= read -r -d $'\0' _at_resume_ask < "$_at_job/ask"
   fi
   command rm -rf -- "$_at_job"
   unset _at_job _at_arg _at_env
@@ -120,10 +143,25 @@ clear() {
 # At the first prompt, and not before: the user's own startup files have run
 # where they can see them, on the real pty. `command` is what keeps an alias or
 # a function of the same name from standing in for the program.
+#
+# A program restored from a user rule asks first, on the real terminal, and
+# only `y` runs it. The command is printed with `%s`, as data. The job was
+# spent before the question, so declining is the one attempt.
 _at_resume() {
   (( ${#_at_resume_argv[@]} )) || return 0
   local -a _at_run=("${_at_resume_argv[@]}")
+  local _at_shown="$_at_resume_ask" _at_key=
   _at_resume_argv=()
+  _at_resume_ask=
+  if [[ -n "$_at_shown" ]]; then
+    printf 'Restart "%s" here? [y/N] ' "$_at_shown"
+    read -r -n1 _at_key
+    printf '\n'
+    if [[ "$_at_key" != y ]]; then
+      printf '\033[2m[Not resumed: skipped]\033[0m\n'
+      return 0
+    fi
+  fi
   exec command -- "${_at_run[@]}"
 }
 
@@ -318,6 +356,7 @@ alias at_fake_agent='echo ALIAS_SHADOW'
                 // Shell syntax as a value, which has to arrive as bytes.
                 ("AT_SECOND_VAR".to_string(), "$(echo injected) `id` 'q\"".to_string()),
             ],
+            ask: None,
         }
     }
 
@@ -462,6 +501,144 @@ alias at_fake_agent='echo ALIAS_SHADOW'
             assert!(out.contains("USER_RC_RAN"), "{shell}: {out}");
             assert!(out.contains("AFTER_THE_PROMPT"), "{shell}: {out}");
             assert!(!out.contains("PROGRAM_RAN"), "{shell} ran something: {out}");
+        }
+    }
+}
+
+/// The question a user rule asks is read from the real terminal, so it is
+/// tested on one: each case runs the shell on a pty, waits for the question,
+/// types an answer and reads what happened.
+#[cfg(all(test, unix))]
+mod ask_tests {
+    use super::{BASH_SCRIPT, ZSH_SCRIPT};
+    use crate::resume_job::{self, ResumeProgram};
+    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+    use std::io::{Read, Write};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const PROGRAM: &str = "#!/bin/sh\necho PROGRAM_RAN\nfor a in \"$@\"; do echo \"ARG[$a]\"; done\n";
+
+    /// A command whose text would run something if a shell ever read it as
+    /// source rather than printing it.
+    fn asking_program(bin: &std::path::Path) -> ResumeProgram {
+        let marker = bin.join("evaluated");
+        let argv = vec![
+            "at_fake_server".to_string(),
+            "--port".to_string(),
+            format!("$(touch {})", marker.display()),
+        ];
+        ResumeProgram { ask: Some(resume_job::shown(&argv)), argv, env: Vec::new() }
+    }
+
+    fn answer_on_a_pty(shell: &str, args: &[&str], script: &str, runner: &str, key: &str) -> (String, bool) {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let program_path = bin.join("at_fake_server");
+        std::fs::write(&program_path, PROGRAM).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let integration = tmp.path().join("integration");
+        std::fs::write(&integration, script).unwrap();
+        let runner_path = tmp.path().join("runner");
+        std::fs::write(&runner_path, runner.replace("INTEGRATION", integration.to_str().unwrap())).unwrap();
+        let job = resume_job::write(&asking_program(&bin)).unwrap();
+
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 24, cols: 120, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mut cmd = CommandBuilder::new(shell);
+        cmd.args(args);
+        cmd.arg(runner_path.to_str().unwrap());
+        cmd.env_clear();
+        cmd.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        cmd.env("HOME", &home);
+        cmd.env("ZDOTDIR_ORIG", &home);
+        cmd.env("TERM", "xterm");
+        cmd.env("AGENT_TERMINAL_RESUME_JOB", &job);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+
+        let output = Arc::new(Mutex::new(String::new()));
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let sink = Arc::clone(&output);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                sink.lock().unwrap().push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !output.lock().unwrap().contains("[y/N]") {
+            assert!(Instant::now() < deadline, "no question: {}", output.lock().unwrap());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut writer = pair.master.take_writer().unwrap();
+        writer.write_all(key.as_bytes()).unwrap();
+        writer.flush().unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            if Instant::now() > deadline {
+                let _ = child.kill();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let out = output.lock().unwrap().clone();
+        let evaluated = bin.join("evaluated").exists();
+        (out, evaluated)
+    }
+
+    const ZSH_RUNNER: &str =
+        "source 'INTEGRATION'\nfor f in $precmd_functions; do $f; done\necho AFTER_THE_PROMPT\n";
+    const BASH_RUNNER: &str = "source 'INTEGRATION'\neval \"$PROMPT_COMMAND\"\necho AFTER_THE_PROMPT\n";
+
+    fn shells() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)> {
+        [
+            ("zsh", vec!["-f"], ZSH_SCRIPT, ZSH_RUNNER),
+            ("bash", vec!["--norc"], BASH_SCRIPT, BASH_RUNNER),
+        ]
+        .into_iter()
+        .filter(|(shell, ..)| std::process::Command::new(shell).arg("--version").output().is_ok())
+        .collect()
+    }
+
+    #[test]
+    fn answering_y_runs_the_program() {
+        for (shell, args, script, runner) in shells() {
+            let (out, evaluated) = answer_on_a_pty(shell, &args, script, runner, "y");
+            assert!(out.contains("Restart \"at_fake_server --port $(touch "), "{shell}: {out}");
+            assert!(out.contains("PROGRAM_RAN"), "{shell}: {out}");
+            assert!(out.contains("ARG[--port]"), "{shell}: {out}");
+            assert!(!out.contains("AFTER_THE_PROMPT"), "{shell}: {out}");
+            assert!(!evaluated, "{shell} evaluated the command it showed");
+        }
+    }
+
+    /// Anything but `y` leaves a plain shell and says so, Enter and a capital
+    /// included.
+    #[test]
+    fn any_other_answer_leaves_a_plain_shell() {
+        for key in ["n", "\r", "Y", "x"] {
+            for (shell, args, script, runner) in shells() {
+                let (out, evaluated) = answer_on_a_pty(shell, &args, script, runner, key);
+                assert!(!out.contains("PROGRAM_RAN"), "{shell} {key:?}: {out}");
+                assert!(out.contains("[Not resumed: skipped]"), "{shell} {key:?}: {out}");
+                assert!(out.contains("AFTER_THE_PROMPT"), "{shell} {key:?}: {out}");
+                assert!(!evaluated, "{shell} evaluated the command it showed");
+            }
         }
     }
 }

@@ -640,6 +640,7 @@ mod resume_argv_tests {
         let program = ResumeProgram {
             argv: vec!["claude".to_string(), "--resume".to_string(), "1a2b3c".to_string()],
             env: Vec::new(),
+            ask: None,
         };
         let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program));
         let job = cmd

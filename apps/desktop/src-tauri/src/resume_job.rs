@@ -21,9 +21,21 @@ pub struct ResumeProgram {
     /// Ready to execute: the recipe's template with the session substituted,
     /// followed by the flags the recipe allowed back.
     pub argv: Vec<String>,
-    /// The variables the recipe keeps, with the values this app is running
-    /// under. Empty when the recipe names none or none of them is set.
+    /// The variables the recipe keeps, with the values the recorded program
+    /// was started with. Empty when the recipe names none or none was set.
     pub env: Vec<(String, String)>,
+    /// The command as it is shown in the question asked before it runs again,
+    /// or `None` to run it without asking. Printed by the shell as data.
+    pub ask: Option<String>,
+}
+
+/// A command line as one line of text that is safe to print on a terminal:
+/// every control character, escapes included, becomes `?`.
+pub fn shown(argv: &[String]) -> String {
+    argv.join(" ")
+        .chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
 }
 
 /// Write a job directory for `program` and return its path.
@@ -64,6 +76,14 @@ pub fn write(program: &ResumeProgram) -> Result<PathBuf, String> {
         }
         std::fs::write(dir.join("env"), nul_separated(&records))
             .map_err(|e| format!("failed to write the job environment: {e}"))?;
+    }
+
+    if let Some(text) = &program.ask {
+        if text.contains('\0') {
+            return Err("the question cannot hold a NUL".to_string());
+        }
+        std::fs::write(dir.join("ask"), nul_separated(&[text]))
+            .map_err(|e| format!("failed to write the job question: {e}"))?;
     }
 
     Ok(dir)
@@ -117,6 +137,7 @@ mod tests {
                 "$(rm -rf /); `id`; 'quote\"".to_string(),
             ],
             env: Vec::new(),
+            ask: None,
         };
         let dir = write(&program).unwrap();
         assert_eq!(
@@ -136,6 +157,7 @@ mod tests {
                 ("NODE_ENV".to_string(), "development".to_string()),
                 ("EMPTY".to_string(), String::new()),
             ],
+            ask: None,
         };
         let dir = write(&program).unwrap();
         assert_eq!(
@@ -153,12 +175,14 @@ mod tests {
             let program = ResumeProgram {
                 argv: vec!["claude".to_string()],
                 env: vec![(name.to_string(), "x".to_string())],
+                ask: None,
             };
             assert!(write(&program).is_err(), "{name:?}");
         }
         let nul = ResumeProgram {
             argv: vec!["claude".to_string()],
             env: vec![("OK".to_string(), "a\0b".to_string())],
+            ask: None,
         };
         assert!(write(&nul).is_err());
         assert!(is_variable_name("_A1"));
@@ -166,7 +190,7 @@ mod tests {
 
     #[test]
     fn every_restore_gets_its_own_directory() {
-        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new() };
+        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new(), ask: None };
         let first = write(&program).unwrap();
         let second = write(&program).unwrap();
         assert_ne!(first, second);
@@ -181,7 +205,7 @@ mod tests {
     #[test]
     fn the_directory_is_readable_by_this_account_only() {
         use std::os::unix::fs::PermissionsExt;
-        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new() };
+        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new(), ask: None };
         let dir = write(&program).unwrap();
         let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700, "{mode:o}");
@@ -190,7 +214,7 @@ mod tests {
 
     #[test]
     fn a_job_with_nothing_to_run_is_refused() {
-        let empty = ResumeProgram { argv: vec![], env: Vec::new() };
+        let empty = ResumeProgram { argv: vec![], env: Vec::new(), ask: None };
         assert!(write(&empty).is_err());
     }
 
@@ -201,7 +225,33 @@ mod tests {
         let program = ResumeProgram {
             argv: vec!["claude".to_string(), "a\0b".to_string()],
             env: Vec::new(),
+            ask: None,
         };
         assert!(write(&program).is_err());
+    }
+
+    #[test]
+    fn a_program_that_asks_first_carries_the_question_text() {
+        let program = ResumeProgram {
+            argv: vec!["npm".to_string()],
+            env: Vec::new(),
+            ask: Some("npm run dev".to_string()),
+        };
+        let dir = write(&program).unwrap();
+        assert_eq!(read(&dir.join("ask")), b"npm run dev\0");
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let silent = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new(), ask: None };
+        let dir = write(&silent).unwrap();
+        assert!(!dir.join("ask").exists(), "a built-in never asks");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The text is printed on the user's terminal, so nothing in a recorded
+    /// command line can reach it as an escape sequence.
+    #[test]
+    fn the_shown_command_holds_no_control_characters() {
+        let argv = vec!["npm".to_string(), "\x1b]0;owned\x07run".to_string(), "a\nb".to_string()];
+        assert_eq!(shown(&argv), "npm ?]0;owned?run a?b");
     }
 }

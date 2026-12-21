@@ -194,7 +194,9 @@ fn plan_in(
 
     let env = kept_environment(&recipe.env_keep, |name| record.env.get(name).cloned());
 
-    Ok(Restore { program: ResumeProgram { argv, env }, cwd })
+    let ask = recipe.ask.then(|| crate::resume_job::shown(&argv));
+
+    Ok(Restore { program: ResumeProgram { argv, env, ask }, cwd })
 }
 
 #[cfg(test)]
@@ -718,5 +720,40 @@ mod tests {
         let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root)).unwrap_err();
         assert_eq!(refusal, Refusal::Disabled("claude-code".to_string()));
         assert_eq!(refusal.reason(), "`claude-code` is turned off in resume-rules.json");
+    }
+
+    /// A user rule could start a server or a build, so it asks first unless
+    /// it says otherwise. An agent's recipe reloads a conversation and never
+    /// asks.
+    #[test]
+    fn only_a_user_rule_asks_before_its_program_runs() {
+        let store = store(&["sess-1"]);
+        let rules = npm_rules(&store.cwd);
+        let restore = plan_in(
+            "p:a",
+            &[entry("p:a", npm_record(&store.cwd, "npm run dev --port 3000"))],
+            ZSH,
+            &rules,
+            &at(&store.root),
+        )
+        .unwrap();
+        assert_eq!(restore.program.ask.as_deref(), Some("npm run dev --port 3000"));
+
+        let quiet = crate::agents::rules::parse(r#"{ "rules": { "q": { "command": ["npm", "run", "dev"], "ask": false } } }"#);
+        let restore = plan_in(
+            "p:a",
+            &[entry("p:a", npm_record(&store.cwd, "npm run dev"))],
+            ZSH,
+            &quiet,
+            &at(&store.root),
+        )
+        .unwrap();
+        assert_eq!(restore.program.ask, None);
+
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).unwrap();
+        assert_eq!(restore.program.ask, None);
     }
 }
