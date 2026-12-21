@@ -533,10 +533,12 @@ async fn connection_task(
     let peer_ip = peer.ip().to_string();
     state.paired_tokens.settled().await;
     let mut paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip.clone()));
-    // The marker can claim nobody is paired while the Keychain disagrees,
-    // for example after a phone was paired by an older build. A token that
-    // is not the dev stub is a reason to look before refusing it.
-    if paired.is_none() && !state.auth.check(&token) && state.paired_tokens.is_deferred() {
+    // A token that is not the dev stub is a reason to look before refusing
+    // it: the marker can claim nobody is paired while the Keychain
+    // disagrees (a phone paired by an older build), and a load can start
+    // between the wait above and the lookup. On a loaded store this costs
+    // nothing: no read is claimed and the wait resolves at once.
+    if paired.is_none() && !state.auth.check(&token) {
         state.paired_tokens.ensure_loaded().await;
         paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip));
     }

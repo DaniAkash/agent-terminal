@@ -331,11 +331,6 @@ impl PairedTokens {
         self.lock().phase == Phase::Queued
     }
 
-    /// True while the Keychain is untouched because nobody is paired.
-    pub fn is_deferred(&self) -> bool {
-        self.lock().phase == Phase::Deferred
-    }
-
     /// False only while a load is pending or running. Reads made then see
     /// an empty map that is not the truth.
     pub fn is_settled(&self) -> bool {
@@ -1030,7 +1025,7 @@ mod tests {
         let tokens = lazy(&store, &path);
 
         assert!(!tokens.needs_startup_load());
-        assert!(tokens.is_deferred());
+        assert_eq!(tokens.lock().phase, Phase::Deferred);
         assert!(tokens.is_settled());
         assert!(tokens.list().is_empty());
         assert!(tokens.with_push_tokens().is_empty());
@@ -1077,7 +1072,7 @@ mod tests {
         tokens.load_now();
         tokens.load_now();
         assert_eq!(store.reads(), 1);
-        assert!(!tokens.is_deferred());
+        assert_eq!(tokens.lock().phase, Phase::Loaded);
     }
 
     #[test]
@@ -1231,6 +1226,51 @@ mod tests {
 
         assert!(tokens.is_settled());
         assert!(tokens.get(&id).is_some());
+        assert_eq!(store.reads(), 1);
+    }
+
+    /// The race behind a false AuthFail: a load starts after the auth path
+    /// stopped waiting, so its lookup misses. Waiting on the miss finds it.
+    #[tokio::test]
+    async fn a_miss_during_a_load_is_found_once_the_load_completes() {
+        let (_dir, path) = marker_dir(Some("none"));
+        let store = FakeStore::with_blob(None);
+        let tokens = lazy(&store, &path);
+        tokens.settled().await;
+
+        let scratch = PairedTokens::new_ephemeral();
+        let (_id, raw) = scratch.insert(info("Phone", "ios")).unwrap();
+        let map: HashMap<String, PairedDevice> =
+            scratch.list().into_iter().map(|d| (d.id.clone(), d)).collect();
+        *store.blob.lock().unwrap() = Some(serde_json::to_string(&map).unwrap());
+
+        assert!(tokens.claim_load(), "the load starts after the wait");
+        assert!(tokens.check_and_touch(&raw, None).is_none(), "the lookup misses mid-load");
+        let finisher = {
+            let tokens = tokens.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                tokens.run_load();
+            })
+        };
+
+        tokens.ensure_loaded().await;
+        assert!(tokens.check_and_touch(&raw, None).is_some());
+        finisher.join().unwrap();
+        assert_eq!(store.reads(), 1);
+    }
+
+    #[tokio::test]
+    async fn waiting_on_a_miss_never_reads_a_loaded_store_again() {
+        let (_dir, path) = marker_dir(Some("paired"));
+        let store = FakeStore::with_blob(None);
+        let tokens = lazy(&store, &path);
+        tokens.load_now();
+
+        for _ in 0..50 {
+            tokens.ensure_loaded().await;
+            assert!(tokens.check_and_touch("not-a-token", None).is_none());
+        }
         assert_eq!(store.reads(), 1);
     }
 }
