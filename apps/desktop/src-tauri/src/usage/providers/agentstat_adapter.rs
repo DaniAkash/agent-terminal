@@ -42,7 +42,13 @@ async fn fetch_with_client(
             account_id: credential.account.clone(),
             ..Default::default()
         });
-    let snapshot = client.fetch(request).await.map_err(map_error)?;
+    let snapshot = client.fetch(request).await.map_err(|error| {
+        // A session rejected by the host is dead, so a held Keychain grant must not outlive it.
+        if id == "claude-code" && rejected_session(&error) {
+            super::super::credentials::forget_claude_keychain();
+        }
+        map_error(error)
+    })?;
     let windows = normalize(id, &snapshot.windows);
     if windows.is_empty() {
         return Err(CollectionError::malformed());
@@ -51,6 +57,15 @@ async fn fetch_with_client(
         windows,
         source: credential.source.clone(),
     })
+}
+
+fn rejected_session(error: &AgentStatError) -> bool {
+    matches!(
+        error,
+        AgentStatError::Authentication
+            | AgentStatError::PermissionDenied
+            | AgentStatError::InvalidCredentials(_)
+    )
 }
 
 fn map_error(error: AgentStatError) -> CollectionError {
