@@ -16,10 +16,10 @@ export type ResumeRecord = {
   /** The program the tab was running, by the name the process scan reported. */
   program: string
   /**
-   * The observed command line, kept only for a program the agent registry
-   * recognises. `projects.json` is plaintext on disk and an arbitrary command
-   * line can carry a bearer token or a database URL, so a program that could
-   * not be started again anyway is recorded by name alone.
+   * The observed command line, written to disk only for a program a built-in
+   * recipe or a user rule trusts. `projects.json` is plaintext on disk and an
+   * arbitrary command line can carry a bearer token or a database URL, so a
+   * program that could not be started again anyway is recorded by name alone.
    */
   argv?: string[]
   cwd: string

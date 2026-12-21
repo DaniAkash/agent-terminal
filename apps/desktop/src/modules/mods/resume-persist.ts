@@ -1,6 +1,10 @@
 import { createTabWriteQueue } from '@/modules/mods/tab-write-queue'
 import { updateTabResume } from '@/modules/stores/$projects'
-import { $tabMeta, type TabMeta } from '@/modules/stores/$tabMeta'
+import {
+  $tabMeta,
+  type ProcessInfo,
+  type TabMeta,
+} from '@/modules/stores/$tabMeta'
 import type { ResumeRecord } from '@/screens/workspace/workspace.types'
 
 const DEBOUNCE_MS = 750
@@ -18,11 +22,51 @@ function basename(token: string): string {
  * first would be a coin toss, and the name is the whole of what is recorded
  * for a program that cannot come back.
  */
-function foregroundProgram(meta: TabMeta): string | undefined {
-  const names = (meta.processes ?? [])
-    .map((process) => process.name)
-    .filter((name) => name.length > 0)
-  return names.length === 1 ? names[0] : undefined
+function foregroundProcess(meta: TabMeta): ProcessInfo | undefined {
+  const named = (meta.processes ?? []).filter(
+    (process) => process.name.length > 0,
+  )
+  return named.length === 1 ? named[0] : undefined
+}
+
+/** A non-empty variable map, or nothing. */
+function nonEmpty(
+  env: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  return env && Object.keys(env).length > 0 ? env : undefined
+}
+
+/** Whitespace tokens of a `ps -o args=` line. */
+function tokens(line: string | undefined): string[] {
+  return line?.trim().split(/\s+/).filter(Boolean) ?? []
+}
+
+type Observed = {
+  program: string
+  argv: string[]
+  agentId?: string
+  env?: Record<string, string>
+}
+
+/** What the tab is running, as far as it may be written down. */
+function observed(meta: TabMeta): Observed | undefined {
+  const agentArgv = tokens(meta.agentCmd)
+  if (meta.agentId && agentArgv.length > 0) {
+    return {
+      program: basename(agentArgv[0]),
+      argv: agentArgv,
+      agentId: meta.agentId,
+      env: nonEmpty(meta.agentEnv),
+    }
+  }
+  const foreground = foregroundProcess(meta)
+  if (!foreground) return undefined
+  if (!foreground.trusted) return { program: foreground.name, argv: [] }
+  return {
+    program: foreground.name,
+    argv: tokens(foreground.command),
+    env: nonEmpty(foreground.keptEnv),
+  }
 }
 
 /**
@@ -33,15 +77,17 @@ function foregroundProgram(meta: TabMeta): string | undefined {
  * a shell can then say what it was. Whether it may actually come back is
  * decided on the Rust side against the recipe table.
  *
- * `argv` is recorded only for a recognised agent, which is the only program a
- * recipe can exist for. `agentCmd` is a `ps -o args=` line, so argv comes back
- * as whitespace tokens and an argument that itself contained a space cannot be
- * recovered. Nothing that comes back carries one today: a prompt is a plain
- * argument, and plain arguments are not restored.
+ * `argv` is recorded for a recognised agent, and for any other program only
+ * when the process scan marked it trusted, which Rust decides against the
+ * resume rules. This side never judges trust: the Rust writer of
+ * `projects.json` asks the same rules again and drops the command line of
+ * anything they do not trust, an agent whose recipe is turned off included.
+ * Both lines are `ps -o args=` output, so argv comes back as whitespace
+ * tokens and an argument that itself contained a space cannot be recovered.
  *
- * `env` holds the values of the variables the agent's recipe keeps, as the
- * agent was started with them. Rust reads only those names, so nothing else
- * from the agent's environment ever reaches this side.
+ * `env` holds the values of the variables the recipe or rule keeps, as the
+ * program was started with them. Rust reads only those names, so nothing else
+ * from a program's environment ever reaches this side.
  *
  * `sessionId` is absent until the pin settles, which is a second or two after
  * the agent is first seen. The record is rewritten when it arrives, which is
@@ -52,18 +98,14 @@ export function resumeRecordFor(
   nowMs: number,
 ): ResumeRecord | null {
   if (!meta?.cwd) return null
-  const argv = meta.agentCmd?.trim().split(/\s+/).filter(Boolean) ?? []
-  const agentId = meta.agentId && argv.length > 0 ? meta.agentId : undefined
-  const program = agentId ? basename(argv[0]) : foregroundProgram(meta)
-  if (!program) return null
-  const env =
-    agentId && meta.agentEnv && Object.keys(meta.agentEnv).length > 0
-      ? meta.agentEnv
-      : undefined
+  const seen = observed(meta)
+  if (!seen) return null
+  const { program, argv, agentId, env } = seen
   return {
     program,
     cwd: meta.cwd,
-    ...(agentId ? { argv, agentId } : {}),
+    ...(argv.length > 0 ? { argv } : {}),
+    ...(agentId ? { agentId } : {}),
     ...(agentId && meta.agentSessionId
       ? { sessionId: meta.agentSessionId }
       : {}),

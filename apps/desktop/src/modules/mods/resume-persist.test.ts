@@ -102,6 +102,39 @@ describe('resumeRecordFor', () => {
   // The scan answers ambiguity with nothing rather than a guess, and so does
   // this: naming the tab after whichever program was listed first is a coin
   // toss, and the name is the whole of the record.
+  test('records the command line of a program the scan marked trusted', () => {
+    const trusted = {
+      ...proc('npm'),
+      command: 'npm run dev --port 3000',
+      trusted: true,
+      keptEnv: { NODE_ENV: 'development' },
+    }
+    const record = resumeRecordFor(programMeta({ processes: [trusted] }), NOW)
+    expect(record).toEqual({
+      program: 'npm',
+      argv: ['npm', 'run', 'dev', '--port', '3000'],
+      env: { NODE_ENV: 'development' },
+      cwd: '/tmp/agent-terminal',
+      recordedAt: NOW,
+    })
+  })
+
+  // Trust is decided on the Rust side. Without its mark, a command line and
+  // anything that came with it stay off the record.
+  test('records only the name of a program the scan did not mark trusted', () => {
+    const untrusted = {
+      ...proc('psql'),
+      command: 'psql postgres://user:secret@host/db',
+      keptEnv: { PGPASSWORD: 'secret' },
+    }
+    const record = resumeRecordFor(programMeta({ processes: [untrusted] }), NOW)
+    expect(record).toEqual({
+      program: 'psql',
+      cwd: '/tmp/agent-terminal',
+      recordedAt: NOW,
+    })
+  })
+
   test('records nothing while two programs are running at once', () => {
     expect(
       resumeRecordFor(

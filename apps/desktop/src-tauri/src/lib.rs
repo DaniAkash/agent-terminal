@@ -378,6 +378,10 @@ pub fn run() {
                 eprintln!("[agent-terminal] shell integration setup failed: {e}");
             }
 
+            // Resume rules are read off the main thread, at launch and
+            // whenever the file changes.
+            agents::rules::spawn_watcher();
+
             // Silently install/verify agent hook configs at every launch.
             // Runs in the background — never blocks startup, never crashes the app.
             tauri::async_runtime::spawn(ensure_hooks_installed());

@@ -27,8 +27,12 @@ const pendingOpens = new Set<string>()
  * `%1B` would inject escapes through this line.
  */
 function refusalBanner(reason: string): string {
-  const safe = reason.replace(/\p{Cc}/gu, '?')
-  return `\r\n\x1b[2m[Not resumed: ${safe}]\x1b[0m\r\n`
+  return dimLine(`Not resumed: ${reason}`)
+}
+
+function dimLine(text: string): string {
+  const safe = text.replace(/\p{Cc}/gu, '?')
+  return `\r\n\x1b[2m[${safe}]\x1b[0m\r\n`
 }
 
 type Props = {
@@ -120,6 +124,9 @@ export const TerminalPane = React.memo(function TerminalPane({
             handleRef.current?.write(data)
           },
         )
+        if (opened.resumeWarning) {
+          handleRef.current?.write(dimLine(opened.resumeWarning))
+        }
         if (opened.resumeRefused) {
           handleRef.current?.write(refusalBanner(opened.resumeRefused))
         }

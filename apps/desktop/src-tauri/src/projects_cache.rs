@@ -201,10 +201,11 @@ pub(crate) struct StoredProject {
 /// knows how to start is named here rather than forgotten.
 ///
 /// `argv` is the command line as it was observed, not a rebuilt one, and is
-/// kept only for a program the agent registry recognises. This file is
-/// plaintext on disk and an arbitrary command line can carry a bearer token
-/// or a database URL, so a program that could not be started again anyway is
-/// recorded by name alone. The flag policy that decides what may come back
+/// written to disk only for a program a built-in recipe or a user rule
+/// trusts, which `save_projects` checks against the resume rules whatever the
+/// renderer sent. This file is plaintext on disk and an arbitrary command
+/// line can carry a bearer token or a database URL, so a program that could
+/// not be started again anyway is recorded by name alone. The flag policy that decides what may come back
 /// lives in the registry and is applied at restore time, so a record written
 /// by an older build is judged by the current rules rather than trusted.
 #[derive(Debug, Clone, Deserialize, Serialize)]

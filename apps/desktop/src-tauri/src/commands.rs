@@ -5,6 +5,7 @@ use crate::projects_cache::{ProjectsCache, StoredProject};
 use crate::protocol::ServerFrame;
 use crate::wss_server::{MobileOpInboxes, PairedConnMap};
 use crate::agents::restore::{self, TabRecord};
+use crate::agents::rules::{self, RuleSet};
 use crate::pty_manager::{
     resolved_shell, spawn_pty, spawn_pty_if_absent, try_reattach, PtyDataPayload, PtyMap,
     ReattachResult,
@@ -39,6 +40,11 @@ pub struct OpenedTab {
     pub spawned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_refused: Option<String>,
+    /// What was wrong with the rules file, for a tab that asked to come back
+    /// while some of it was being ignored. Shown in the pane, where the
+    /// person who wrote the rule is looking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_warning: Option<String>,
 }
 
 /// What a tab comes back as, and the reason it does not, for a tab whose
@@ -48,14 +54,20 @@ fn plan_resume(
     tab_id: &str,
     shell: Option<&str>,
     records: Option<Vec<TabRecord>>,
+    rules: &RuleSet,
 ) -> (Option<restore::Restore>, Option<String>) {
     let Some(records) = records else {
         return (None, None);
     };
-    match restore::plan(tab_id, &records, &resolved_shell(shell)) {
+    match restore::plan(tab_id, &records, &resolved_shell(shell), rules) {
         Ok(restore) => (Some(restore), None),
         Err(refusal) => (None, Some(refusal.reason())),
     }
+}
+
+/// The rules file's errors, for a tab that asked to come back.
+fn rules_warning(asked: bool, rules: &RuleSet) -> Option<String> {
+    (asked && !rules.errors.is_empty()).then(|| rules.errors.join("; "))
 }
 
 // Tauri commands take their managed state + frontend args by position.
@@ -142,7 +154,7 @@ pub async fn open_tab(
             // The program the record describes is the one already running in
             // the PTY that was just reattached, so there is nothing to
             // restore and nothing to refuse.
-            return Ok(OpenedTab { spawned: false, resume_refused: None });
+            return Ok(OpenedTab { spawned: false, resume_refused: None, resume_warning: None });
         }
         Ok(ReattachResult::Expired) | Ok(ReattachResult::NotFound) => {
             // Fall through to fresh spawn below.
@@ -150,7 +162,10 @@ pub async fn open_tab(
         Err(e) => return Err(e),
     }
 
-    let (restore, resume_refused) = plan_resume(&tab_id, shell.as_deref(), resume_records);
+    let rules = rules::current().await;
+    let resume_warning = rules_warning(resume_records.is_some(), &rules);
+    let (restore, resume_refused) =
+        plan_resume(&tab_id, shell.as_deref(), resume_records, &rules);
     // A restored program starts where it was recorded, which `plan` has
     // already checked is still there: for an agent whose session store is
     // named after its directory, coming back anywhere else is the wrong
@@ -181,7 +196,7 @@ pub async fn open_tab(
     // Notify any WSS subscribers that the tab inventory changed so
     // they push a fresh Projects frame to their mobile clients.
     projects_cache.notify_spawn_change();
-    Ok(OpenedTab { spawned: true, resume_refused })
+    Ok(OpenedTab { spawned: true, resume_refused, resume_warning })
 }
 
 /// Bring a tab back without waiting for it to be opened.
@@ -212,8 +227,9 @@ pub async fn resume_tab(
     shell: Option<String>,
     resume_records: Vec<TabRecord>,
 ) -> Result<Option<String>, String> {
+    let rules = rules::current().await;
     let (restore, resume_refused) =
-        plan_resume(&tab_id, shell.as_deref(), Some(resume_records));
+        plan_resume(&tab_id, shell.as_deref(), Some(resume_records), &rules);
     let Some(restore) = restore else {
         return Ok(resume_refused);
     };
@@ -318,7 +334,11 @@ pub async fn close_tab(
 static PROJECTS_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tauri::command]
-pub async fn save_projects(projects: serde_json::Value) -> Result<(), String> {
+pub async fn save_projects(mut projects: serde_json::Value) -> Result<(), String> {
+    // The one gate between a record and the disk. A command line, and any
+    // kept variable, is written only for a program a recipe or a rule trusts,
+    // whatever the renderer sent.
+    rules::current().await.redact_projects(&mut projects);
     let path = projects_config_path()?;
     let parent = path.parent().unwrap().to_owned();
     let json = serde_json::to_string_pretty(&projects).map_err(|e| e.to_string())?;

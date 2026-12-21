@@ -13,7 +13,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use super::resume::{Recipe, Refusal, SessionSource};
+use super::resume::{Origin, Recipe, Refusal, SessionSource};
+use super::rules::RuleSet;
 use super::session::{claim_session, claude_root_for, resolve_session, SessionClaim};
 use crate::projects_cache::ResumeRecord;
 use crate::resume_job::ResumeProgram;
@@ -47,32 +48,21 @@ pub struct Restore {
 /// reopens a conversation needs all of them: the pin taken while the agents
 /// were running can only exclude what another tab claimed in the same run of
 /// the app, and a record written in an earlier run is outside that.
-pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore, Refusal> {
-    plan_in(tab_id, records, shell, &claude_root_for)
-}
-
-/// The recipe for what a record names, or why there is none.
-///
-/// This is the whole of the trust decision, and it is made here rather than
-/// where the record is written. A record exists for any program a tab was
-/// seen running, so a program the registry does not recognise is kept under
-/// its own name and refused by it, which leaves something to widen later
-/// instead of nothing.
-pub fn recipe_for(record: &ResumeRecord) -> Result<Recipe, Refusal> {
-    let Some(agent) = record.agent_id.as_deref() else {
-        return Err(Refusal::NoRule(record.program.clone()));
-    };
-    super::by_id(agent)
-        .and_then(|profile| profile.resume.as_ref())
-        .map(|recipe| Recipe::built_in(agent, recipe))
-        .ok_or_else(|| Refusal::NoRecipe(agent.to_string()))
+pub fn plan(
+    tab_id: &str,
+    records: &[TabRecord],
+    shell: &str,
+    rules: &RuleSet,
+) -> Result<Restore, Refusal> {
+    plan_in(tab_id, records, shell, rules, &claude_root_for)
 }
 
 /// Whether a record names something that can be started again, which is the
 /// one thing about it a client is told. The record is kept either way, so a
-/// tab can say what it ran even where the answer is no.
+/// tab can say what it ran even where the answer is no. Asked of the rules as
+/// last loaded, without waiting on the disk.
 pub fn may_restart(record: &ResumeRecord) -> bool {
-    recipe_for(record).is_ok()
+    super::rules::snapshot().recipe_for(record).is_ok()
 }
 
 /// One directory, spelled the one way, so two tabs that reached the same place
@@ -104,6 +94,7 @@ fn plan_in(
     tab_id: &str,
     records: &[TabRecord],
     shell: &str,
+    rules: &RuleSet,
     claude_root: &dyn Fn(&ResumeRecord) -> Option<PathBuf>,
 ) -> Result<Restore, Refusal> {
     let ours = records
@@ -116,7 +107,7 @@ fn plan_in(
         return Err(Refusal::Shell(crate::shell_integration::shell_name(shell)));
     }
 
-    let recipe = recipe_for(record)?;
+    let recipe: Recipe = rules.recipe_for(record)?;
 
     let cwd = crate::spawn_cwd::resolve_spawn_cwd(&[Some(record.cwd.as_str())])
         .filter(|resolved| *resolved == record.cwd)
@@ -127,6 +118,9 @@ fn plan_in(
     let flags = recipe.rebuilt_flags(&record.argv)?;
 
     let session = match recipe.session {
+        // A user rule restarts a command, not a conversation, so there is no
+        // last conversation for two tabs to be handed at once.
+        SessionSource::None if recipe.origin == Origin::User => None,
         SessionSource::None => {
             // An agent with no session store to read is told to reopen the
             // most recent conversation where it is started, so the directory
@@ -288,7 +282,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "--model", "sonnet"]);
         rec.session_id = Some("sess-1".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         assert_eq!(
             restore.program.argv,
             ["claude", "--resume", "sess-1", "--model", "sonnet"],
@@ -307,7 +301,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "--resume", "first"]);
         rec.session_id = Some("second".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "second"]);
     }
 
@@ -316,7 +310,7 @@ mod tests {
         let store = store(&["sess-1"]);
         let rec = record(&store.cwd, &["claude"]);
         assert_eq!(
-            plan_in("p:a", &[entry("p:b", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:b", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoProgram),
         );
     }
@@ -333,6 +327,7 @@ mod tests {
             "p:a",
             &[entry("p:a", rec)],
             "/opt/homebrew/bin/fish",
+            &RuleSet::default(),
             &at(&store.root),
         )
         .expect_err("fish does not resume");
@@ -347,7 +342,7 @@ mod tests {
     fn a_program_the_registry_never_recognised_refuses_by_its_own_name() {
         let store = store(&[]);
         let rec = program_record(&store.cwd, "npm");
-        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root))
+        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root))
             .expect_err("nothing knows how to start npm again");
         assert_eq!(refusal, Refusal::NoRule("npm".to_string()));
         assert_eq!(
@@ -365,7 +360,7 @@ mod tests {
         let gone = format!("{}/was-here", store.cwd);
         let rec = program_record(&gone, "vite");
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoRule("vite".to_string())),
         );
     }
@@ -381,11 +376,11 @@ mod tests {
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
         assert_eq!(
-            plan_in("p:a", &records, ZSH, &at(&store.root)),
+            plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoRule("npm".to_string())),
         );
         assert_eq!(
-            plan_in("p:b", &records, ZSH, &at(&store.root)),
+            plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoRule("vite".to_string())),
         );
     }
@@ -396,7 +391,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["opencode"]);
         rec.agent_id = Some("opencode".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoRecipe("opencode".to_string())),
         );
     }
@@ -414,9 +409,9 @@ mod tests {
         newer.recorded_at += 5_000;
         let records = [entry("p:a", older), entry("p:b", newer)];
 
-        assert!(plan_in("p:b", &records, ZSH, &at(&store.root)).is_ok());
+        assert!(plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)).is_ok());
         assert_eq!(
-            plan_in("p:a", &records, ZSH, &at(&store.root)),
+            plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::SessionTaken("p:b".to_string())),
         );
     }
@@ -436,11 +431,11 @@ mod tests {
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 
         assert_eq!(
-            plan_in("p:a", &records, ZSH, &at(&store.root)).map(|r| r.cwd),
+            plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)).map(|r| r.cwd),
             Ok(store.cwd.clone()),
         );
         assert_eq!(
-            plan_in("p:b", &records, ZSH, &at(&store.root)).map(|r| r.cwd),
+            plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)).map(|r| r.cwd),
             Ok(other),
         );
     }
@@ -454,7 +449,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["codex", "--model", "gpt-5"]);
         rec.agent_id = Some("codex".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         assert_eq!(
             restore.program.argv,
             ["codex", "resume", "--last", "--model", "gpt-5"],
@@ -472,7 +467,7 @@ mod tests {
         let mut rec = record(&gone, &["claude"]);
         rec.session_id = Some("sess-1".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoCwd(gone)),
         );
     }
@@ -483,7 +478,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "-p", "hi"]);
         rec.session_id = Some("sess-1".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::Flag("-p".to_string())),
         );
     }
@@ -499,9 +494,9 @@ mod tests {
         newer.recorded_at += 5_000;
         let records = [entry("p:a", older), entry("p:b", newer)];
 
-        assert!(plan_in("p:b", &records, ZSH, &at(&store.root)).is_ok());
+        assert!(plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)).is_ok());
         assert_eq!(
-            plan_in("p:a", &records, ZSH, &at(&store.root)),
+            plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::SessionTaken("p:b".to_string())),
         );
     }
@@ -518,7 +513,7 @@ mod tests {
         let records = [entry("p:a", first), entry("p:b", second)];
 
         for (tab, session) in [("p:a", "one"), ("p:b", "two")] {
-            let restore = plan_in(tab, &records, ZSH, &at(&store.root)).expect("a program");
+            let restore = plan_in(tab, &records, ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
             assert_eq!(restore.program.argv, ["claude", "--resume", session]);
         }
     }
@@ -537,7 +532,7 @@ mod tests {
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 
-        let restore = plan_in("p:a", &records, ZSH, &at(&store.root)).expect("a program");
+        let restore = plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "only"]);
     }
 
@@ -547,7 +542,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude"]);
         rec.session_id = Some("deleted".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)),
             Err(Refusal::NoSession),
         );
     }
@@ -560,7 +555,7 @@ mod tests {
         let store = store(&["older", "newest"]);
         let rec = record(&store.cwd, &["claude"]);
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "newest"]);
     }
 
@@ -579,7 +574,7 @@ mod tests {
         // one call is nobody else's.
         std::env::set_var("CLAUDE_CONFIG_DIR", "/the/apps/own");
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         std::env::remove_var("CLAUDE_CONFIG_DIR");
         assert_eq!(
             restore.program.env,
@@ -594,7 +589,7 @@ mod tests {
         rec.session_id = Some("sess-1".to_string());
         std::env::set_var("CLAUDE_CONFIG_DIR", "/the/apps/own");
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).expect("a program");
         std::env::remove_var("CLAUDE_CONFIG_DIR");
         assert!(restore.program.env.is_empty(), "{:?}", restore.program.env);
     }
@@ -607,7 +602,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude"]);
         rec.session_id = Some("in-the-work-profile".to_string());
         rec.env.insert("CLAUDE_CONFIG_DIR".to_string(), store.root.to_str().unwrap().to_string());
-        let restore = plan_in("p:a", &[entry("p:a", rec.clone())], ZSH, &claude_root_for)
+        let restore = plan_in("p:a", &[entry("p:a", rec.clone())], ZSH, &RuleSet::default(), &claude_root_for)
             .expect("found where the agent said it keeps them");
         assert_eq!(restore.program.argv, ["claude", "--resume", "in-the-work-profile"]);
 
@@ -617,7 +612,7 @@ mod tests {
             elsewhere.path().to_str().unwrap().to_string(),
         );
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, &claude_root_for),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &claude_root_for),
             Err(Refusal::NoSession),
             "another root holds no such conversation",
         );
@@ -638,5 +633,90 @@ mod tests {
             ],
         );
         assert!(kept_environment(&[], set).is_empty());
+    }
+
+    fn npm_rules(directory: &str) -> RuleSet {
+        crate::agents::rules::parse(&format!(
+            r#"{{ "rules": {{ "npm-dev": {{
+                "command": ["npm", "run", "dev"],
+                "flags": {{ "--port": "keep" }},
+                "directories": ["{directory}"],
+                "env": ["NODE_ENV"]
+            }} }} }}"#
+        ))
+    }
+
+    fn npm_record(cwd: &str, line: &str) -> ResumeRecord {
+        let mut rec = program_record(cwd, "npm");
+        rec.argv = line.split_whitespace().map(str::to_string).collect();
+        rec
+    }
+
+    #[test]
+    fn a_program_a_user_rule_trusts_comes_back_as_its_command() {
+        let store = store(&[]);
+        let rules = npm_rules(&store.cwd);
+        let mut rec = npm_record(&store.cwd, "/usr/local/bin/npm run dev --port 3000");
+        rec.env.insert("NODE_ENV".to_string(), "development".to_string());
+        let restore = plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root))
+            .expect("the rule trusts it");
+        assert_eq!(restore.program.argv, ["npm", "run", "dev", "--port", "3000"]);
+        assert_eq!(restore.program.env, [("NODE_ENV".to_string(), "development".to_string())]);
+        assert_eq!(restore.cwd, store.cwd);
+    }
+
+    #[test]
+    fn a_command_the_rule_does_not_describe_is_refused() {
+        let store = store(&[]);
+        let rules = npm_rules(&store.cwd);
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", npm_record(&store.cwd, "npm run migrate"))], ZSH, &rules, &at(&store.root)),
+            Err(Refusal::NoRule("npm".to_string())),
+        );
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", npm_record(&store.cwd, "npm run dev --host x"))], ZSH, &rules, &at(&store.root)),
+            Err(Refusal::Flag("--host".to_string())),
+        );
+    }
+
+    #[test]
+    fn a_rule_limited_to_a_directory_refuses_outside_it() {
+        let store = store(&[]);
+        let elsewhere = tempfile::tempdir().unwrap();
+        let rules = npm_rules(elsewhere.path().to_str().unwrap());
+        let refusal = plan_in(
+            "p:a",
+            &[entry("p:a", npm_record(&store.cwd, "npm run dev"))],
+            ZSH,
+            &rules,
+            &at(&store.root),
+        )
+        .expect_err("outside the rule's directory");
+        assert_eq!(refusal, Refusal::Directory(store.cwd.clone()));
+        assert!(refusal.reason().contains(&store.cwd));
+    }
+
+    /// Two tabs running the same trusted command are two commands, not two
+    /// claims on one conversation, so both come back.
+    #[test]
+    fn two_tabs_running_one_user_rule_both_come_back() {
+        let store = store(&[]);
+        let rules = npm_rules(&store.cwd);
+        let mut second = npm_record(&store.cwd, "npm run dev");
+        second.recorded_at += 5_000;
+        let records = [entry("p:a", npm_record(&store.cwd, "npm run dev")), entry("p:b", second)];
+        assert!(plan_in("p:a", &records, ZSH, &rules, &at(&store.root)).is_ok());
+        assert!(plan_in("p:b", &records, ZSH, &rules, &at(&store.root)).is_ok());
+    }
+
+    #[test]
+    fn a_built_in_the_rules_turn_off_is_refused_by_name() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        let rules = crate::agents::rules::parse(r#"{ "defaults": false }"#);
+        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root)).unwrap_err();
+        assert_eq!(refusal, Refusal::Disabled("claude-code".to_string()));
+        assert_eq!(refusal.reason(), "`claude-code` is turned off in resume-rules.json");
     }
 }

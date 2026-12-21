@@ -14,6 +14,11 @@ export type OpenedTab = {
    * tab resumed, and when nothing was asked for.
    */
   resumeRefused?: string
+  /**
+   * What was wrong with `resume-rules.json`, for a tab that asked to come
+   * back while some of the file was being ignored.
+   */
+  resumeWarning?: string
 }
 
 /**

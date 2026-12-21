@@ -78,6 +78,11 @@ pub enum Refusal {
     /// A flag the recipe can promise nothing about, whether it is absent from
     /// the table or listed as refusing.
     Flag(String),
+    /// A plain argument after a user rule's command, which makes it a
+    /// different command from the one the rule describes.
+    Argument(String),
+    /// The recipe exists and the rules file turns it off. Carries its name.
+    Disabled(String),
     /// The directory the program was recorded in is outside every directory
     /// its recipe is limited to. Carries that directory.
     Directory(String),
@@ -104,6 +109,8 @@ impl Refusal {
             Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
             Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
             Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
+            Refusal::Argument(arg) => format!("`{arg}` is not part of the trusted command"),
+            Refusal::Disabled(name) => format!("`{name}` is turned off in resume-rules.json"),
             Refusal::Directory(cwd) => {
                 format!("`{cwd}` is outside the directories this program may come back in")
             }
@@ -126,6 +133,16 @@ impl ResumeRecipe {
     }
 }
 
+/// Where a recipe came from, which decides how much of a command line it may
+/// bring back and whether to ask first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// Compiled in for an agent the registry recognises.
+    BuiltIn,
+    /// Written by the user in the rules file.
+    User,
+}
+
 /// What a record is judged by when its tab is restored, whether the recipe
 /// was compiled in or written by the user. One type, so there is one trust
 /// path for both.
@@ -133,7 +150,10 @@ impl ResumeRecipe {
 pub struct Recipe {
     /// An agent id for a built-in recipe, the rule's key for a user rule.
     pub name: String,
-    /// The argv template, with `SESSION` where the session id goes.
+    pub origin: Origin,
+    /// For a built-in, the argv template, with `SESSION` where the session id
+    /// goes. For a user rule, the exact command prefix, which is also the
+    /// start of what comes back.
     pub template: Vec<String>,
     pub flags: Vec<(String, FlagPolicy)>,
     pub except: Vec<String>,
@@ -142,18 +162,24 @@ pub struct Recipe {
     /// the program may come back in.
     pub directories: Vec<String>,
     pub session: SessionSource,
+    /// Ask in the pane before the program runs again.
+    pub ask: bool,
 }
 
 impl Recipe {
     pub fn built_in(agent_id: &str, recipe: &ResumeRecipe) -> Self {
         Self {
             name: agent_id.to_string(),
+            origin: Origin::BuiltIn,
             template: recipe.template.iter().map(|t| (*t).to_string()).collect(),
             flags: recipe.flags.iter().map(|(f, p)| ((*f).to_string(), *p)).collect(),
             except: recipe.except.iter().map(|e| (*e).to_string()).collect(),
             env_keep: recipe.env_keep.iter().map(|e| (*e).to_string()).collect(),
             directories: Vec::new(),
             session: recipe.session,
+            // Restoring an agent reloads a conversation and waits at its
+            // prompt, so there is nothing to confirm.
+            ask: false,
         }
     }
 
@@ -166,7 +192,10 @@ impl Recipe {
 
     /// The flags of an observed command line that may come back.
     pub fn rebuilt_flags(&self, argv: &[String]) -> Result<Vec<String>, Refusal> {
-        resumable_flags(self, argv)
+        match self.origin {
+            Origin::BuiltIn => resumable_flags(self, argv),
+            Origin::User => rule_flags(self, argv),
+        }
     }
 
     /// Whether `cwd` is somewhere this recipe may bring a program back.
@@ -311,6 +340,68 @@ pub fn resumable_flags(recipe: &impl FlagTable, argv: &[String]) -> Result<Vec<S
         i += 1 + usize::from(value.is_some());
     }
 
+    Ok(kept)
+}
+
+/// The last path segment, for an `argv[0]` that was spelled as a full path.
+pub fn program_name(token: &str) -> &str {
+    token.rsplit('/').next().unwrap_or(token)
+}
+
+/// Whether `argv` starts with exactly `prefix`, `argv[0]` compared by its
+/// last path segment and every other element literally.
+pub fn starts_with_command(argv: &[String], prefix: &[String]) -> bool {
+    let Some((head, rest)) = prefix.split_first() else {
+        return false;
+    };
+    argv.len() >= prefix.len()
+        && program_name(&argv[0]) == head.as_str()
+        && argv[1..prefix.len()] == *rest
+}
+
+/// The flags after a user rule's command prefix that may come back.
+///
+/// Stricter than an agent's recipe, because a user rule can describe any
+/// program: a plain argument after the prefix makes it a different command
+/// rather than a prompt to drop, so a rule for `npm run dev` never brings back
+/// `npm run dev migrate`, and an unlisted flag refuses exactly as it does for
+/// an agent. A bare `--` is a flag like any other here, so it refuses unless
+/// the rule lists it.
+fn rule_flags(recipe: &Recipe, argv: &[String]) -> Result<Vec<String>, Refusal> {
+    if argv.is_empty() {
+        return Err(Refusal::NoProgram);
+    }
+    if !starts_with_command(argv, &recipe.template) {
+        return Err(Refusal::NoRule(program_name(&argv[0]).to_string()));
+    }
+    let mut kept = Vec::new();
+    let mut i = recipe.template.len();
+    while i < argv.len() {
+        let token = argv[i].as_str();
+        if !is_flag(token) {
+            return Err(Refusal::Argument(token.to_string()));
+        }
+        let (name, inline_value) = match token.split_once('=') {
+            Some((name, _)) => (name, true),
+            None => (token, false),
+        };
+        let value = if inline_value {
+            None
+        } else {
+            argv.get(i + 1).map(String::as_str).filter(|next| !next.starts_with('-'))
+        };
+        match recipe.policy(name) {
+            None | Some(FlagPolicy::Refuse) => return Err(Refusal::Flag(name.to_string())),
+            Some(FlagPolicy::Keep) => {
+                kept.push(token.to_string());
+                if let Some(value) = value {
+                    kept.push(value.to_string());
+                }
+            }
+            Some(FlagPolicy::Drop) => {}
+        }
+        i += 1 + usize::from(value.is_some());
+    }
     Ok(kept)
 }
 
@@ -643,5 +734,74 @@ mod tests {
 
         assert_eq!(limited_to(&[link.to_str().unwrap()]).allows_directory(real.to_str().unwrap()), Ok(()));
         assert_eq!(limited_to(&[real.to_str().unwrap()]).allows_directory(link.to_str().unwrap()), Ok(()));
+    }
+
+    fn user_rule(command: &[&str], flags: &[(&str, FlagPolicy)]) -> Recipe {
+        Recipe {
+            name: "npm-dev".to_string(),
+            origin: Origin::User,
+            template: command.iter().map(|c| (*c).to_string()).collect(),
+            flags: flags.iter().map(|(f, p)| ((*f).to_string(), *p)).collect(),
+            except: Vec::new(),
+            env_keep: Vec::new(),
+            directories: Vec::new(),
+            session: SessionSource::None,
+            ask: true,
+        }
+    }
+
+    #[test]
+    fn a_command_prefix_matches_exactly_and_by_program_name() {
+        let prefix: Vec<String> = ["npm", "run", "dev"].iter().map(|s| s.to_string()).collect();
+        assert!(starts_with_command(&argv("npm run dev"), &prefix));
+        assert!(starts_with_command(&argv("/opt/homebrew/bin/npm run dev --port 3000"), &prefix));
+        assert!(!starts_with_command(&argv("npm run migrate"), &prefix));
+        assert!(!starts_with_command(&argv("npm run"), &prefix));
+        assert!(!starts_with_command(&argv("pnpm run dev"), &prefix));
+        assert!(!starts_with_command(&argv("npm run dev"), &[]));
+    }
+
+    /// No positional wildcard: anything plain after the prefix is another
+    /// command, not an argument to drop.
+    #[test]
+    fn a_user_rule_refuses_a_plain_argument_after_its_command() {
+        let rule = user_rule(&["npm", "run", "dev"], &[("--port", FlagPolicy::Keep)]);
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev migrate")),
+            Err(Refusal::Argument("migrate".to_string())),
+        );
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run migrate")),
+            Err(Refusal::NoRule("npm".to_string())),
+        );
+    }
+
+    #[test]
+    fn a_user_rule_applies_its_flag_policies() {
+        let rule = user_rule(
+            &["npm", "run", "dev"],
+            &[("--port", FlagPolicy::Keep), ("--open", FlagPolicy::Drop), ("--prod", FlagPolicy::Refuse)],
+        );
+        assert_eq!(rule.rebuilt_flags(&argv("npm run dev")), Ok(vec![]));
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev --port 3000 --open")),
+            Ok(vec!["--port".to_string(), "3000".to_string()]),
+        );
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev --port=3000")),
+            Ok(vec!["--port=3000".to_string()]),
+        );
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev --prod")),
+            Err(Refusal::Flag("--prod".to_string())),
+        );
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev --host 0.0.0.0")),
+            Err(Refusal::Flag("--host".to_string())),
+        );
+        assert_eq!(
+            rule.rebuilt_flags(&argv("npm run dev -- --port 1")),
+            Err(Refusal::Flag("--".to_string())),
+        );
     }
 }

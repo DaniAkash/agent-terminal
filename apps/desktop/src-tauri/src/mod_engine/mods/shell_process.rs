@@ -416,6 +416,30 @@ struct ProcessEntry {
     memory_kb: u64,
     elapsed_time: String,
     listening_ports: Vec<u16>,
+    /// A resume rule trusts this command line, so it is worth recording in
+    /// full. Absent for everything else, whose record names the program only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    trusted: bool,
+    /// The variables that rule keeps, as this process was started with them.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    kept_env: std::collections::BTreeMap<String, String>,
+}
+
+/// What the resume rules say about one process: whether its command line is
+/// trusted, and if so the values of the variables its rule keeps, read from
+/// the process's own start-time environment and nowhere else.
+fn resume_trust(
+    rules: &crate::agents::rules::RuleSet,
+    pid: u32,
+    command: &str,
+) -> (bool, std::collections::BTreeMap<String, String>) {
+    let argv: Vec<String> = command.split_whitespace().map(str::to_string).collect();
+    let Some(rule) = rules.rule_for_command(&argv, false) else {
+        return (false, Default::default());
+    };
+    let names: Vec<&str> = rule.recipe.env_keep.iter().map(String::as_str).collect();
+    let kept = crate::process_env::initial_env(pid, &names).unwrap_or_default();
+    (true, kept)
 }
 
 /// Scan the processes a tab is running that have been up for at least 2
@@ -496,12 +520,15 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
     let metric_pids: Vec<u32> = raw.iter().map(|p| p.0).collect();
     let ports_map = find_listening_ports_per_pid(&metric_pids, &attribution).await;
 
+    let rules = crate::agents::rules::snapshot();
     let processes: Vec<serde_json::Value> = raw.into_iter()
         .map(|(pid, name, cpu_percent, memory_kb, elapsed_time)| {
             let command = args_map.get(&pid).cloned().unwrap_or_default();
             let listening_ports = ports_map.get(&pid).cloned().unwrap_or_default();
+            let (trusted, kept_env) = resume_trust(&rules, pid, &command);
             serde_json::to_value(ProcessEntry {
                 pid, command, name, cpu_percent, memory_kb, elapsed_time, listening_ports,
+                trusted, kept_env,
             })
             .unwrap_or(serde_json::json!(null))
         })
@@ -846,4 +873,38 @@ async fn find_listening_ports_per_pid(
     }
 
     result
+}
+
+#[cfg(test)]
+mod resume_trust_tests {
+    use super::resume_trust;
+
+    #[test]
+    fn only_a_command_a_rule_trusts_is_marked_and_only_its_names_are_read() {
+        let rules = crate::agents::rules::parse(
+            r#"{ "rules": { "dev": { "command": ["npm", "run", "dev"], "env": ["NODE_ENV"] } } }"#,
+        );
+        let ours = std::process::id();
+        assert_eq!(resume_trust(&rules, ours, "npm run migrate"), (false, Default::default()));
+        let (trusted, kept) = resume_trust(&rules, ours, "npm run dev --port 3000");
+        assert!(trusted);
+        assert!(kept.keys().all(|name| name == "NODE_ENV"), "{kept:?}");
+    }
+
+    #[test]
+    fn an_entry_says_nothing_about_resume_unless_it_is_trusted() {
+        let entry = super::ProcessEntry {
+            pid: 1,
+            command: "vim".to_string(),
+            name: "vim".to_string(),
+            cpu_percent: 0.0,
+            memory_kb: 0,
+            elapsed_time: "00:01".to_string(),
+            listening_ports: Vec::new(),
+            trusted: false,
+            kept_env: Default::default(),
+        };
+        let json = serde_json::to_value(&entry).unwrap();
+        assert!(json.get("trusted").is_none() && json.get("keptEnv").is_none(), "{json}");
+    }
 }

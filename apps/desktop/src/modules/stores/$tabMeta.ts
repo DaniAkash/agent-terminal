@@ -88,6 +88,13 @@ export type ProcessInfo = {
   elapsedTime: string
   /** TCP ports this process is listening on (from lsof). */
   listeningPorts: number[]
+  /**
+   * A resume rule trusts this command line. Decided on the Rust side against
+   * the rules file, so this side never judges trust itself.
+   */
+  trusted?: boolean
+  /** The variables that rule keeps, as this process was started with them. */
+  keptEnv?: Record<string, string>
 }
 
 export type TabMeta = {
