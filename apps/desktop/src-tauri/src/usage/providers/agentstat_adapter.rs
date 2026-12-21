@@ -318,6 +318,8 @@ mod integration_tests {
     }
     #[tokio::test]
     async fn claude_fetch_maps_missing_windows_and_auth_errors() {
+        // The 401 leg clears the process-wide held Claude session as a side effect.
+        let _guard = crate::usage::credentials::CLAUDE_KEYCHAIN_TEST_LOCK.lock().await;
         let fixture = Arc::new(Fixture {
             body: r#"{"five_hour":{"utilization":0,"resets_at":"2027-01-01T00:00:00Z"},"seven_day_sonnet":{"utilization":78.25}}"#,
             status: 200,

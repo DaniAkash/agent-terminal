@@ -255,6 +255,13 @@ pub fn claude_keychain_session() -> Result<(Value, &'static str), CollectionErro
     }
 }
 
+/// The held session is process wide, so tests that mutate it must not overlap. A tokio mutex
+/// rather than a std one: the 401 case is async and would otherwise hold a std guard across an
+/// await, and a panicking test would poison a std lock for every test that followed.
+#[cfg(test)]
+pub(crate) static CLAUDE_KEYCHAIN_TEST_LOCK: tokio::sync::Mutex<()> =
+    tokio::sync::Mutex::const_new(());
+
 /// The session the user granted on their own click, held in memory only for the life of the
 /// process. Never written to disk: the module's contract is that credentials are never saved.
 #[cfg(target_os = "macos")]
