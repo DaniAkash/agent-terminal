@@ -266,7 +266,10 @@ export function restoreTabLabel(
  * deliberate close drops the tab and its record together, and a write queued
  * just before that close must not bring either back.
  */
-export function updateTabResume(tabKey: string, resume: ResumeRecord): void {
+export function updateTabResume(
+  tabKey: string,
+  resume: ResumeRecord | null,
+): void {
   const [projectId, tabId] = tabKey.split(':')
   if (!projectId || !tabId) return
   const projects = $projects.get()
@@ -278,7 +281,9 @@ export function updateTabResume(tabKey: string, resume: ResumeRecord): void {
     if (p.id !== projectId) return p
     return {
       ...p,
-      tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, resume } : t)),
+      tabs: p.tabs.map((t) =>
+        t.id === tabId ? { ...t, resume: resume ?? undefined } : t,
+      ),
     }
   })
   $projects.set(updated)

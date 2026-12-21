@@ -239,6 +239,25 @@ pub struct ResumeRecord {
     /// nobody would remember to write.
     #[serde(rename = "recordedAt")]
     pub recorded_at: u64,
+    /// How the program came to be recorded. Absent for one the process scan
+    /// found, which is every record written before programs could report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<RecordSource>,
+}
+
+/// A record that did not come from the process scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecordSource {
+    /// The program told the terminal how to start it again, over OSC 7577,
+    /// with a report the terminal verified.
+    Reported,
+}
+
+impl ResumeRecord {
+    pub fn is_reported(&self) -> bool {
+        self.source == Some(RecordSource::Reported)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

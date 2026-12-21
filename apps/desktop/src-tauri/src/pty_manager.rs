@@ -128,6 +128,12 @@ struct ReaderCtx {
     /// spawn_pty callers that don't yet have a cache (existing tests,
     /// pre-integration paths) can still work.
     projects_cache: Option<Arc<ProjectsCache>>,
+    /// This pty's Program Resume state, which reports are verified against.
+    program_resume: Arc<Mutex<ResumeState>>,
+    /// The pty's first process, and the shell binary it was started as, so a
+    /// report naming the shell itself as its owner can be refused.
+    first_pid: u32,
+    shell_path: String,
 }
 
 /// Spawns the reader thread that forwards PTY bytes to the frontend.
@@ -247,10 +253,41 @@ fn spawn_reader_thread(
                     // Mods still see raw bytes directly — the hub is
                     // purely a forwarder for subscribers.
                     ctx.mod_handle.on_output(&ctx.tab_id, buf[..n].to_vec());
+
+                    // Here for the same reason as the probe: a report the mod
+                    // engine dropped under burst would never be recorded. After
+                    // the output is forwarded, because accepting a report reads
+                    // the process table.
+                    let change = ctx.program_resume.lock().unwrap().feed(
+                        &buf[..n],
+                        program_resume::Pty { first_pid: ctx.first_pid, shell: &ctx.shell_path },
+                        program_resume::now_secs(),
+                    );
+                    if let Some(change) = change {
+                        emit_program_resume(&ctx, &change);
+                    }
                 }
             }
         }
     });
+}
+
+/// Tells the renderer what the tab's reported program now is, on the same
+/// channel the mods use, so it lands in the tab's metadata like any other
+/// observation.
+fn emit_program_resume(ctx: &ReaderCtx, change: &program_resume::Change) {
+    let data = program_resume::event(change, &crate::agents::rules::snapshot());
+    ctx.app
+        .emit(
+            "mod:event",
+            serde_json::json!({
+                "tabId": ctx.tab_id,
+                "modId": "program_resume",
+                "event": "program_resume",
+                "data": data,
+            }),
+        )
+        .ok();
 }
 
 /// Writes the OSC 7501 capability reply to the PTY master.
@@ -352,7 +389,9 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
     handle.writer = new_writer;
     handle.child = child;
     handle.reader_alive = new_alive.clone();
-    handle.program_resume = Arc::new(Mutex::new(resume_state));
+    let program_resume = Arc::new(Mutex::new(resume_state));
+    handle.program_resume = Arc::clone(&program_resume);
+    let shell_path = handle.shell_path.clone();
     // closing stays whatever it was (false here, since we only respawn on
     // self-exit). Channel arc stays shared so frontend keeps writing into
     // the same xterm.
@@ -371,6 +410,9 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
             cwd_table: ctx.cwd_table.clone(),
             hub: Arc::clone(&ctx.hub),
             projects_cache: ctx.projects_cache.clone(),
+            program_resume,
+            first_pid: new_pid,
+            shell_path,
         },
         new_reader,
     );
@@ -463,6 +505,9 @@ pub fn try_reattach(
     let reader = handle.master.try_clone_reader().map_err(|e| e.to_string())?;
     let channel = handle.channel.clone();
     let closing = handle.closing.clone();
+    let program_resume = Arc::clone(&handle.program_resume);
+    let first_pid = handle.child.process_id().unwrap_or(0);
+    let shell_path = handle.shell_path.clone();
     drop(map);
 
     spawn_reader_thread(
@@ -477,6 +522,9 @@ pub fn try_reattach(
             cwd_table,
             hub,
             projects_cache: None,
+            program_resume,
+            first_pid,
+            shell_path,
         },
         reader,
     );
@@ -773,6 +821,7 @@ pub fn spawn_pty(
     let reader_alive = Arc::new(AtomicBool::new(true));
     let closing = Arc::new(AtomicBool::new(false));
     let respawn_history = Arc::new(Mutex::new(Vec::new()));
+    let program_resume = Arc::new(Mutex::new(resume_state));
 
     // Reset any stale hub state for this tab id before wiring the new
     // session. spawn_pty runs when try_reattach returned NotFound or
@@ -800,10 +849,10 @@ pub fn spawn_pty(
             channel: channel.clone(),
             local_sub_id,
             closing: closing.clone(),
-            shell_path,
+            shell_path: shell_path.clone(),
             spawn_cwd: cwd,
             respawn_history,
-            program_resume: Arc::new(Mutex::new(resume_state)),
+            program_resume: Arc::clone(&program_resume),
         },
     );
 
@@ -819,6 +868,9 @@ pub fn spawn_pty(
             cwd_table,
             hub,
             projects_cache,
+            program_resume,
+            first_pid: shell_pid,
+            shell_path,
         },
         reader,
     );

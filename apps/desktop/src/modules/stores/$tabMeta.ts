@@ -97,6 +97,23 @@ export type ProcessInfo = {
   keptEnv?: Record<string, string>
 }
 
+/**
+ * A program that reported how to start it again over OSC 7577, verified on
+ * the Rust side. `argv` and `env` are present only when the resume rules
+ * trust it, which is decided there and never here.
+ */
+export type ReportedProgram = {
+  pid: number
+  program: string
+  argv?: string[]
+  /** The report's directory, or its owner's when the report arrived. */
+  cwd?: string
+  agentId?: string
+  sessionId?: string
+  env?: Record<string, string>
+  trusted: boolean
+}
+
 export type TabMeta = {
   /** Shell or agent process state — driven by ProcessTrackerMod (OSC 133). */
   status: TabStatus
@@ -145,6 +162,23 @@ export type TabMeta = {
    * Only names a recipe keeps are ever present.
    */
   agentEnv?: Record<string, string>
+  /** The agent process the scan recognised. */
+  agentPid?: number
+  /**
+   * The program in this tab that reported itself over OSC 7577, nearest the
+   * shell when more than one has.
+   */
+  reported?: ReportedProgram
+  /**
+   * The reported program's process has exited. Its record stands until the
+   * scan stops seeing that process too.
+   */
+  reportedGone?: boolean
+  /**
+   * The last program that asked over OSC 7577 to be forgotten, and when.
+   * Nothing the scan sees of that process is recorded afterwards.
+   */
+  resumeCleared?: { pid: number; at: number }
   /**
    * Live process list for this tab — set by ShellProcessMod every 2s. Every
    * direct child of the tab's shell PID is included, agent or not, with a

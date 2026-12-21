@@ -244,6 +244,13 @@ describe('updateTabResume', () => {
     expect(tabsOf()[1]?.resume).toBeUndefined()
   })
 
+  test('a cleared record is removed from its tab', () => {
+    updateTabResume('p1:t1', RECORD)
+    updateTabResume('p1:t1', null)
+    expect(tabsOf()[0]).not.toHaveProperty('resume', RECORD)
+    expect(tabsOf()[0]?.resume).toBeUndefined()
+  })
+
   test('a write that lands after a deliberate close brings nothing back', () => {
     removeTab('p1', 't1')
     updateTabResume('p1:t1', RECORD)

@@ -1,8 +1,9 @@
 import { createTabWriteQueue } from '@/modules/mods/tab-write-queue'
-import { updateTabResume } from '@/modules/stores/$projects'
+import { $projects, updateTabResume } from '@/modules/stores/$projects'
 import {
   $tabMeta,
   type ProcessInfo,
+  type ReportedProgram,
   type TabMeta,
 } from '@/modules/stores/$tabMeta'
 import type { ResumeRecord } from '@/screens/workspace/workspace.types'
@@ -45,22 +46,60 @@ type Observed = {
   program: string
   argv: string[]
   agentId?: string
+  sessionId?: string
   env?: Record<string, string>
+  cwd?: string
+  source?: 'reported'
+}
+
+/**
+ * The tab's reported program, while it still stands. One whose process has
+ * exited stands until the scan stops seeing that process as well: a quit ends
+ * every program at once, and giving way to the scan in that moment would
+ * replace the program's exact command with whatever the scan can rebuild.
+ */
+function standingReport(meta: TabMeta): ReportedProgram | undefined {
+  const reported = meta.reported
+  if (!reported || !meta.reportedGone) return reported
+  const stillSeen =
+    meta.agentPid === reported.pid ||
+    (meta.processes ?? []).some((process) => process.pid === reported.pid)
+  return stillSeen ? reported : undefined
 }
 
 /** What the tab is running, as far as it may be written down. */
 function observed(meta: TabMeta): Observed | undefined {
+  const reported = standingReport(meta)
+  if (reported) {
+    return {
+      program: reported.program,
+      argv: reported.argv ?? [],
+      agentId: reported.agentId,
+      sessionId: reported.sessionId,
+      env: nonEmpty(reported.env),
+      cwd: reported.cwd,
+      source: 'reported',
+    }
+  }
+  // A program that asked to be forgotten is not recorded again from what
+  // the scan still sees of it.
+  const cleared = meta.resumeCleared?.pid
   const agentArgv = tokens(meta.agentCmd)
-  if (meta.agentId && agentArgv.length > 0) {
+  if (
+    meta.agentId &&
+    agentArgv.length > 0 &&
+    (cleared === undefined || meta.agentPid !== cleared)
+  ) {
     return {
       program: basename(agentArgv[0]),
       argv: agentArgv,
       agentId: meta.agentId,
+      sessionId: meta.agentSessionId,
       env: nonEmpty(meta.agentEnv),
     }
   }
   const foreground = foregroundProcess(meta)
-  if (!foreground) return undefined
+  if (!foreground || foreground.pid === cleared) return undefined
   if (!foreground.trusted) return { program: foreground.name, argv: [] }
   return {
     program: foreground.name,
@@ -92,61 +131,104 @@ function observed(meta: TabMeta): Observed | undefined {
  * `sessionId` is absent until the pin settles, which is a second or two after
  * the agent is first seen. The record is rewritten when it arrives, which is
  * why the session is part of what counts as a change.
+ *
+ * A program that reported itself over OSC 7577 is the tab's record while it
+ * stands, ahead of anything the scan sees, because it said exactly how it
+ * comes back. Its command line arrives only if Rust found it trusted, so the
+ * same privacy rule holds for it as for everything else.
  */
 export function resumeRecordFor(
   meta: TabMeta | undefined,
   nowMs: number,
 ): ResumeRecord | null {
-  if (!meta?.cwd) return null
+  if (!meta) return null
   const seen = observed(meta)
   if (!seen) return null
-  const { program, argv, agentId, env } = seen
+  const { program, argv, agentId, sessionId, env, source } = seen
+  const cwd = seen.cwd ?? meta.cwd
+  if (!cwd) return null
   return {
     program,
-    cwd: meta.cwd,
+    cwd,
     ...(argv.length > 0 ? { argv } : {}),
     ...(agentId ? { agentId } : {}),
-    ...(agentId && meta.agentSessionId
-      ? { sessionId: meta.agentSessionId }
-      : {}),
+    ...(agentId && sessionId ? { sessionId } : {}),
     ...(env ? { env } : {}),
+    ...(source ? { source } : {}),
     recordedAt: nowMs,
   }
+}
+
+/**
+ * Everything but the timestamp, so a re-report of the same program does not
+ * queue a write whose only change is the clock.
+ */
+function changeKey(record: ResumeRecord): string {
+  return [
+    record.program,
+    record.agentId ?? '',
+    record.cwd,
+    record.sessionId ?? '',
+    record.source ?? '',
+    ...Object.entries(record.env ?? {}).flat(),
+    ...(record.argv ?? []),
+  ].join('\u0000')
+}
+
+/** The record on disk for a tab, as `$projects` holds it. */
+function storedRecord(tabKey: string): ResumeRecord | undefined {
+  const [projectId, tabId] = tabKey.split(':')
+  return $projects
+    .get()
+    .find((p) => p.id === projectId)
+    ?.tabs.find((t) => t.id === tabId)?.resume
 }
 
 /**
  * Writes down what each tab is running, so a tab that never got to close can
  * be put back.
  *
- * Nothing here ever clears a record. The tab owns it, so closing the tab takes
- * the record with it, and a deliberate close is the one ending after which a
- * tab must not come back. Every other ending has to keep it, including the one
- * that looks most like a reason to clear: a quit tears the pty down, which the
- * process scan reports as the agent going away, so clearing on that report
- * would make a normal restart the single case that never resumes.
+ * A record is cleared only when a program that reported itself over OSC 7577
+ * asks to be forgotten, and only a record that program reported. Otherwise
+ * the tab owns it, so closing the tab takes the record with it, and a
+ * deliberate close is the one ending after which a tab must not come back.
+ * Every other ending has to keep it, including the one that looks most like
+ * a reason to clear: a quit tears the pty down, which the process scan
+ * reports as the agent going away, so clearing on that report would make a
+ * normal restart the single case that never resumes.
  *
  * Called once in main.tsx bootstrap, after startModListener().
  */
 export function startResumePersist(): void {
   const lastSeen = new Map<string, string>()
-  const queue = createTabWriteQueue<ResumeRecord>(DEBOUNCE_MS, updateTabResume)
+  const lastQueued = new Map<string, ResumeRecord>()
+  const lastCleared = new Map<string, number>()
+  const queue = createTabWriteQueue<ResumeRecord | null>(
+    DEBOUNCE_MS,
+    updateTabResume,
+  )
+
+  /** Forget a reported record whose program asked to be forgotten. */
+  const clearIfAsked = (tabKey: string, meta: TabMeta) => {
+    const cleared = meta.resumeCleared
+    if (!cleared || lastCleared.get(tabKey) === cleared.at) return
+    lastCleared.set(tabKey, cleared.at)
+    const current = lastQueued.get(tabKey) ?? storedRecord(tabKey)
+    if (current?.source !== 'reported') return
+    lastSeen.delete(tabKey)
+    lastQueued.delete(tabKey)
+    queue(tabKey, null)
+  }
 
   $tabMeta.subscribe((allMeta) => {
     for (const [tabKey, meta] of Object.entries(allMeta)) {
+      clearIfAsked(tabKey, meta)
       const record = resumeRecordFor(meta, Date.now())
       if (!record) continue
-      // Everything but the timestamp, so a re-report of the same program does
-      // not queue a write whose only change is the clock.
-      const seen = [
-        record.program,
-        record.agentId ?? '',
-        record.cwd,
-        record.sessionId ?? '',
-        ...Object.entries(record.env ?? {}).flat(),
-        ...(record.argv ?? []),
-      ].join('\u0000')
+      const seen = changeKey(record)
       if (lastSeen.get(tabKey) === seen) continue
       lastSeen.set(tabKey, seen)
+      lastQueued.set(tabKey, record)
       queue(tabKey, record)
     }
   })

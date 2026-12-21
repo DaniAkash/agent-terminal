@@ -215,6 +215,7 @@ mod tests {
             session_id: None,
             env: Default::default(),
             recorded_at: 1_765_000_000_000,
+            source: None,
         }
     }
 
@@ -229,6 +230,7 @@ mod tests {
             session_id: None,
             env: Default::default(),
             recorded_at: 1_765_000_000_000,
+            source: None,
         }
     }
 
@@ -678,6 +680,30 @@ mod tests {
         assert_eq!(
             plan_in("p:a", &[entry("p:a", npm_record(&store.cwd, "npm run dev --host x"))], ZSH, &rules, &at(&store.root)),
             Err(Refusal::Flag("--host".to_string())),
+        );
+    }
+
+    /// A rule that does not detect brings back what a program reported, and
+    /// only that: the same command line found by the scan stays a shell.
+    /// Each element comes back as one argument, spaces and all.
+    #[test]
+    fn a_reported_program_comes_back_through_a_rule_that_does_not_detect() {
+        let store = store(&[]);
+        let rules = crate::agents::rules::parse(
+            r#"{ "rules": { "nvim": { "command": ["nvim"], "detect": false, "flags": { "-S": "keep" } } } }"#,
+        );
+        let mut rec = program_record(&store.cwd, "nvim");
+        rec.argv = vec!["/opt/bin/nvim".to_string(), "-S".to_string(), "/state/a session.vim".to_string()];
+        rec.source = Some(crate::projects_cache::RecordSource::Reported);
+        let restore = plan_in("p:a", &[entry("p:a", rec.clone())], ZSH, &rules, &at(&store.root))
+            .expect("the rule trusts a reported nvim");
+        assert_eq!(restore.program.argv, ["nvim", "-S", "/state/a session.vim"]);
+        assert!(restore.program.ask.is_some(), "a user rule asks first");
+
+        rec.source = None;
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root)),
+            Err(Refusal::NoRule("nvim".to_string())),
         );
     }
 

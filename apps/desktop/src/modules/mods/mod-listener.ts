@@ -6,6 +6,7 @@ import {
   clearTabMeta,
   type GitInfo,
   type ProcessInfo,
+  type ReportedProgram,
   type TabStatus,
   type TabType,
   updateTabMeta,
@@ -60,6 +61,30 @@ export async function startModListener(): Promise<() => void> {
   })
 }
 
+type ProgramResumeChange =
+  | { state: 'record'; reported: ReportedProgram }
+  | { state: 'cleared'; pid: number }
+  | { state: 'gone' }
+
+/** What a verified OSC 7577 report, or its owner exiting, did to a tab. */
+function applyProgramResume(tabId: string, change: ProgramResumeChange): void {
+  if (change.state === 'record') {
+    updateTabMeta(tabId, {
+      reported: change.reported,
+      reportedGone: undefined,
+      resumeCleared: undefined,
+    })
+  } else if (change.state === 'cleared') {
+    updateTabMeta(tabId, {
+      reported: undefined,
+      reportedGone: undefined,
+      resumeCleared: { pid: change.pid, at: Date.now() },
+    })
+  } else {
+    updateTabMeta(tabId, { reportedGone: true })
+  }
+}
+
 function dispatch({
   tabId,
   modId: _modId,
@@ -93,12 +118,14 @@ function dispatch({
         display_name: agentDisplayName,
         cmd,
         env: agentEnv,
+        pid: agentPid,
       } = data as {
         type: TabType
         agent_id?: string
         display_name?: string
         cmd?: string
         env?: Record<string, string>
+        pid?: number
       }
       if (type === 'shell') {
         updateTabMeta(tabId, {
@@ -108,6 +135,7 @@ function dispatch({
           agentCmd: undefined,
           agentSessionId: undefined,
           agentEnv: undefined,
+          agentPid: undefined,
           // Clear hook-driven state when the agent process exits.
           agentState: undefined,
           agentMessage: undefined,
@@ -122,6 +150,7 @@ function dispatch({
           agentDisplayName,
           agentCmd: cmd,
           agentEnv,
+          agentPid,
         })
       }
       break
@@ -129,6 +158,10 @@ function dispatch({
     case 'agent_session': {
       const { session_id: agentSessionId } = data as { session_id: string }
       updateTabMeta(tabId, { agentSessionId })
+      break
+    }
+    case 'program_resume': {
+      applyProgramResume(tabId, data as ProgramResumeChange)
       break
     }
     case 'cwd_changed': {

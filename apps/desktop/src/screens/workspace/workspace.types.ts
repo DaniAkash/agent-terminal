@@ -46,6 +46,11 @@ export type ResumeRecord = {
    * nobody would remember to write.
    */
   recordedAt: number
+  /**
+   * `reported` when the program told the terminal how to start it again over
+   * OSC 7577. Absent for a program the process scan found.
+   */
+  source?: 'reported'
 }
 
 export type Tab = {

@@ -42,6 +42,7 @@ impl Mod for AgentIdentityMod {
                 "display_name": profile.display_name,
                 "cmd": cmd,
                 "env": env,
+                "pid": pid,
             }),
         );
     }

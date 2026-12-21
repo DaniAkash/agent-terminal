@@ -106,7 +106,9 @@ impl RuleSet {
     ///
     /// A recognised agent is judged by its built-in recipe while that is on.
     /// Anything else, including an agent whose built-in recipe is off or
-    /// missing, is judged by the user rule its command line starts with.
+    /// missing, is judged by the user rule its command line starts with. A
+    /// rule that does not detect is considered only for a record the program
+    /// reported itself.
     pub fn recipe_for(&self, record: &ResumeRecord) -> Result<Recipe, Refusal> {
         let mut turned_off = None;
         if let Some(agent) = record.agent_id.as_deref() {
@@ -117,7 +119,7 @@ impl RuleSet {
                 turned_off = Some(agent);
             }
         }
-        if let Some(rule) = self.rule_for_command(&record.argv, false) {
+        if let Some(rule) = self.rule_for_command(&record.argv, record.is_reported()) {
             return Ok(rule.recipe.clone());
         }
         match (record.agent_id.as_deref(), turned_off) {
@@ -434,6 +436,7 @@ mod tests {
             session_id: None,
             env: Default::default(),
             recorded_at: 1,
+            source: None,
         }
     }
 
@@ -666,6 +669,55 @@ mod tests {
             assert_eq!(scan, restore, "{line}");
             assert_eq!(scan, written, "{line}");
         }
+    }
+
+    /// The same three questions for a program that reported itself: what
+    /// the reader tells the renderer, what restore judges it by, and what
+    /// the writer keeps of the record the renderer builds from it. A rule
+    /// that does not detect is in play here and nowhere else.
+    #[test]
+    fn the_reader_the_writer_and_restore_never_disagree_about_a_reported_program() {
+        let set = parse(
+            r#"{ "rules": {
+                "npm-dev": { "command": ["npm", "run", "dev"], "env": ["NODE_ENV"] },
+                "srv": { "command": ["srv"], "detect": false, "flags": { "--port": "keep" } }
+            } }"#,
+        );
+        assert_eq!(set.errors, Vec::<String>::new());
+        let env = |_: u32, names: &[&str]| -> Option<std::collections::BTreeMap<String, String>> {
+            Some(names.iter().map(|n| ((*n).to_string(), "kept".to_string())).collect())
+        };
+        for (line, expected) in [
+            ("npm run dev", true),
+            ("/opt/bin/npm run dev --port 3000", true),
+            ("srv", true),
+            ("srv --port 8080", true),
+            ("npm run migrate", false),
+            ("psql postgres://user:secret@host/db", false),
+            ("claude", true),
+            ("codex resume 019b0000-0000-7000-8000-000000000000", true),
+        ] {
+            let argv: Vec<&str> = line.split_whitespace().collect();
+            let record = crate::program_resume::Record::reported_by(42, &argv, "/work");
+            let told = crate::program_resume::reported(&record, &set, env);
+            assert_eq!(told.trusted, expected, "{line}");
+            assert_eq!(!told.argv.is_empty(), told.trusted, "{line}: argv only when trusted");
+            assert!(told.trusted || told.env.is_empty(), "{line}: nothing kept when untrusted");
+
+            let mut judged = crate::program_resume::as_resume_record(&record);
+            assert!(judged.is_reported());
+            let restore = set.recipe_for(&judged).is_ok();
+            judged.argv = told.argv.clone();
+            judged.env = told.env.clone();
+            let written = redacted(&set, serde_json::to_value(&judged).unwrap());
+            assert_eq!(told.trusted, restore, "{line}");
+            assert_eq!(told.trusted, written.get("argv").is_some(), "{line}");
+            assert_eq!(written["source"], "reported", "{line}");
+        }
+        // The same command line found by the scan is not trusted by a rule
+        // that does not detect.
+        assert!(!set.trusts_command(&argv("srv")));
+        assert!(set.recipe_for(&record("srv", None)).is_err());
     }
 
     #[test]
