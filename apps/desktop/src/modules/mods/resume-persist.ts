@@ -152,7 +152,7 @@ export function resumeRecordFor(
     cwd,
     ...(argv.length > 0 ? { argv } : {}),
     ...(agentId ? { agentId } : {}),
-    ...(agentId && sessionId ? { sessionId } : {}),
+    ...(sessionId ? { sessionId } : {}),
     ...(env ? { env } : {}),
     ...(source ? { source } : {}),
     recordedAt: nowMs,

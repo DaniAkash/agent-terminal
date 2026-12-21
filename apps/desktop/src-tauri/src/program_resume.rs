@@ -739,6 +739,11 @@ pub fn reported(
 ) -> Reported {
     let judged = as_resume_record(record);
     let recipe = rules.recipe_for(&judged).ok();
+    let session_id = recipe
+        .as_ref()
+        .filter(|r| r.session == crate::agents::SessionSource::Reported)
+        .and_then(|r| crate::agents::reported::session_and_flags(r, &judged.argv).ok())
+        .map(|(session, _)| session);
     let env = recipe
         .as_ref()
         .map(|recipe| {
@@ -752,7 +757,7 @@ pub fn reported(
         argv: if recipe.is_some() { judged.argv } else { Vec::new() },
         cwd: record.cwd.clone(),
         agent_id: judged.agent_id,
-        session_id: None,
+        session_id,
         env,
         trusted: recipe.is_some(),
     }

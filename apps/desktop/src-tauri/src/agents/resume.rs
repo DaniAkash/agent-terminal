@@ -31,6 +31,8 @@ pub enum SessionSource {
     /// `$CLAUDE_CONFIG_DIR` or `~/.claude`, then `projects/<slugged cwd>/`,
     /// where each `.jsonl` is named after the session it holds.
     ClaudeProjectDir,
+    /// The agent named it in the command it reported over OSC 7577.
+    Reported,
 }
 
 /// Everything needed to turn an observed command line back into a runnable one.
@@ -183,6 +185,21 @@ impl Recipe {
         }
     }
 
+    /// The recipe for an agent that reported its own command.
+    pub fn reported(recipe: &super::reported::ReportedRecipe) -> Self {
+        Self {
+            name: recipe.name.to_string(),
+            origin: Origin::BuiltIn,
+            template: recipe.template.iter().map(|t| (*t).to_string()).collect(),
+            flags: recipe.flags.iter().map(|(f, p)| ((*f).to_string(), *p)).collect(),
+            except: Vec::new(),
+            env_keep: recipe.env_keep.iter().map(|e| (*e).to_string()).collect(),
+            directories: Vec::new(),
+            session: SessionSource::Reported,
+            ask: false,
+        }
+    }
+
     pub fn policy(&self, flag: &str) -> Option<FlagPolicy> {
         self.flags
             .iter()
@@ -192,6 +209,9 @@ impl Recipe {
 
     /// The flags of an observed command line that may come back.
     pub fn rebuilt_flags(&self, argv: &[String]) -> Result<Vec<String>, Refusal> {
+        if self.session == SessionSource::Reported {
+            return super::reported::session_and_flags(self, argv).map(|(_, flags)| flags);
+        }
         match self.origin {
             Origin::BuiltIn => resumable_flags(self, argv),
             Origin::User => rule_flags(self, argv),

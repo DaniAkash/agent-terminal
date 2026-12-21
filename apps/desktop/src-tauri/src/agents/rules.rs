@@ -111,12 +111,20 @@ impl RuleSet {
     /// reported itself.
     pub fn recipe_for(&self, record: &ResumeRecord) -> Result<Recipe, Refusal> {
         let mut turned_off = None;
+        if record.is_reported() {
+            if let Some(reported) = super::reported::for_argv(&record.argv) {
+                if self.built_in_on(reported.name) {
+                    return Ok(Recipe::reported(reported));
+                }
+                turned_off = Some(reported.name);
+            }
+        }
         if let Some(agent) = record.agent_id.as_deref() {
             if let Some(recipe) = super::by_id(agent).and_then(|p| p.resume.as_ref()) {
-                if self.built_in_on(agent) {
+                if self.built_in_on(agent) && turned_off.is_none() {
                     return Ok(Recipe::built_in(agent, recipe));
                 }
-                turned_off = Some(agent);
+                turned_off = turned_off.or(Some(agent));
             }
         }
         if let Some(rule) = self.rule_for_command(&record.argv, record.is_reported()) {
@@ -205,7 +213,8 @@ pub fn parse(text: &str) -> RuleSet {
 
     let mut set = RuleSet { defaults, ..RuleSet::default() };
     for (name, value) in entries {
-        let is_built_in = super::by_id(&name).is_some_and(|p| p.resume.is_some());
+        let is_built_in = super::by_id(&name).is_some_and(|p| p.resume.is_some())
+            || super::reported::by_name(&name).is_some();
         match (is_built_in, value) {
             (true, Value::Bool(on)) => {
                 set.built_ins.insert(name, on);
@@ -696,6 +705,7 @@ mod tests {
             ("psql postgres://user:secret@host/db", false),
             ("claude", true),
             ("codex resume 019b0000-0000-7000-8000-000000000000", true),
+            ("crush --session 3f2c0000-0000-4000-8000-000000000000", true),
         ] {
             let argv: Vec<&str> = line.split_whitespace().collect();
             let record = crate::program_resume::Record::reported_by(42, &argv, "/work");
@@ -703,6 +713,9 @@ mod tests {
             assert_eq!(told.trusted, expected, "{line}");
             assert_eq!(!told.argv.is_empty(), told.trusted, "{line}: argv only when trusted");
             assert!(told.trusted || told.env.is_empty(), "{line}: nothing kept when untrusted");
+            if matches!(told.program.as_str(), "codex" | "crush") {
+                assert_eq!(told.session_id.as_deref(), argv.last().copied(), "{line}: the session it reported");
+            }
 
             let mut judged = crate::program_resume::as_resume_record(&record);
             assert!(judged.is_reported());

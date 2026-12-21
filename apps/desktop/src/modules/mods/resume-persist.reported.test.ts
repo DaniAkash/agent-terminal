@@ -43,6 +43,7 @@ describe('resumeRecordFor, for a program that reported itself', () => {
     argv: ['/opt/bin/codex', 'resume', '019b0000-0000-7000-8000-000000000000'],
     cwd: '/work/repo',
     agentId: 'codex',
+    sessionId: '019b0000-0000-7000-8000-000000000000',
     trusted: true,
   }
 
@@ -60,6 +61,7 @@ describe('resumeRecordFor, for a program that reported itself', () => {
       argv: codex.argv,
       cwd: '/work/repo',
       agentId: 'codex',
+      sessionId: '019b0000-0000-7000-8000-000000000000',
       source: 'reported',
       recordedAt: NOW,
     })

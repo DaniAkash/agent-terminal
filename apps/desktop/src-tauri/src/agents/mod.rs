@@ -26,6 +26,7 @@ pub mod kimi;
 pub mod mastracode;
 pub mod opencode;
 pub mod restore;
+pub mod reported;
 pub mod resume;
 pub mod rules;
 pub mod session;

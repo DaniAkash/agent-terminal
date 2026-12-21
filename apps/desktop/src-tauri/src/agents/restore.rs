@@ -151,6 +151,31 @@ fn plan_in(
             claim_session(tab_id, &claims)?;
             None
         }
+        SessionSource::Reported => {
+            let (session, _) = super::reported::session_and_flags(&recipe, &record.argv)?;
+            // Two tabs that reported the same session would both reopen it,
+            // so the one that was running more recently takes it.
+            let resolved: Vec<(String, String, u64)> = records
+                .iter()
+                .filter(|entry| entry.record.is_reported())
+                .filter(|entry| rules.recipe_for(&entry.record).is_ok_and(|r| r.name == recipe.name))
+                .filter_map(|entry| {
+                    super::reported::session_and_flags(&recipe, &entry.record.argv)
+                        .ok()
+                        .map(|(id, _)| (entry.tab_id.clone(), id, entry.record.recorded_at))
+                })
+                .collect();
+            let claims: Vec<SessionClaim<'_>> = resolved
+                .iter()
+                .map(|(tab, id, at)| SessionClaim {
+                    tab_id: tab,
+                    session_id: id,
+                    recorded_at: *at,
+                })
+                .collect();
+            claim_session(tab_id, &claims)?;
+            Some(session)
+        }
         SessionSource::ClaudeProjectDir => {
             let root = claude_root(record).ok_or(Refusal::NoSession)?;
             let session = resolve_session(&root, &cwd, record.session_id.as_deref())?;
@@ -705,6 +730,80 @@ mod tests {
             plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root)),
             Err(Refusal::NoRule("nvim".to_string())),
         );
+    }
+
+    const CODEX_ID: &str = "019b0000-0000-7000-8000-000000000000";
+
+    fn reported(cwd: &str, line: &str) -> ResumeRecord {
+        let mut rec = program_record(cwd, line.split_whitespace().next().unwrap().rsplit('/').next().unwrap());
+        rec.argv = line.split_whitespace().map(str::to_string).collect();
+        rec.agent_id = crate::agents::by_process_name(&rec.program).map(|p| p.id.to_string());
+        rec.source = Some(crate::projects_cache::RecordSource::Reported);
+        rec
+    }
+
+    /// The gap this closes: codex found by the scan reopens whatever was
+    /// newest in its directory, and codex that reported comes back in the
+    /// exact conversation, by name on `PATH` rather than at the path of the
+    /// build that reported it.
+    #[test]
+    fn codex_that_reported_comes_back_in_its_own_session() {
+        let store = store(&[]);
+        let line = format!("/opt/codex/0.177.4/bin/codex resume {CODEX_ID} --no-daemon");
+        let restore = plan_in("p:a", &[entry("p:a", reported(&store.cwd, &line))], ZSH, &RuleSet::default(), &at(&store.root))
+            .expect("codex reported itself");
+        assert_eq!(restore.program.argv, ["codex", "resume", CODEX_ID, "--no-daemon"]);
+        assert_eq!(restore.program.ask, None, "an agent never asks");
+
+        let mut scanned = reported(&store.cwd, "codex");
+        scanned.source = None;
+        let restore = plan_in("p:a", &[entry("p:a", scanned)], ZSH, &RuleSet::default(), &at(&store.root))
+            .expect("the scan recipe still applies");
+        assert_eq!(restore.program.argv, ["codex", "resume", "--last"]);
+    }
+
+    #[test]
+    fn an_agent_outside_the_registry_comes_back_from_its_report() {
+        let store = store(&[]);
+        let rec = reported(&store.cwd, &format!("crush --session {CODEX_ID}"));
+        assert_eq!(rec.agent_id, None);
+        let restore = plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).unwrap();
+        assert_eq!(restore.program.argv, ["crush", "--session", CODEX_ID]);
+    }
+
+    #[test]
+    fn two_tabs_that_reported_one_session_do_not_both_reopen_it() {
+        let store = store(&[]);
+        let line = format!("codex resume {CODEX_ID}");
+        let mut older = reported(&store.cwd, &line);
+        older.recorded_at -= 1000;
+        let records = [entry("p:a", older), entry("p:b", reported(&store.cwd, &line))];
+        assert!(plan_in("p:b", &records, ZSH, &RuleSet::default(), &at(&store.root)).is_ok());
+        assert_eq!(
+            plan_in("p:a", &records, ZSH, &RuleSet::default(), &at(&store.root)),
+            Err(Refusal::SessionTaken("p:b".to_string())),
+        );
+    }
+
+    /// One name turns off both ways codex comes back, and a reported agent
+    /// can be turned off like any built-in.
+    #[test]
+    fn a_reported_built_in_is_turned_off_by_its_name() {
+        let store = store(&[]);
+        let off = crate::agents::rules::parse(r#"{ "rules": { "codex": false, "crush": false } }"#);
+        assert_eq!(off.errors, Vec::<String>::new());
+        let codex = reported(&store.cwd, &format!("codex resume {CODEX_ID}"));
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", codex)], ZSH, &off, &at(&store.root)),
+            Err(Refusal::Disabled("codex".to_string())),
+        );
+        let crush = reported(&store.cwd, &format!("crush --session {CODEX_ID}"));
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", crush)], ZSH, &off, &at(&store.root)),
+            Err(Refusal::Disabled("crush".to_string())),
+        );
+        let redefined = crate::agents::rules::parse(r#"{ "rules": { "pi": { "command": ["pi"] } } }"#);
+        assert_eq!(redefined.errors.len(), 1, "a reported built-in cannot be redefined as a user rule");
     }
 
     #[test]
