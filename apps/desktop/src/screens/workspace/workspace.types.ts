@@ -75,8 +75,8 @@ export type Tab = {
   /**
    * Come back at launch rather than when the tab is first opened. Off by
    * default, because the lazy path costs nothing: a pane is mounted the first
-   * time a tab is visited anyway. On for the program whose whole job is to
-   * hold a port open, where waiting to be noticed means the port stays down.
+   * time a tab is visited anyway. On for an agent tab that should be back and
+   * ready before anyone goes looking for it.
    */
   resumeEager?: boolean
 }
