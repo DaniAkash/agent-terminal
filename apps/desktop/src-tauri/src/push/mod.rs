@@ -188,6 +188,11 @@ struct Inner {
     live: HashMap<String, AgentNotifyState>,
     budget: RateBudget,
     last_tick_wall: i64,
+    /// Tabs armed while the paired-device store was still loading. Their
+    /// recipients are filled in on the first tick after it settles;
+    /// resolving them against the empty map seen mid-load would drop
+    /// every one of them as having no devices.
+    unresolved: HashSet<String>,
 }
 
 impl PushService {
@@ -202,6 +207,7 @@ impl PushService {
                 live: HashMap::new(),
                 budget: RateBudget::default(),
                 last_tick_wall: now_wall(),
+                unresolved: HashSet::new(),
             }),
             client: expo_client(),
         });
@@ -243,16 +249,25 @@ impl PushService {
             body,
             updates,
         } = req;
-        let recipients: HashSet<String> = self
-            .tokens
-            .with_push_tokens()
-            .into_iter()
-            .map(|d| d.id)
-            .collect();
-        if recipients.is_empty() {
+        let settled = self.tokens.is_settled();
+        let recipients: HashSet<String> = if settled {
+            self.tokens
+                .with_push_tokens()
+                .into_iter()
+                .map(|d| d.id)
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        if settled && recipients.is_empty() {
             return;
         }
         let mut inner = self.inner.lock().unwrap();
+        if settled {
+            inner.unresolved.remove(composite_tab_id);
+        } else {
+            inner.unresolved.insert(composite_tab_id.to_string());
+        }
         if inner.pending.contains_key(composite_tab_id) {
             log_outcome(composite_tab_id, "all", &Outcome::Cancelled(CancelReason::Superseded));
         }
@@ -284,7 +299,10 @@ impl PushService {
     }
 
     pub fn cancel(&self, tab: &str, why: CancelReason) {
-        let removed = self.inner.lock().unwrap().pending.remove(tab);
+        let mut inner = self.inner.lock().unwrap();
+        inner.unresolved.remove(tab);
+        let removed = inner.pending.remove(tab);
+        drop(inner);
         if removed.is_some() {
             log_outcome(tab, "all", &Outcome::Cancelled(why));
         }
@@ -296,6 +314,7 @@ impl PushService {
         let mut inner = self.inner.lock().unwrap();
         let had = inner.pending.remove(tab).is_some();
         inner.live.remove(tab);
+        inner.unresolved.remove(tab);
         drop(inner);
         if had {
             log_outcome(tab, "all", &Outcome::Cancelled(CancelReason::TabClosed));
@@ -314,10 +333,15 @@ impl PushService {
             .any(|d| d.id == device_id);
         if !still_registered {
             inner.budget.forget_device(device_id);
-            for p in inner.pending.values_mut() {
+            let Inner {
+                pending,
+                unresolved,
+                ..
+            } = &mut *inner;
+            for p in pending.values_mut() {
                 p.remaining.remove(device_id);
             }
-            inner.pending.retain(|_, p| !p.remaining.is_empty());
+            pending.retain(|tab, p| !p.remaining.is_empty() || unresolved.contains(tab));
         }
     }
 
@@ -337,6 +361,11 @@ impl PushService {
     }
 
     async fn tick(self: Arc<Self>) {
+        if !self.tokens.is_settled() {
+            let mut inner = self.inner.lock().unwrap();
+            note_wall_clock(&mut inner, now_wall());
+            return;
+        }
         let due: Vec<(Pending, DevicePrefs)> = {
             let prefs: HashMap<String, DevicePrefs> = self
                 .tokens
@@ -361,17 +390,13 @@ impl PushService {
             let now = Instant::now();
             let wall = now_wall();
             let mut inner = self.inner.lock().unwrap();
+            note_wall_clock(&mut inner, wall);
 
-            // Sleep-wake detection. `Instant` stands still while the Mac
-            // sleeps, so a deadline set before a three hour nap still has
-            // its full remaining time on wake. Give the user who just
-            // opened the lid a moment to see the banner first.
-            if wall.saturating_sub(inner.last_tick_wall) > WAKE_JUMP.as_millis() as i64 {
-                for p in inner.pending.values_mut() {
-                    p.wake_grace += POST_WAKE_GRACE;
+            for tab in std::mem::take(&mut inner.unresolved) {
+                if let Some(p) = inner.pending.get_mut(&tab) {
+                    p.remaining = prefs.keys().cloned().collect();
                 }
             }
-            inner.last_tick_wall = wall;
 
             if prefs.is_empty() {
                 for tab in inner.pending.keys().cloned().collect::<Vec<_>>() {
@@ -543,6 +568,19 @@ pub fn clamp_delay(seconds: u32) -> u32 {
     seconds.clamp(DELAY_MIN_SECONDS, DELAY_MAX_SECONDS)
 }
 
+/// Sleep-wake detection. `Instant` stands still while the Mac sleeps, so
+/// a deadline set before a three hour nap still has its full remaining
+/// time on wake. Give the user who just opened the lid a moment to see the
+/// banner first.
+fn note_wall_clock(inner: &mut Inner, wall: i64) {
+    if wall.saturating_sub(inner.last_tick_wall) > WAKE_JUMP.as_millis() as i64 {
+        for p in inner.pending.values_mut() {
+            p.wake_grace += POST_WAKE_GRACE;
+        }
+    }
+    inner.last_tick_wall = wall;
+}
+
 fn now_wall() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -571,5 +609,77 @@ mod tests {
         assert_eq!(state_slug(AgentNotifyState::InProgress), "in-progress");
         assert_eq!(state_slug(AgentNotifyState::Completed), "completed");
         assert_eq!(state_slug(AgentNotifyState::Error), "error");
+    }
+
+    use crate::pairing::test_support::{one_push_device_blob, FakeStore};
+
+    fn service_with(tokens: Arc<PairedTokens>) -> Arc<PushService> {
+        Arc::new(PushService {
+            tokens,
+            inner: Mutex::new(Inner {
+                pending: HashMap::new(),
+                live: HashMap::new(),
+                budget: RateBudget::default(),
+                last_tick_wall: now_wall(),
+                unresolved: HashSet::new(),
+            }),
+            client: expo_client(),
+        })
+    }
+
+    fn arm(svc: &PushService, tab: &str) {
+        svc.note_state(tab, AgentNotifyState::Awaiting);
+        svc.schedule(ScheduleRequest {
+            composite_tab_id: tab,
+            project_id: "project",
+            tab_id_in_project: "tab",
+            agent_id: "claude",
+            state: AgentNotifyState::Awaiting,
+            kind: None,
+            title: "Needs input",
+            subtitle: "Claude",
+            body: "Waiting",
+            updates: 1,
+        });
+    }
+
+    fn lazy_tokens(store: Arc<FakeStore>, marker: Option<&str>) -> (tempfile::TempDir, Arc<PairedTokens>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paired-devices");
+        if let Some(body) = marker {
+            std::fs::write(&path, body).unwrap();
+        }
+        (dir, Arc::new(PairedTokens::with_store(store, path)))
+    }
+
+    #[tokio::test]
+    async fn an_escalation_armed_while_paired_devices_load_waits_for_them() {
+        let (blob, device_id) = one_push_device_blob();
+        let (_dir, tokens) = lazy_tokens(FakeStore::with_blob(Some(&blob)), None);
+        let svc = service_with(tokens.clone());
+
+        arm(&svc, "p:t");
+        svc.clone().tick().await;
+        assert!(svc.inner.lock().unwrap().pending.contains_key("p:t"));
+
+        tokens.load_now();
+        svc.clone().tick().await;
+
+        let inner = svc.inner.lock().unwrap();
+        assert_eq!(inner.pending["p:t"].remaining, HashSet::from([device_id]));
+        assert!(inner.unresolved.is_empty());
+    }
+
+    #[tokio::test]
+    async fn nobody_paired_arms_nothing_and_reads_nothing() {
+        let store = FakeStore::with_blob(None);
+        let (_dir, tokens) = lazy_tokens(store.clone(), Some("none"));
+        let svc = service_with(tokens);
+
+        arm(&svc, "p:t");
+        svc.clone().tick().await;
+
+        assert!(svc.inner.lock().unwrap().pending.is_empty());
+        assert_eq!(store.reads(), 0);
     }
 }
