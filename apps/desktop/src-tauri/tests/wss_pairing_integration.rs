@@ -569,6 +569,7 @@ async fn an_out_of_range_delay_is_clamped_not_rejected() {
 struct FakeStore {
     blob: Mutex<Option<String>>,
     read_delay: Duration,
+    fail_reads: std::sync::atomic::AtomicBool,
     reads: std::sync::atomic::AtomicUsize,
     writes: std::sync::atomic::AtomicUsize,
 }
@@ -577,6 +578,9 @@ impl SecretStore for FakeStore {
     fn read(&self) -> anyhow::Result<Option<String>> {
         self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         std::thread::sleep(self.read_delay);
+        if self.fail_reads.load(std::sync::atomic::Ordering::SeqCst) {
+            anyhow::bail!("user canceled the keychain prompt");
+        }
         Ok(self.blob.lock().unwrap().clone())
     }
 
@@ -729,5 +733,62 @@ async fn pairing_against_a_deferred_store_loads_once_then_persists() {
     assert_eq!(store.reads(), 1);
     assert_eq!(store.writes(), 1);
     assert_eq!(paired.list().len(), 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "paired\n");
+}
+
+/// Runs the phone side of one pairing attempt and returns the final frame.
+async fn pair_once(addr: SocketAddr, pairing_token: &str) -> ServerFrame {
+    let mut ws = connect(addr).await;
+    send_frame(
+        &mut ws,
+        &ClientFrame::Auth {
+            token: format!("PAIRING:{pairing_token}"),
+        },
+    )
+    .await;
+    assert!(matches!(recv_frame(&mut ws).await, ServerFrame::AuthOk { .. }));
+    send_frame(
+        &mut ws,
+        &ClientFrame::PairingStart {
+            op_id: 1,
+            body: PairingStartBody {
+                device_name: "New Phone".into(),
+                platform: "ios".into(),
+                model: None,
+            },
+        },
+    )
+    .await;
+    recv_frame(&mut ws).await
+}
+
+#[tokio::test]
+async fn a_denied_keychain_read_fails_the_pairing_and_the_same_qr_retries() {
+    let store = Arc::new(FakeStore::default());
+    store
+        .fail_reads
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (_dir, path, tokens) = lazy_tokens(store.clone(), Some("none"));
+    let (addr, window, paired, _conns) = spawn_server_with(tokens).await;
+    let pairing_token = window.open();
+
+    match pair_once(addr, &pairing_token).await {
+        ServerFrame::AuthFail { reason } => {
+            assert!(reason.contains("allow access and pair again"), "{reason}")
+        }
+        other => panic!("expected a pairing failure, got {other:?}"),
+    }
+    assert!(paired.list().is_empty());
+    assert_eq!(store.writes(), 0);
+
+    store
+        .fail_reads
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        pair_once(addr, &pairing_token).await,
+        ServerFrame::PairingComplete { .. }
+    ));
+    assert_eq!(store.reads(), 2);
+    assert_eq!(store.writes(), 1);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "paired\n");
 }

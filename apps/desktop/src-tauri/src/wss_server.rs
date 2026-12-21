@@ -829,7 +829,7 @@ async fn pairing_flow(mut socket: WebSocket, state: &Arc<ServerState>, pairing_t
             let _ = send_frame(
                 &mut socket,
                 &ServerFrame::AuthFail {
-                    reason: format!("keychain write failed: {e}"),
+                    reason: format!("could not save the pairing: {e}"),
                 },
             )
             .await;

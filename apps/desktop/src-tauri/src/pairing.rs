@@ -257,6 +257,11 @@ pub struct PairedTokens {
 struct State {
     phase: Phase,
     map: HashMap<String, PairedDevice>,
+    /// Set when a pairing was refused because the last read failed, so the
+    /// next first need reads again and the user sees the prompt again. One
+    /// shot: a store whose reads keep failing is read once per refused
+    /// pairing, never on every lookup.
+    retry_load: bool,
 }
 
 impl PairedTokens {
@@ -284,6 +289,7 @@ impl PairedTokens {
             state: Mutex::new(State {
                 phase,
                 map: HashMap::new(),
+                retry_load: false,
             }),
             settled: watch::Sender::new(phase == Phase::Deferred),
             keychain_backed: AtomicBool::new(false),
@@ -305,6 +311,7 @@ impl PairedTokens {
             state: Mutex::new(State {
                 phase: Phase::Loaded,
                 map: HashMap::new(),
+                retry_load: false,
             }),
             settled: watch::Sender::new(true),
             keychain_backed: AtomicBool::new(false),
@@ -389,13 +396,13 @@ impl PairedTokens {
     fn claim_load(&self) -> bool {
         let mut st = self.lock();
         match st.phase {
-            Phase::Deferred | Phase::Queued => {
-                st.phase = Phase::Loading;
-                self.settled.send_replace(false);
-                true
-            }
-            Phase::Loading | Phase::Loaded => false,
+            Phase::Deferred | Phase::Queued => {}
+            Phase::Loaded if st.retry_load => st.retry_load = false,
+            Phase::Loading | Phase::Loaded => return false,
         }
+        st.phase = Phase::Loading;
+        self.settled.send_replace(false);
+        true
     }
 
     /// On a parse failure the malformed entry is deleted and the store
@@ -406,7 +413,8 @@ impl PairedTokens {
     ///
     /// A failed read is different: the blob may be fine and merely
     /// unreadable right now (prompt denied, keychain locked), so the store
-    /// goes ephemeral and the marker is left alone for the next launch.
+    /// serves an empty map, refuses new pairings until a read succeeds, and
+    /// leaves the blob and the marker alone.
     fn run_load(&self) {
         let mut map = HashMap::new();
         let mut backed = false;
@@ -523,6 +531,15 @@ impl PairedTokens {
         let mut st = self.lock();
         if st.phase != Phase::Loaded {
             anyhow::bail!("paired devices are still loading, try pairing again");
+        }
+        // After a failed read the map is an in-memory stand-in. Accepting a
+        // pairing into it would tell the phone it is paired and then lose
+        // the device on the next launch.
+        if self.store.is_some() && !self.keychain_backed.load(Ordering::SeqCst) {
+            st.retry_load = true;
+            anyhow::bail!(
+                "could not read saved devices from the Keychain, allow access and pair again"
+            );
         }
         let id = Uuid::new_v4().to_string();
         let raw_token = Uuid::new_v4().to_string();
@@ -1109,7 +1126,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_read_falls_back_to_memory_and_keeps_the_marker() {
+    fn a_failed_read_refuses_a_pairing_and_leaves_the_keychain_alone() {
         let (blob, _id) = one_push_device_blob();
         let (_dir, path) = marker_dir(Some("paired"));
         let store = FakeStore::with_blob(Some(&blob));
@@ -1120,11 +1137,55 @@ mod tests {
 
         assert!(tokens.is_settled());
         assert!(tokens.list().is_empty());
-        let (_id, raw) = tokens.insert(info("B", "android")).unwrap();
-        assert!(tokens.check_and_touch(&raw, None).is_some());
+        let err = tokens.insert(info("B", "android")).unwrap_err();
+        assert!(err.to_string().contains("allow access and pair again"), "{err}");
+        assert!(tokens.list().is_empty(), "a refused pairing must not linger in memory");
         assert_eq!(store.writes.load(Ordering::SeqCst), 0, "fallback must not overwrite the real blob");
         assert_eq!(store.blob.lock().unwrap().as_deref(), Some(blob.as_str()));
         assert_eq!(read_marker(&path), Marker::Paired);
+    }
+
+    #[test]
+    fn an_in_memory_only_store_still_accepts_pairings() {
+        let tokens = PairedTokens::new_ephemeral();
+        let (_id, raw) = tokens.insert(info("A", "ios")).unwrap();
+        assert!(tokens.check_and_touch(&raw, None).is_some());
+    }
+
+    #[test]
+    fn a_refused_pairing_reads_again_and_a_later_good_read_accepts() {
+        let (_dir, path) = marker_dir(Some("paired"));
+        let store = FakeStore::with_blob(None);
+        store.fail_reads.store(true, Ordering::SeqCst);
+        let tokens = lazy(&store, &path);
+
+        tokens.load_now();
+        assert!(tokens.insert(info("A", "ios")).is_err());
+
+        store.fail_reads.store(false, Ordering::SeqCst);
+        tokens.load_now();
+        assert_eq!(store.reads(), 2);
+        tokens.insert(info("A", "ios")).unwrap();
+        assert_eq!(store.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(read_marker(&path), Marker::Paired);
+    }
+
+    #[test]
+    fn a_failing_store_is_read_once_per_refused_pairing_and_no_more() {
+        let (_dir, path) = marker_dir(Some("paired"));
+        let store = FakeStore::with_blob(None);
+        store.fail_reads.store(true, Ordering::SeqCst);
+        let tokens = lazy(&store, &path);
+
+        tokens.load_now();
+        tokens.load_now();
+        assert_eq!(store.reads(), 1, "lookups alone never re-read a failed store");
+
+        assert!(tokens.insert(info("A", "ios")).is_err());
+        tokens.load_now();
+        tokens.load_now();
+        assert_eq!(store.reads(), 2);
+        assert!(tokens.is_settled());
     }
 
     #[test]
