@@ -190,9 +190,11 @@ export function SidebarTabItem({
         <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
           {tab.pinned ? 'Unpin tab' : 'Pin tab'}
         </ContextMenuItem>
-        {/* Only where there is something to come back to: a tab that has
-            only ever been a shell has nothing to restore early. */}
-        {tab.resume && (
+        {/* Only where the tab can actually come back. A record is kept for
+            any program, including the ones nothing knows how to start again,
+            and offering to start one of those early would promise something
+            that cannot happen. */}
+        {tab.resume?.agentId && (
           <ContextMenuItem
             onClick={() =>
               setTabResumeEager(projectId, tab.id, !tab.resumeEager)

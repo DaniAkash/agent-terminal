@@ -67,6 +67,13 @@ pub fn recipe_for(record: &ResumeRecord) -> Result<&'static ResumeRecipe, Refusa
         .ok_or_else(|| Refusal::NoRecipe(agent.to_string()))
 }
 
+/// Whether a record names something that can be started again, which is the
+/// one thing about it a client is told. The record is kept either way, so a
+/// tab can say what it ran even where the answer is no.
+pub fn may_restart(record: &ResumeRecord) -> bool {
+    recipe_for(record).is_ok()
+}
+
 /// One directory, spelled the one way, so two tabs that reached the same place
 /// through different symlinks are recognised as being in the same place.
 fn canonical_key(cwd: &str) -> String {

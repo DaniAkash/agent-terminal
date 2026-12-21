@@ -20,10 +20,11 @@ const pendingOpens = new Set<string>()
 /**
  * The line a tab shows when it had a record and came back as a shell anyway.
  *
- * The reason can name a directory, and a path ultimately comes from an OSC 7
- * the shell emitted, so control characters are scrubbed the same way the
- * restart banner scrubs them: without that, a directory holding `%1B` would
- * inject escapes through this line.
+ * The reason can name a directory or the program the tab was running, and
+ * both come from outside the app: a path from an OSC 7 the shell emitted, a
+ * program name from the process scan. Control characters are scrubbed the
+ * same way the restart banner scrubs them: without that, a directory holding
+ * `%1B` would inject escapes through this line.
  */
 function refusalBanner(reason: string): string {
   const safe = reason.replace(/\p{Cc}/gu, '?')

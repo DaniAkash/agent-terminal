@@ -48,6 +48,16 @@ function record(overrides: Partial<ResumeRecord> = {}): ResumeRecord {
   }
 }
 
+/** A record naming a program nothing knows how to start again. */
+function programRecord(overrides: Partial<ResumeRecord> = {}): ResumeRecord {
+  return {
+    program: 'npm',
+    cwd: '/work',
+    recordedAt: RECORDED_AT,
+    ...overrides,
+  }
+}
+
 function tab(id: string, overrides: Partial<Tab> = {}): Tab {
   return { id, label: id, cmd: '', pinned: false, ...overrides }
 }
@@ -123,6 +133,16 @@ describe('projectRecords', () => {
     expect(records.map((r) => r.tabId)).toEqual(['p1:t1', 'p1:t3'])
     expect(records[1].record.sessionId).toBe('other')
   })
+
+  // A program with no recipe still travels. It is refused on the other side,
+  // and the refusal is what the tab shows instead of coming back silently as
+  // a shell.
+  test('a record of a program with no recipe travels too', () => {
+    const records = projectRecords(
+      project([tab('t1', { resume: programRecord() })]),
+    )
+    expect(records.map((r) => r.record.program)).toEqual(['npm'])
+  })
 })
 
 describe('claimResume', () => {
@@ -185,6 +205,17 @@ describe('restoreEagerTabs', () => {
   // readable on the path that opens the tab. The attempt goes back.
   test('a refused record keeps its attempt for when the tab is opened', async () => {
     seed(project([tab('refused', { resume: record(), resumeEager: true })]))
+    await restoreEagerTabs()
+    expect($projects.get()[0].tabs[0].resumeAttempt).toBeUndefined()
+  })
+
+  // The refusal a recorded program gets every time, for as long as nothing
+  // knows how to start it. Spending the one attempt on it would cost the tab
+  // the stated reason it would otherwise show when it is opened.
+  test('a program with no recipe keeps its attempt too', async () => {
+    seed(
+      project([tab('refused', { resume: programRecord(), resumeEager: true })]),
+    )
     await restoreEagerTabs()
     expect($projects.get()[0].tabs[0].resumeAttempt).toBeUndefined()
   })

@@ -179,7 +179,7 @@ struct StoredProjectsFile {
 
 /// Public so `commands::sync_projects_to_wss` can deserialise React's
 /// camelCase `$projects` payload without duplicating the mapping code.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct StoredProject {
     id: String,
     name: String,
@@ -233,7 +233,7 @@ pub struct ResumeRecord {
     pub recorded_at: u64,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct StoredTab {
     id: String,
     label: String,
@@ -355,7 +355,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_msg: t.agent_msg,
         agent_progress: t.agent_progress,
         agent_children: t.agent_children,
-        will_resume: t.resume.map(|_| true),
+        will_resume: t.resume.as_ref().map(crate::agents::restore::may_restart),
     }
 }
 
@@ -832,6 +832,11 @@ mod tests {
         assert!(record.agent_id.is_none());
         assert!(record.argv.is_empty());
 
+        // Kept, and said out loud to be going nowhere. A client that was
+        // told nothing would draw the same tab as one with no record at all.
+        let summary: ProjectSummary = stored.clone().into();
+        assert_eq!(summary.tabs[0].will_resume, Some(false));
+
         // And nothing empty is written back out, so the record on disk stays
         // the name it was.
         let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
@@ -862,6 +867,30 @@ mod tests {
         let record = stored.tabs[0].resume.as_ref().expect("the record survives");
         assert!(record.program.is_empty());
         assert_eq!(record.agent_id.as_deref(), Some("claude-code"));
+    }
+
+    /// A recognised agent with no recipe is the other half of the same
+    /// story: the record is real, and the answer is still no.
+    #[test]
+    fn an_agent_with_no_recipe_is_recorded_and_told_not_to_be_coming_back() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "opencode",
+                "resume": {
+                    "program": "opencode",
+                    "argv": ["opencode"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "opencode",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let summary: ProjectSummary = stored.into();
+        assert_eq!(summary.tabs[0].will_resume, Some(false));
     }
 
     /// What crosses the wire is the verdict alone. The argv can hold an API
