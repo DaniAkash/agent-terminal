@@ -121,7 +121,7 @@ pub static PROFILE: AgentProfile = AgentProfile {
         template: &["codex", "resume", "--last"],
         flags: FLAGS,
         except: EXCEPT,
-        env_keep: Some("CODEX_HOME"),
+        env_keep: &["CODEX_HOME"],
         // Codex keeps its sessions in a database, and the transcripts left
         // from the layout before it are partitioned by date rather than by
         // directory, so there is no file to read an id off. `resume --last`
@@ -182,7 +182,7 @@ mod tests {
         let recipe = codex();
         assert_eq!(recipe.template, ["codex", "resume", "--last"]);
         assert_eq!(recipe.session, SessionSource::None);
-        assert_eq!(recipe.env_keep, Some("CODEX_HOME"));
+        assert_eq!(recipe.env_keep, ["CODEX_HOME"]);
         for flag in ["--last", "--all", "--include-non-interactive"] {
             assert_eq!(recipe.policy(flag), Some(FlagPolicy::Drop), "{flag}");
         }

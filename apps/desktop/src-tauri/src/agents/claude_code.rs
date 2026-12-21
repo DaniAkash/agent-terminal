@@ -155,7 +155,7 @@ pub static PROFILE: AgentProfile = AgentProfile {
         template: &["claude", "--resume", "SESSION"],
         flags: FLAGS,
         except: EXCEPT,
-        env_keep: Some("CLAUDE_CONFIG_DIR"),
+        env_keep: &["CLAUDE_CONFIG_DIR"],
         session: SessionSource::ClaudeProjectDir,
     }),
     interrupt_ends_turn: true,

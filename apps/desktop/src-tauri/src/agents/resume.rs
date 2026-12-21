@@ -45,8 +45,11 @@ pub struct ResumeRecipe {
     pub flags: &'static [(&'static str, FlagPolicy)],
     /// Subcommands that are never resumed.
     pub except: &'static [&'static str],
-    /// The single env var naming this agent's session store.
-    pub env_keep: Option<&'static str>,
+    /// Variables the program comes back with, each taking the value it has
+    /// in this app's own environment when the tab is restored. Nothing is
+    /// read from the program that was recorded, so no value is ever written
+    /// into the record.
+    pub env_keep: &'static [&'static str],
     pub session: SessionSource,
 }
 
@@ -323,7 +326,7 @@ mod tests {
             template: &["demo"],
             flags: &[("--keep", FlagPolicy::Keep), ("--no", FlagPolicy::Refuse)],
             except: &[],
-            env_keep: None,
+            env_keep: &[],
             session: SessionSource::None,
         };
         assert_eq!(
@@ -453,7 +456,7 @@ mod tests {
         let recipe = claude();
         assert_eq!(recipe.template, ["claude", "--resume", "SESSION"]);
         assert_eq!(recipe.session, SessionSource::ClaudeProjectDir);
-        assert_eq!(recipe.env_keep, Some("CLAUDE_CONFIG_DIR"));
+        assert_eq!(recipe.env_keep, ["CLAUDE_CONFIG_DIR"]);
         for flag in ["--resume", "-r", "--continue", "-c", "--session-id"] {
             assert_eq!(recipe.policy(flag), Some(FlagPolicy::Drop), "{flag}");
         }

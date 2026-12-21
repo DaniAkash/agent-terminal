@@ -639,7 +639,7 @@ mod resume_argv_tests {
     fn a_recorded_program_reaches_the_shell_as_a_job_directory() {
         let program = ResumeProgram {
             argv: vec!["claude".to_string(), "--resume".to_string(), "1a2b3c".to_string()],
-            env: None,
+            env: Vec::new(),
         };
         let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program));
         let job = cmd

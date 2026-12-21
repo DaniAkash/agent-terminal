@@ -81,7 +81,7 @@ pub static PROFILE: AgentProfile = AgentProfile {
         template: &["kimi", "--continue"],
         flags: FLAGS,
         except: EXCEPT,
-        env_keep: Some("KIMI_CODE_HOME"),
+        env_keep: &["KIMI_CODE_HOME"],
         // `--continue` is documented as the most recent session in the
         // current directory, so Kimi Code answers the question itself and
         // there is no id to find: sessions live in a store with no published
@@ -109,7 +109,7 @@ mod tests {
         let recipe = kimi();
         assert_eq!(recipe.template, ["kimi", "--continue"]);
         assert_eq!(recipe.session, SessionSource::None);
-        assert_eq!(recipe.env_keep, Some("KIMI_CODE_HOME"));
+        assert_eq!(recipe.env_keep, ["KIMI_CODE_HOME"]);
         for flag in ["--continue", "-c", "--session", "-S", "--resume", "-r"] {
             assert_eq!(recipe.policy(flag), Some(FlagPolicy::Drop), "{flag}");
         }

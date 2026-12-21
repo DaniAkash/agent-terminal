@@ -107,7 +107,7 @@ pub static PROFILE: AgentProfile = AgentProfile {
         template: &["kilo", "--continue"],
         flags: FLAGS,
         except: EXCEPT,
-        env_keep: None,
+        env_keep: &[],
         // `--continue` is documented as the most recent session in the
         // current workspace, so Kilo answers the question itself. Its
         // sessions live in a database whose path it will print but whose
@@ -135,7 +135,7 @@ mod tests {
         let recipe = kilo();
         assert_eq!(recipe.template, ["kilo", "--continue"]);
         assert_eq!(recipe.session, SessionSource::None);
-        assert_eq!(recipe.env_keep, None);
+        assert!(recipe.env_keep.is_empty());
         for flag in ["--continue", "-c", "--session", "-s", "--fork", "--cloud-fork"] {
             assert_eq!(recipe.policy(flag), Some(FlagPolicy::Drop), "{flag}");
         }

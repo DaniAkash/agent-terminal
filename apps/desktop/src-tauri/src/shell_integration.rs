@@ -37,7 +37,9 @@ if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]
     _at_resume_argv+=("$_at_arg")
   done < "$_at_job/argv"
   if [[ -r "$_at_job/env" ]]; then
-    IFS= read -r -d $'\0' _at_env < "$_at_job/env" && export "$_at_env"
+    while IFS= read -r -d $'\0' _at_env; do
+      export "$_at_env"
+    done < "$_at_job/env"
   fi
   command rm -rf -- "$_at_job"
   unset _at_job _at_arg _at_env
@@ -90,7 +92,9 @@ if [[ -n "$AGENT_TERMINAL_RESUME_JOB" && -r "$AGENT_TERMINAL_RESUME_JOB/argv" ]]
     _at_resume_argv+=("$_at_arg")
   done < "$_at_job/argv"
   if [[ -r "$_at_job/env" ]]; then
-    IFS= read -r -d $'\0' _at_env < "$_at_job/env" && export "$_at_env"
+    while IFS= read -r -d $'\0' _at_env; do
+      export "$_at_env"
+    done < "$_at_job/env"
   fi
   command rm -rf -- "$_at_job"
   unset _at_job _at_arg _at_env
@@ -284,6 +288,7 @@ mod resume_tests {
 echo PROGRAM_RAN
 for a in "$@"; do echo "ARG[$a]"; done
 echo "CFG[$CLAUDE_CONFIG_DIR]"
+echo "SECOND[$AT_SECOND_VAR]"
 echo "JOB[$AGENT_TERMINAL_RESUME_JOB]"
 "#;
 
@@ -308,10 +313,11 @@ alias at_fake_agent='echo ALIAS_SHADOW'
                 // command line assembled as a string gets wrong.
                 "two words".to_string(),
             ],
-            env: Some((
-                "CLAUDE_CONFIG_DIR".to_string(),
-                "/a dir/.claude".to_string(),
-            )),
+            env: vec![
+                ("CLAUDE_CONFIG_DIR".to_string(), "/a dir/.claude".to_string()),
+                // Shell syntax as a value, which has to arrive as bytes.
+                ("AT_SECOND_VAR".to_string(), "$(echo injected) `id` 'q\"".to_string()),
+            ],
         }
     }
 
@@ -377,9 +383,10 @@ alias at_fake_agent='echo ALIAS_SHADOW'
         assert!(out.contains("ARG[--resume]"), "{out}");
         assert!(out.contains("ARG[1a2b3c]"), "{out}");
         assert!(out.contains("ARG[two words]"), "{out}");
-        // The one variable the recipe named reached the program with its
-        // value intact, spaces and all.
+        // Every variable the recipe named reached the program with its value
+        // intact, spaces and shell syntax all.
         assert!(out.contains("CFG[/a dir/.claude]"), "{out}");
+        assert!(out.contains("SECOND[$(echo injected) `id` 'q\"]"), "{out}");
         // Nothing after the exec can run, because the shell is gone.
         assert!(!out.contains("AFTER_THE_PROMPT"), "{out}");
         // The job is read once. A shell started inside this one, or a respawn

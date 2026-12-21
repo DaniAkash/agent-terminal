@@ -6,8 +6,8 @@
 //! function in the user's own startup files can stand in for the program.
 //!
 //! So it is handed over as files instead. One directory per restore holds the
-//! argv as NUL-separated records and, if the agent's recipe names one, the
-//! single variable that says where it keeps its sessions. The shell reads them
+//! argv as NUL-separated records and, in the same form, any variables the
+//! recipe keeps, each as one `NAME=VALUE` record. The shell reads them
 //! with a redirection, which parses nothing, deletes the directory, and at its
 //! first prompt replaces itself with the program. Nothing the user typed into
 //! their own rc can intercept that, and the rc still runs where they can see
@@ -21,9 +21,9 @@ pub struct ResumeProgram {
     /// Ready to execute: the recipe's template with the session substituted,
     /// followed by the flags the recipe allowed back.
     pub argv: Vec<String>,
-    /// The one variable the agent's recipe names, with the value this process
-    /// is running under. `None` when the recipe names none or nothing set it.
-    pub env: Option<(String, String)>,
+    /// The variables the recipe keeps, with the values this app is running
+    /// under. Empty when the recipe names none or none of them is set.
+    pub env: Vec<(String, String)>,
 }
 
 /// Write a job directory for `program` and return its path.
@@ -50,17 +50,30 @@ pub fn write(program: &ResumeProgram) -> Result<PathBuf, String> {
     std::fs::write(dir.join("argv"), nul_separated(&program.argv))
         .map_err(|e| format!("failed to write the job argv: {e}"))?;
 
-    if let Some((name, value)) = &program.env {
-        // One record, `NAME=VALUE`, which is the shape `export` takes as a
-        // single quoted word. The shell never re-reads it as source.
-        if name.contains('\0') || name.contains('=') || value.contains('\0') {
-            return Err("the kept variable cannot hold a NUL or an = in its name".to_string());
+    if !program.env.is_empty() {
+        // One record per variable, `NAME=VALUE`, which is the shape `export`
+        // takes as a single quoted word. The shell never re-reads it as
+        // source, and a name is held to the shape of a name so `export`
+        // cannot take it for an option.
+        let mut records = Vec::with_capacity(program.env.len());
+        for (name, value) in &program.env {
+            if !is_variable_name(name) || value.contains('\0') {
+                return Err(format!("`{name}` cannot be passed to a restored program"));
+            }
+            records.push(format!("{name}={value}"));
         }
-        std::fs::write(dir.join("env"), nul_separated(&[format!("{name}={value}")]))
+        std::fs::write(dir.join("env"), nul_separated(&records))
             .map_err(|e| format!("failed to write the job environment: {e}"))?;
     }
 
     Ok(dir)
+}
+
+/// `[A-Za-z_][A-Za-z0-9_]*`, the names a POSIX shell can export.
+pub fn is_variable_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 fn nul_separated<S: AsRef<str>>(records: &[S]) -> Vec<u8> {
@@ -103,7 +116,7 @@ mod tests {
                 // a byte here.
                 "$(rm -rf /); `id`; 'quote\"".to_string(),
             ],
-            env: None,
+            env: Vec::new(),
         };
         let dir = write(&program).unwrap();
         assert_eq!(
@@ -115,19 +128,45 @@ mod tests {
     }
 
     #[test]
-    fn the_one_kept_variable_is_written_beside_it() {
+    fn every_kept_variable_is_written_beside_it_as_its_own_record() {
         let program = ResumeProgram {
             argv: vec!["claude".to_string()],
-            env: Some(("CLAUDE_CONFIG_DIR".to_string(), "/a dir/.claude".to_string())),
+            env: vec![
+                ("CLAUDE_CONFIG_DIR".to_string(), "/a dir/.claude".to_string()),
+                ("NODE_ENV".to_string(), "development".to_string()),
+                ("EMPTY".to_string(), String::new()),
+            ],
         };
         let dir = write(&program).unwrap();
-        assert_eq!(read(&dir.join("env")), b"CLAUDE_CONFIG_DIR=/a dir/.claude\0");
+        assert_eq!(
+            read(&dir.join("env")),
+            b"CLAUDE_CONFIG_DIR=/a dir/.claude\0NODE_ENV=development\0EMPTY=\0",
+        );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A name is exported as given, so one that is not a name could be read
+    /// by `export` as an option or as a second assignment.
+    #[test]
+    fn a_variable_that_is_not_a_name_is_refused() {
+        for name in ["", "-f", "A=B", "1ABC", "A B", "A\0B", "PATH;id"] {
+            let program = ResumeProgram {
+                argv: vec!["claude".to_string()],
+                env: vec![(name.to_string(), "x".to_string())],
+            };
+            assert!(write(&program).is_err(), "{name:?}");
+        }
+        let nul = ResumeProgram {
+            argv: vec!["claude".to_string()],
+            env: vec![("OK".to_string(), "a\0b".to_string())],
+        };
+        assert!(write(&nul).is_err());
+        assert!(is_variable_name("_A1"));
     }
 
     #[test]
     fn every_restore_gets_its_own_directory() {
-        let program = ResumeProgram { argv: vec!["claude".to_string()], env: None };
+        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new() };
         let first = write(&program).unwrap();
         let second = write(&program).unwrap();
         assert_ne!(first, second);
@@ -142,7 +181,7 @@ mod tests {
     #[test]
     fn the_directory_is_readable_by_this_account_only() {
         use std::os::unix::fs::PermissionsExt;
-        let program = ResumeProgram { argv: vec!["claude".to_string()], env: None };
+        let program = ResumeProgram { argv: vec!["claude".to_string()], env: Vec::new() };
         let dir = write(&program).unwrap();
         let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700, "{mode:o}");
@@ -151,7 +190,7 @@ mod tests {
 
     #[test]
     fn a_job_with_nothing_to_run_is_refused() {
-        let empty = ResumeProgram { argv: vec![], env: None };
+        let empty = ResumeProgram { argv: vec![], env: Vec::new() };
         assert!(write(&empty).is_err());
     }
 
@@ -161,7 +200,7 @@ mod tests {
     fn an_argument_holding_the_separator_is_refused() {
         let program = ResumeProgram {
             argv: vec!["claude".to_string(), "a\0b".to_string()],
-            env: None,
+            env: Vec::new(),
         };
         assert!(write(&program).is_err());
     }

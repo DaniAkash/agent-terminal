@@ -83,6 +83,19 @@ fn canonical_key(cwd: &str) -> String {
         .unwrap_or_else(|| cwd.to_string())
 }
 
+/// Each kept variable that is set here, in the order the recipe lists them.
+/// One that is unset is left out rather than exported empty, which would
+/// tell the program something different from not telling it at all.
+fn kept_environment(
+    names: &[&str],
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    names
+        .iter()
+        .filter_map(|name| lookup(name).map(|value| ((*name).to_string(), value)))
+        .collect()
+}
+
 fn plan_in(
     tab_id: &str,
     records: &[TabRecord],
@@ -178,9 +191,7 @@ fn plan_in(
     }
     argv.extend(flags);
 
-    let env = recipe
-        .env_keep
-        .and_then(|name| std::env::var(name).ok().map(|value| (name.to_string(), value)));
+    let env = kept_environment(recipe.env_keep, |name| std::env::var(name).ok());
 
     Ok(Restore { program: ResumeProgram { argv, env }, cwd })
 }
@@ -541,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn the_one_variable_the_recipe_names_comes_back_with_the_program() {
+    fn a_variable_the_recipe_names_comes_back_with_the_program() {
         let store = store(&["sess-1"]);
         let mut rec = record(&store.cwd, &["claude"]);
         rec.session_id = Some("sess-1".to_string());
@@ -554,7 +565,24 @@ mod tests {
         std::env::remove_var("CLAUDE_CONFIG_DIR");
         assert_eq!(
             restore.program.env,
-            Some(("CLAUDE_CONFIG_DIR".to_string(), root)),
+            [("CLAUDE_CONFIG_DIR".to_string(), root)],
         );
+    }
+
+    #[test]
+    fn every_kept_variable_that_is_set_comes_back_in_order() {
+        let set = |name: &str| match name {
+            "FIRST" => Some("one".to_string()),
+            "THIRD" => Some("three words".to_string()),
+            _ => None,
+        };
+        assert_eq!(
+            kept_environment(&["FIRST", "UNSET", "THIRD"], set),
+            [
+                ("FIRST".to_string(), "one".to_string()),
+                ("THIRD".to_string(), "three words".to_string()),
+            ],
+        );
+        assert!(kept_environment(&[], set).is_empty());
     }
 }
