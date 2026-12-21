@@ -438,7 +438,11 @@ pub async fn open_pairing_window(
     fingerprint: State<'_, TlsFingerprint>,
     net: State<'_, BoundNet>,
     window: State<'_, Arc<PairingWindow>>,
+    paired: State<'_, Arc<PairedTokens>>,
 ) -> Result<PairingQrPayload, String> {
+    // Opening the dialog is the first need for someone who has never
+    // paired, so the Keychain read starts here, in the background.
+    paired.inner().begin_load();
     if net.port == 0 {
         return Err("WSS bind failed at startup; restart the desktop".into());
     }
@@ -512,6 +516,7 @@ pub async fn get_pairing_qr_payload(
 pub async fn list_paired_devices(
     paired: State<'_, Arc<PairedTokens>>,
 ) -> Result<Vec<PairedDevice>, String> {
+    paired.inner().ensure_loaded().await;
     Ok(paired.list())
 }
 
@@ -527,6 +532,7 @@ pub async fn revoke_paired_device(
     conns: State<'_, Arc<PairedConnMap>>,
     device_id: String,
 ) -> Result<usize, String> {
+    paired.inner().ensure_loaded().await;
     let removed = paired
         .revoke(&device_id)
         .map_err(|e| format!("revoke failed: {e}"))?;

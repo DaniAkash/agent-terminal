@@ -527,25 +527,36 @@ async fn connection_task(
     // reflects the source the token was most recently used from. The
     // Companion dialog surfaces this for troubleshooting; without
     // this thread-through it stays `None` forever.
+    //
+    // A miss while the store is still loading would send AuthFail, which
+    // the companion treats as final, so wait for the load first.
     let peer_ip = peer.ip().to_string();
-    let (session_device_name, device_id) =
-        match state.paired_tokens.check_and_touch(&token, Some(peer_ip)) {
-            Some(dev) => (dev.device_name.clone(), Some(dev.id.clone())),
-            None => {
-                if state.auth.check(&token) {
-                    (state.auth.device_name.clone(), None)
-                } else {
-                    let _ = send_frame(
-                        &mut socket,
-                        &ServerFrame::AuthFail {
-                            reason: "bad token".to_string(),
-                        },
-                    )
-                    .await;
-                    return;
-                }
+    state.paired_tokens.settled().await;
+    let mut paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip.clone()));
+    // The marker can claim nobody is paired while the Keychain disagrees,
+    // for example after a phone was paired by an older build. A token that
+    // is not the dev stub is a reason to look before refusing it.
+    if paired.is_none() && !state.auth.check(&token) && state.paired_tokens.is_deferred() {
+        state.paired_tokens.ensure_loaded().await;
+        paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip));
+    }
+    let (session_device_name, device_id) = match paired {
+        Some(dev) => (dev.device_name.clone(), Some(dev.id.clone())),
+        None => {
+            if state.auth.check(&token) {
+                (state.auth.device_name.clone(), None)
+            } else {
+                let _ = send_frame(
+                    &mut socket,
+                    &ServerFrame::AuthFail {
+                        reason: "bad token".to_string(),
+                    },
+                )
+                .await;
+                return;
             }
-        };
+        }
+    };
 
     // Step 3: auth-ok + immediate Projects push.
     if send_frame(
@@ -740,6 +751,8 @@ async fn pairing_flow(mut socket: WebSocket, state: &Arc<ServerState>, pairing_t
         .await;
         return;
     }
+    // Overlap the Keychain read with the user confirming on the phone.
+    state.paired_tokens.begin_load();
 
     // Signal to the mobile that pair mode is active. Device name is a
     // placeholder; the actual device metadata arrives in PairingStart.
@@ -808,6 +821,7 @@ async fn pairing_flow(mut socket: WebSocket, state: &Arc<ServerState>, pairing_t
         platform: body.platform,
         model: body.model,
     };
+    state.paired_tokens.ensure_loaded().await;
     let (device_id, device_token) = match state.paired_tokens.insert(info) {
         Ok(v) => v,
         Err(e) => {

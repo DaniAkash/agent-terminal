@@ -13,7 +13,7 @@
 //     auths with the revoked token.
 
 use agent_terminal_lib::auth_stub::AuthStub;
-use agent_terminal_lib::pairing::{PairedTokens, PairingWindow};
+use agent_terminal_lib::pairing::{DeviceInfo, PairedDevice, PairedTokens, PairingWindow, SecretStore};
 use agent_terminal_lib::projects_cache::ProjectsCache;
 use agent_terminal_lib::protocol::{ClientFrame, PairingStartBody, RegisterPushBody, ServerFrame};
 use agent_terminal_lib::pty_manager::PtyMap;
@@ -39,6 +39,17 @@ async fn spawn_server() -> (
     Arc<PairedTokens>,
     Arc<PairedConnMap>,
 ) {
+    spawn_server_with(Arc::new(PairedTokens::new_ephemeral())).await
+}
+
+async fn spawn_server_with(
+    paired_tokens: Arc<PairedTokens>,
+) -> (
+    SocketAddr,
+    Arc<PairingWindow>,
+    Arc<PairedTokens>,
+    Arc<PairedConnMap>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind ephemeral");
@@ -53,7 +64,6 @@ async fn spawn_server() -> (
         addr,
     ));
 
-    let paired_tokens = Arc::new(PairedTokens::new_ephemeral());
     let pairing_window = Arc::new(PairingWindow::new());
     let paired_conns = Arc::new(PairedConnMap::new());
 
@@ -550,4 +560,174 @@ async fn an_out_of_range_delay_is_clamped_not_rejected() {
     let stored = paired.get(&device_id).expect("device");
     assert_eq!(stored.push_delay_seconds, agent_terminal_lib::push::DELAY_MAX_SECONDS);
     assert!(stored.push_redact_names);
+}
+
+// ── Lazy Keychain load ──────────────────────────────────────────────────
+
+/// Stands in for the Keychain so no test reads or writes a real one.
+#[derive(Default)]
+struct FakeStore {
+    blob: Mutex<Option<String>>,
+    read_delay: Duration,
+    reads: std::sync::atomic::AtomicUsize,
+    writes: std::sync::atomic::AtomicUsize,
+}
+
+impl SecretStore for FakeStore {
+    fn read(&self) -> anyhow::Result<Option<String>> {
+        self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(self.read_delay);
+        Ok(self.blob.lock().unwrap().clone())
+    }
+
+    fn write(&self, value: &str) -> anyhow::Result<()> {
+        self.writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self.blob.lock().unwrap() = Some(value.to_string());
+        Ok(())
+    }
+
+    fn delete(&self) -> anyhow::Result<()> {
+        *self.blob.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+impl FakeStore {
+    fn reads(&self) -> usize {
+        self.reads.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn writes(&self) -> usize {
+        self.writes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// A Keychain blob holding one paired phone, plus that phone's raw token.
+fn blob_with_one_phone() -> (String, String) {
+    let scratch = PairedTokens::new_ephemeral();
+    let (_id, raw_token) = scratch
+        .insert(DeviceInfo {
+            device_name: "Paired Phone".into(),
+            platform: "ios".into(),
+            model: None,
+        })
+        .unwrap();
+    let map: HashMap<String, PairedDevice> =
+        scratch.list().into_iter().map(|d| (d.id.clone(), d)).collect();
+    (serde_json::to_string(&map).unwrap(), raw_token)
+}
+
+fn lazy_tokens(
+    store: Arc<FakeStore>,
+    marker: Option<&str>,
+) -> (tempfile::TempDir, std::path::PathBuf, Arc<PairedTokens>) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paired-devices");
+    if let Some(body) = marker {
+        std::fs::write(&path, body).unwrap();
+    }
+    let tokens = Arc::new(PairedTokens::with_store(store, path.clone()));
+    (dir, path, tokens)
+}
+
+async fn auth_as(addr: SocketAddr, token: &str) -> ServerFrame {
+    let mut ws = connect(addr).await;
+    send_frame(&mut ws, &ClientFrame::Auth { token: token.into() }).await;
+    recv_frame(&mut ws).await
+}
+
+#[tokio::test]
+async fn the_dev_token_never_touches_a_deferred_store() {
+    let store = Arc::new(FakeStore::default());
+    let (_dir, _path, tokens) = lazy_tokens(store.clone(), Some("none"));
+    let (addr, _window, _paired, _conns) = spawn_server_with(tokens).await;
+
+    match auth_as(addr, "dev-fallback-token").await {
+        ServerFrame::AuthOk { device_name } => assert_eq!(device_name, "dev-fallback"),
+        other => panic!("expected AuthOk, got {other:?}"),
+    }
+    assert_eq!(store.reads(), 0);
+}
+
+#[tokio::test]
+async fn a_phone_still_authenticates_when_the_marker_wrongly_says_none() {
+    let (blob, raw_token) = blob_with_one_phone();
+    let store = Arc::new(FakeStore {
+        blob: Mutex::new(Some(blob)),
+        ..FakeStore::default()
+    });
+    let (_dir, path, tokens) = lazy_tokens(store.clone(), Some("none"));
+    let (addr, _window, _paired, _conns) = spawn_server_with(tokens).await;
+
+    match auth_as(addr, &raw_token).await {
+        ServerFrame::AuthOk { device_name } => assert_eq!(device_name, "Paired Phone"),
+        other => panic!("expected AuthOk, got {other:?}"),
+    }
+    assert_eq!(store.reads(), 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "paired\n");
+
+    match auth_as(addr, "not-a-token").await {
+        ServerFrame::AuthFail { .. } => {}
+        other => panic!("expected AuthFail, got {other:?}"),
+    }
+    assert_eq!(store.reads(), 1, "a store that has loaded is never read again");
+}
+
+#[tokio::test]
+async fn auth_waits_for_a_load_in_flight_instead_of_refusing() {
+    let (blob, raw_token) = blob_with_one_phone();
+    let store = Arc::new(FakeStore {
+        blob: Mutex::new(Some(blob)),
+        read_delay: Duration::from_millis(300),
+        ..FakeStore::default()
+    });
+    let (_dir, _path, tokens) = lazy_tokens(store.clone(), Some("paired"));
+    assert!(tokens.needs_startup_load());
+    tokens.begin_load();
+    let (addr, _window, _paired, _conns) = spawn_server_with(tokens).await;
+
+    match auth_as(addr, &raw_token).await {
+        ServerFrame::AuthOk { device_name } => assert_eq!(device_name, "Paired Phone"),
+        other => panic!("expected AuthOk, got {other:?}"),
+    }
+    assert_eq!(store.reads(), 1);
+}
+
+#[tokio::test]
+async fn pairing_against_a_deferred_store_loads_once_then_persists() {
+    let store = Arc::new(FakeStore::default());
+    let (_dir, path, tokens) = lazy_tokens(store.clone(), Some("none"));
+    let (addr, window, paired, _conns) = spawn_server_with(tokens).await;
+
+    let pairing_token = window.open();
+    let mut ws = connect(addr).await;
+    send_frame(
+        &mut ws,
+        &ClientFrame::Auth {
+            token: format!("PAIRING:{pairing_token}"),
+        },
+    )
+    .await;
+    assert!(matches!(recv_frame(&mut ws).await, ServerFrame::AuthOk { .. }));
+    send_frame(
+        &mut ws,
+        &ClientFrame::PairingStart {
+            op_id: 1,
+            body: PairingStartBody {
+                device_name: "New Phone".into(),
+                platform: "android".into(),
+                model: None,
+            },
+        },
+    )
+    .await;
+    assert!(matches!(
+        recv_frame(&mut ws).await,
+        ServerFrame::PairingComplete { .. }
+    ));
+
+    assert_eq!(store.reads(), 1);
+    assert_eq!(store.writes(), 1);
+    assert_eq!(paired.list().len(), 1);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "paired\n");
 }
