@@ -9,12 +9,12 @@
 //! program or a refusal, and the caller does whichever of those two things it
 //! turns out to be.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 
 use super::resume::{resumable_flags, Refusal, ResumeRecipe, SessionSource};
-use super::session::{claim_session, claude_config_root, resolve_session, SessionClaim};
+use super::session::{claim_session, claude_root_for, resolve_session, SessionClaim};
 use crate::projects_cache::ResumeRecord;
 use crate::resume_job::ResumeProgram;
 
@@ -48,7 +48,7 @@ pub struct Restore {
 /// were running can only exclude what another tab claimed in the same run of
 /// the app, and a record written in an earlier run is outside that.
 pub fn plan(tab_id: &str, records: &[TabRecord], shell: &str) -> Result<Restore, Refusal> {
-    plan_in(tab_id, records, shell, claude_config_root().as_deref())
+    plan_in(tab_id, records, shell, &claude_root_for)
 }
 
 /// The recipe for what a record names, or why there is none.
@@ -83,9 +83,12 @@ fn canonical_key(cwd: &str) -> String {
         .unwrap_or_else(|| cwd.to_string())
 }
 
-/// Each kept variable that is set here, in the order the recipe lists them.
-/// One that is unset is left out rather than exported empty, which would
-/// tell the program something different from not telling it at all.
+/// Each kept variable the record holds a value for, in the order the recipe
+/// lists them. The values are the program's own, captured when it was
+/// recorded. One the record does not hold is left out rather than taken from
+/// this app's environment, which says nothing about the program, and rather
+/// than exported empty, which would tell it something it was never told. A
+/// name the recipe does not keep is never passed on, whatever the record says.
 fn kept_environment(
     names: &[&str],
     lookup: impl Fn(&str) -> Option<String>,
@@ -100,7 +103,7 @@ fn plan_in(
     tab_id: &str,
     records: &[TabRecord],
     shell: &str,
-    claude_root: Option<&Path>,
+    claude_root: &dyn Fn(&ResumeRecord) -> Option<PathBuf>,
 ) -> Result<Restore, Refusal> {
     let ours = records
         .iter()
@@ -152,8 +155,8 @@ fn plan_in(
             None
         }
         SessionSource::ClaudeProjectDir => {
-            let root = claude_root.ok_or(Refusal::NoSession)?;
-            let session = resolve_session(root, &cwd, record.session_id.as_deref())?;
+            let root = claude_root(record).ok_or(Refusal::NoSession)?;
+            let session = resolve_session(&root, &cwd, record.session_id.as_deref())?;
             // Only the tabs that keep their sessions in the same place can
             // be in the running for one of them. Another agent's record
             // names an id this store knows nothing about, and the record
@@ -162,8 +165,9 @@ fn plan_in(
             let resolved: Vec<(String, String, u64)> = records
                 .iter()
                 .filter(|entry| entry.record.agent_id == record.agent_id)
+                .filter(|entry| claude_root(&entry.record).as_ref() == Some(&root))
                 .filter_map(|entry| {
-                    resolve_session(root, &entry.record.cwd, entry.record.session_id.as_deref())
+                    resolve_session(&root, &entry.record.cwd, entry.record.session_id.as_deref())
                         .ok()
                         .map(|id| (entry.tab_id.clone(), id, entry.record.recorded_at))
                 })
@@ -191,7 +195,7 @@ fn plan_in(
     }
     argv.extend(flags);
 
-    let env = kept_environment(recipe.env_keep, |name| std::env::var(name).ok());
+    let env = kept_environment(recipe.env_keep, |name| record.env.get(name).cloned());
 
     Ok(Restore { program: ResumeProgram { argv, env }, cwd })
 }
@@ -210,6 +214,7 @@ mod tests {
             cwd: cwd.to_string(),
             agent_id: Some("claude-code".to_string()),
             session_id: None,
+            env: Default::default(),
             recorded_at: 1_765_000_000_000,
         }
     }
@@ -223,8 +228,13 @@ mod tests {
             cwd: cwd.to_string(),
             agent_id: None,
             session_id: None,
+            env: Default::default(),
             recorded_at: 1_765_000_000_000,
         }
+    }
+
+    fn at(root: &std::path::Path) -> impl Fn(&ResumeRecord) -> Option<PathBuf> + '_ {
+        move |_| Some(root.to_path_buf())
     }
 
     fn entry(tab_id: &str, record: ResumeRecord) -> TabRecord {
@@ -275,7 +285,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "--model", "sonnet"]);
         rec.session_id = Some("sess-1".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
         assert_eq!(
             restore.program.argv,
             ["claude", "--resume", "sess-1", "--model", "sonnet"],
@@ -294,7 +304,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "--resume", "first"]);
         rec.session_id = Some("second".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "second"]);
     }
 
@@ -303,7 +313,7 @@ mod tests {
         let store = store(&["sess-1"]);
         let rec = record(&store.cwd, &["claude"]);
         assert_eq!(
-            plan_in("p:a", &[entry("p:b", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:b", rec)], ZSH, &at(&store.root)),
             Err(Refusal::NoProgram),
         );
     }
@@ -320,7 +330,7 @@ mod tests {
             "p:a",
             &[entry("p:a", rec)],
             "/opt/homebrew/bin/fish",
-            Some(&store.root),
+            &at(&store.root),
         )
         .expect_err("fish does not resume");
         assert_eq!(refusal, Refusal::Shell("fish".to_string()));
@@ -334,7 +344,7 @@ mod tests {
     fn a_program_the_registry_never_recognised_refuses_by_its_own_name() {
         let store = store(&[]);
         let rec = program_record(&store.cwd, "npm");
-        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root))
+        let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root))
             .expect_err("nothing knows how to start npm again");
         assert_eq!(refusal, Refusal::NoRule("npm".to_string()));
         assert_eq!(
@@ -352,7 +362,7 @@ mod tests {
         let gone = format!("{}/was-here", store.cwd);
         let rec = program_record(&gone, "vite");
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
             Err(Refusal::NoRule("vite".to_string())),
         );
     }
@@ -368,11 +378,11 @@ mod tests {
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
         assert_eq!(
-            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            plan_in("p:a", &records, ZSH, &at(&store.root)),
             Err(Refusal::NoRule("npm".to_string())),
         );
         assert_eq!(
-            plan_in("p:b", &records, ZSH, Some(&store.root)),
+            plan_in("p:b", &records, ZSH, &at(&store.root)),
             Err(Refusal::NoRule("vite".to_string())),
         );
     }
@@ -383,7 +393,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["opencode"]);
         rec.agent_id = Some("opencode".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
             Err(Refusal::NoRecipe("opencode".to_string())),
         );
     }
@@ -401,9 +411,9 @@ mod tests {
         newer.recorded_at += 5_000;
         let records = [entry("p:a", older), entry("p:b", newer)];
 
-        assert!(plan_in("p:b", &records, ZSH, Some(&store.root)).is_ok());
+        assert!(plan_in("p:b", &records, ZSH, &at(&store.root)).is_ok());
         assert_eq!(
-            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            plan_in("p:a", &records, ZSH, &at(&store.root)),
             Err(Refusal::SessionTaken("p:b".to_string())),
         );
     }
@@ -423,11 +433,11 @@ mod tests {
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 
         assert_eq!(
-            plan_in("p:a", &records, ZSH, Some(&store.root)).map(|r| r.cwd),
+            plan_in("p:a", &records, ZSH, &at(&store.root)).map(|r| r.cwd),
             Ok(store.cwd.clone()),
         );
         assert_eq!(
-            plan_in("p:b", &records, ZSH, Some(&store.root)).map(|r| r.cwd),
+            plan_in("p:b", &records, ZSH, &at(&store.root)).map(|r| r.cwd),
             Ok(other),
         );
     }
@@ -441,7 +451,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["codex", "--model", "gpt-5"]);
         rec.agent_id = Some("codex".to_string());
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
         assert_eq!(
             restore.program.argv,
             ["codex", "resume", "--last", "--model", "gpt-5"],
@@ -459,7 +469,7 @@ mod tests {
         let mut rec = record(&gone, &["claude"]);
         rec.session_id = Some("sess-1".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
             Err(Refusal::NoCwd(gone)),
         );
     }
@@ -470,7 +480,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude", "-p", "hi"]);
         rec.session_id = Some("sess-1".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
             Err(Refusal::Flag("-p".to_string())),
         );
     }
@@ -486,9 +496,9 @@ mod tests {
         newer.recorded_at += 5_000;
         let records = [entry("p:a", older), entry("p:b", newer)];
 
-        assert!(plan_in("p:b", &records, ZSH, Some(&store.root)).is_ok());
+        assert!(plan_in("p:b", &records, ZSH, &at(&store.root)).is_ok());
         assert_eq!(
-            plan_in("p:a", &records, ZSH, Some(&store.root)),
+            plan_in("p:a", &records, ZSH, &at(&store.root)),
             Err(Refusal::SessionTaken("p:b".to_string())),
         );
     }
@@ -505,7 +515,7 @@ mod tests {
         let records = [entry("p:a", first), entry("p:b", second)];
 
         for (tab, session) in [("p:a", "one"), ("p:b", "two")] {
-            let restore = plan_in(tab, &records, ZSH, Some(&store.root)).expect("a program");
+            let restore = plan_in(tab, &records, ZSH, &at(&store.root)).expect("a program");
             assert_eq!(restore.program.argv, ["claude", "--resume", session]);
         }
     }
@@ -524,7 +534,7 @@ mod tests {
         theirs.recorded_at += 5_000;
         let records = [entry("p:a", ours), entry("p:b", theirs)];
 
-        let restore = plan_in("p:a", &records, ZSH, Some(&store.root)).expect("a program");
+        let restore = plan_in("p:a", &records, ZSH, &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "only"]);
     }
 
@@ -534,7 +544,7 @@ mod tests {
         let mut rec = record(&store.cwd, &["claude"]);
         rec.session_id = Some("deleted".to_string());
         assert_eq!(
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)),
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)),
             Err(Refusal::NoSession),
         );
     }
@@ -547,25 +557,66 @@ mod tests {
         let store = store(&["older", "newest"]);
         let rec = record(&store.cwd, &["claude"]);
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
         assert_eq!(restore.program.argv, ["claude", "--resume", "newest"]);
     }
 
+    /// The value comes from the record, which is what the program was
+    /// started with, and never from this app's own environment, which is
+    /// usually the Dock's.
     #[test]
-    fn a_variable_the_recipe_names_comes_back_with_the_program() {
+    fn a_kept_variable_comes_back_with_the_programs_own_value() {
         let store = store(&["sess-1"]);
         let mut rec = record(&store.cwd, &["claude"]);
         rec.session_id = Some("sess-1".to_string());
-        let root = store.root.to_str().unwrap().to_string();
+        rec.env.insert("CLAUDE_CONFIG_DIR".to_string(), "/profiles/work".to_string());
+        // A name the recipe does not keep, which a record must never pass on.
+        rec.env.insert("API_TOKEN".to_string(), "not kept".to_string());
         // The suite runs on one thread, so a variable set for the length of
         // one call is nobody else's.
-        std::env::set_var("CLAUDE_CONFIG_DIR", &root);
+        std::env::set_var("CLAUDE_CONFIG_DIR", "/the/apps/own");
         let restore =
-            plan_in("p:a", &[entry("p:a", rec)], ZSH, Some(&store.root)).expect("a program");
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
         std::env::remove_var("CLAUDE_CONFIG_DIR");
         assert_eq!(
             restore.program.env,
-            [("CLAUDE_CONFIG_DIR".to_string(), root)],
+            [("CLAUDE_CONFIG_DIR".to_string(), "/profiles/work".to_string())],
+        );
+    }
+
+    #[test]
+    fn a_kept_variable_the_record_does_not_hold_is_left_out() {
+        let store = store(&["sess-1"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("sess-1".to_string());
+        std::env::set_var("CLAUDE_CONFIG_DIR", "/the/apps/own");
+        let restore =
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &at(&store.root)).expect("a program");
+        std::env::remove_var("CLAUDE_CONFIG_DIR");
+        assert!(restore.program.env.is_empty(), "{:?}", restore.program.env);
+    }
+
+    /// A tab whose agent kept its sessions under its own config root is looked
+    /// up there, not under the default one.
+    #[test]
+    fn the_session_is_found_under_the_agents_own_config_root() {
+        let store = store(&["in-the-work-profile"]);
+        let mut rec = record(&store.cwd, &["claude"]);
+        rec.session_id = Some("in-the-work-profile".to_string());
+        rec.env.insert("CLAUDE_CONFIG_DIR".to_string(), store.root.to_str().unwrap().to_string());
+        let restore = plan_in("p:a", &[entry("p:a", rec.clone())], ZSH, &claude_root_for)
+            .expect("found where the agent said it keeps them");
+        assert_eq!(restore.program.argv, ["claude", "--resume", "in-the-work-profile"]);
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        rec.env.insert(
+            "CLAUDE_CONFIG_DIR".to_string(),
+            elsewhere.path().to_str().unwrap().to_string(),
+        );
+        assert_eq!(
+            plan_in("p:a", &[entry("p:a", rec)], ZSH, &claude_root_for),
+            Err(Refusal::NoSession),
+            "another root holds no such conversation",
         );
     }
 

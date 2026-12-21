@@ -92,11 +92,13 @@ function dispatch({
         agent_id: agentId,
         display_name: agentDisplayName,
         cmd,
+        env: agentEnv,
       } = data as {
         type: TabType
         agent_id?: string
         display_name?: string
         cmd?: string
+        env?: Record<string, string>
       }
       if (type === 'shell') {
         updateTabMeta(tabId, {
@@ -105,6 +107,7 @@ function dispatch({
           agentDisplayName: undefined,
           agentCmd: undefined,
           agentSessionId: undefined,
+          agentEnv: undefined,
           // Clear hook-driven state when the agent process exits.
           agentState: undefined,
           agentMessage: undefined,
@@ -113,7 +116,13 @@ function dispatch({
         // agentDisplayName comes from the per-agent mod (which sources it
         // from the agent registry). We never look it up consumer-side,
         // adding a new agent must work with zero changes here.
-        updateTabMeta(tabId, { type, agentId, agentDisplayName, agentCmd: cmd })
+        updateTabMeta(tabId, {
+          type,
+          agentId,
+          agentDisplayName,
+          agentCmd: cmd,
+          agentEnv,
+        })
       }
       break
     }

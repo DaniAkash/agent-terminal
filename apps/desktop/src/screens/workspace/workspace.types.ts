@@ -35,6 +35,12 @@ export type ResumeRecord = {
    */
   sessionId?: string
   /**
+   * The variables the program's recipe keeps, with the values the program
+   * was started with. Stored in plaintext, which is the trade for naming a
+   * variable to keep.
+   */
+  env?: Record<string, string>
+  /**
    * Epoch milliseconds, the same clock every other timestamp on a tab is
    * kept in, so a record can be compared against one without a conversion
    * nobody would remember to write.

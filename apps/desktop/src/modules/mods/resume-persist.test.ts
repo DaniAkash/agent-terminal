@@ -116,6 +116,21 @@ describe('resumeRecordFor', () => {
     expect(record?.sessionId).toBe('1a2b3c')
   })
 
+  test('records the values the agent kept', () => {
+    const record = resumeRecordFor(
+      agentMeta({ agentEnv: { CLAUDE_CONFIG_DIR: '/profiles/work' } }),
+      NOW,
+    )
+    expect(record?.env).toEqual({ CLAUDE_CONFIG_DIR: '/profiles/work' })
+  })
+
+  test('records no environment when the agent kept nothing', () => {
+    expect(
+      resumeRecordFor(agentMeta({ agentEnv: {} }), NOW),
+    ).not.toHaveProperty('env')
+    expect(resumeRecordFor(agentMeta(), NOW)).not.toHaveProperty('env')
+  })
+
   // The pin settles a sweep or two after the agent is first seen, so the
   // first record written for a tab has no session on it.
   test('leaves the conversation out until the pin settles', () => {

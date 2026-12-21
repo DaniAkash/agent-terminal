@@ -226,6 +226,13 @@ pub struct ResumeRecord {
     /// the newest conversation for the directory.
     #[serde(default, rename = "sessionId", skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// The variables the program's recipe keeps, with the values the program
+    /// was started with. Only names a recipe keeps are ever read, and their
+    /// values are stored here in plaintext, which is the trade for naming
+    /// them: a restored program gets what it had rather than what this app
+    /// happens to have.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub env: std::collections::BTreeMap<String, String>,
     /// Epoch milliseconds, the same clock every other timestamp on a tab is
     /// kept in, so a record can be compared against one without a conversion
     /// nobody would remember to write.

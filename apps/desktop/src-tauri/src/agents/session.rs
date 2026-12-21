@@ -57,12 +57,26 @@ pub fn claude_project_dir(config_root: &Path, cwd: &str) -> PathBuf {
     config_root.join("projects").join(claude_project_slug(&resolved))
 }
 
-/// `$CLAUDE_CONFIG_DIR`, then `~/.claude`.
-pub fn claude_config_root() -> Option<PathBuf> {
-    match std::env::var("CLAUDE_CONFIG_DIR") {
-        Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
-        _ => dirs::home_dir().map(|home| home.join(".claude")),
+/// Where a Claude Code process keeps its state, given the `CLAUDE_CONFIG_DIR`
+/// that process was started with, then `~/.claude`.
+///
+/// The agent's own value, never this app's: the app is usually started from
+/// the Dock, and a tab running `CLAUDE_CONFIG_DIR=~/.claude-work claude` keeps
+/// its sessions where that says. A relative value is relative to where the
+/// agent was started, which is the tab's directory.
+pub fn claude_root_from(configured: Option<&str>, cwd: &str) -> Option<PathBuf> {
+    match configured.filter(|dir| !dir.is_empty()) {
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            Some(if dir.is_absolute() { dir } else { Path::new(cwd).join(dir) })
+        }
+        None => dirs::home_dir().map(|home| home.join(".claude")),
     }
+}
+
+/// The config root a record's agent was using, by the value it kept.
+pub fn claude_root_for(record: &crate::projects_cache::ResumeRecord) -> Option<PathBuf> {
+    claude_root_from(record.env.get("CLAUDE_CONFIG_DIR").map(String::as_str), &record.cwd)
 }
 
 /// Every session in a project directory and when its transcript was last
@@ -238,6 +252,21 @@ mod tests {
         ] {
             assert_eq!(claude_project_slug(path), slug, "{path}");
         }
+    }
+
+    #[test]
+    fn the_config_root_is_the_agents_own() {
+        assert_eq!(
+            claude_root_from(Some("/profiles/work"), "/code"),
+            Some(PathBuf::from("/profiles/work")),
+        );
+        assert_eq!(
+            claude_root_from(Some("profile"), "/code/app"),
+            Some(PathBuf::from("/code/app/profile")),
+        );
+        let home = dirs::home_dir().unwrap().join(".claude");
+        assert_eq!(claude_root_from(None, "/code"), Some(home.clone()));
+        assert_eq!(claude_root_from(Some(""), "/code"), Some(home));
     }
 
     #[test]

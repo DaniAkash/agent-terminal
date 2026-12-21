@@ -39,6 +39,10 @@ function foregroundProgram(meta: TabMeta): string | undefined {
  * recovered. Nothing that comes back carries one today: a prompt is a plain
  * argument, and plain arguments are not restored.
  *
+ * `env` holds the values of the variables the agent's recipe keeps, as the
+ * agent was started with them. Rust reads only those names, so nothing else
+ * from the agent's environment ever reaches this side.
+ *
  * `sessionId` is absent until the pin settles, which is a second or two after
  * the agent is first seen. The record is rewritten when it arrives, which is
  * why the session is part of what counts as a change.
@@ -52,6 +56,10 @@ export function resumeRecordFor(
   const agentId = meta.agentId && argv.length > 0 ? meta.agentId : undefined
   const program = agentId ? basename(argv[0]) : foregroundProgram(meta)
   if (!program) return null
+  const env =
+    agentId && meta.agentEnv && Object.keys(meta.agentEnv).length > 0
+      ? meta.agentEnv
+      : undefined
   return {
     program,
     cwd: meta.cwd,
@@ -59,6 +67,7 @@ export function resumeRecordFor(
     ...(agentId && meta.agentSessionId
       ? { sessionId: meta.agentSessionId }
       : {}),
+    ...(env ? { env } : {}),
     recordedAt: nowMs,
   }
 }
@@ -91,6 +100,7 @@ export function startResumePersist(): void {
         record.agentId ?? '',
         record.cwd,
         record.sessionId ?? '',
+        ...Object.entries(record.env ?? {}).flat(),
         ...(record.argv ?? []),
       ].join('\u0000')
       if (lastSeen.get(tabKey) === seen) continue

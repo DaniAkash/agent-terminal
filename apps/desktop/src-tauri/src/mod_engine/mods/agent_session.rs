@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::agents::{self, claude_registry, SessionSource, session};
+use crate::process_env;
 use crate::mod_engine::{Mod, ModContext};
 
 /// Emits `agent_session` with the id of the conversation an agent tab is in,
@@ -69,7 +70,17 @@ impl Mod for AgentSessionMod {
         if !finds_sessions || cwd.is_empty() {
             return;
         }
-        let Some(root) = session::claude_config_root() else {
+        // The registry and the transcripts live under the agent's own config
+        // root. When its environment cannot be read the default root is still
+        // asked, because a registry entry is checked against the pid and its
+        // start, but the transcript guess is off: the agent may be writing
+        // somewhere else, and another agent's transcripts in the default root
+        // would be the ones that move.
+        let (configured, may_guess) = match process_env::initial_env(pid, &["CLAUDE_CONFIG_DIR"]) {
+            Some(env) => (env.get("CLAUDE_CONFIG_DIR").cloned(), true),
+            None => (None, false),
+        };
+        let Some(root) = session::claude_root_from(configured.as_deref(), cwd) else {
             return;
         };
 
@@ -88,6 +99,7 @@ impl Mod for AgentSessionMod {
             config_root: root,
             place,
             pid,
+            may_guess,
             tab_id: ctx.tab_id.to_string(),
             claimed: Arc::clone(&self.claimed),
             running: Arc::clone(&self.running),
@@ -122,6 +134,8 @@ struct Watch {
     /// The canonical directory the agent is running in.
     place: String,
     pid: u32,
+    /// Whether the transcript guess may be used at all.
+    may_guess: bool,
     tab_id: String,
     claimed: Arc<Mutex<HashMap<String, String>>>,
     running: Arc<Mutex<HashMap<String, String>>>,
@@ -154,6 +168,9 @@ impl Watch {
     /// far as either this app or Claude Code's registry can tell. The guess
     /// from transcripts is only sound when it is.
     fn alone_here(&self, started: fn(u32) -> Option<u64>) -> bool {
+        if !self.may_guess {
+            return false;
+        }
         let shared = self
             .running
             .lock()
@@ -290,6 +307,16 @@ mod tests {
         pid: u32,
         started: fn(u32) -> Option<u64>,
     ) -> (tokio::task::JoinHandle<()>, mpsc::Receiver<crate::mod_engine::ModEvent>) {
+        start_with(p, tab, pid, started, true)
+    }
+
+    fn start_with(
+        p: &Project,
+        tab: &str,
+        pid: u32,
+        started: fn(u32) -> Option<u64>,
+        may_guess: bool,
+    ) -> (tokio::task::JoinHandle<()>, mpsc::Receiver<crate::mod_engine::ModEvent>) {
         p.running.lock().unwrap().insert(tab.to_string(), p.place.clone());
         let (tx, rx) = mpsc::channel(16);
         let watch = Watch {
@@ -297,6 +324,7 @@ mod tests {
             config_root: p.root.clone(),
             place: p.place.clone(),
             pid,
+            may_guess,
             tab_id: tab.to_string(),
             claimed: Arc::clone(&p.claimed),
             running: Arc::clone(&p.running),
@@ -453,6 +481,24 @@ mod tests {
         let (task, mut rx) = start(&p, "p:a", 100, |_| None);
         tokio::time::sleep(POLL * 3).await;
         assert!(pins(&mut rx).is_empty());
+        task.abort();
+    }
+
+    /// An agent whose environment could not be read may be keeping its
+    /// sessions anywhere, so even alone in its directory it is not guessed
+    /// for. The registry is still asked.
+    #[tokio::test(start_paused = true)]
+    async fn an_agent_whose_config_root_is_unknown_is_never_guessed_for() {
+        let p = project();
+        touch(&p.transcripts, "maybe-ours");
+        let (task, mut rx) = start_with(&p, "p:a", 100, started_now, false);
+        bump(&p.transcripts, "maybe-ours", 60);
+        tokio::time::sleep(POLL * 3).await;
+        assert!(pins(&mut rx).is_empty());
+
+        register(&p.root, 100, "exact", &p.place, LIVE);
+        tokio::time::sleep(POLL * 2).await;
+        assert_eq!(pins(&mut rx), ["exact"]);
         task.abort();
     }
 }

@@ -133,6 +133,12 @@ export type TabMeta = {
    */
   agentSessionId?: string
   /**
+   * The variables the agent's recipe keeps, with the values the agent was
+   * started with, read on the Rust side from the agent's own environment.
+   * Only names a recipe keeps are ever present.
+   */
+  agentEnv?: Record<string, string>
+  /**
    * Live process list for this tab — set by ShellProcessMod every 2s. Every
    * direct child of the tab's shell PID is included, agent or not, with a
    * nested interactive shell expanded through to what it is running. Empty
