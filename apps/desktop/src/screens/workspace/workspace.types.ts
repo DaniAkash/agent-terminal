@@ -2,15 +2,32 @@
  * What a tab was running, written down while the program is alive so a tab
  * that never got the chance to close has something to come back to.
  *
+ * Recording and restarting are two questions, not one. A record is written
+ * for any program a tab was seen running; whether that program may be started
+ * again is decided on the Rust side when the tab is restored, so a program
+ * nothing knows how to start is named here rather than forgotten.
+ *
  * `argv` is the observed command line split on whitespace, not a rebuilt one.
  * The flag policy that decides what may come back lives in the Rust agent
  * registry and is applied when the tab is restored, so a record written by an
  * older build is judged by the current rules rather than trusted.
  */
 export type ResumeRecord = {
-  argv: string[]
+  /** The program the tab was running, by the name the process scan reported. */
+  program: string
+  /**
+   * The observed command line, kept only for a program the agent registry
+   * recognises. `projects.json` is plaintext on disk and an arbitrary command
+   * line can carry a bearer token or a database URL, so a program that could
+   * not be started again anyway is recorded by name alone.
+   */
+  argv?: string[]
   cwd: string
-  agentId: string
+  /**
+   * The agent the program was recognised as. Absent for a program the
+   * registry does not know, which is every program that cannot come back.
+   */
+  agentId?: string
   /**
    * The conversation the tab was in, pinned while the agent was running. A
    * record written before anything pinned has none, and falls back to the
@@ -39,7 +56,10 @@ export type Tab = {
   lastCwd?: string
   /** True once the user has explicitly renamed this tab via the inline editor. */
   userRenamed?: boolean
-  /** What this tab was running. Absent while it has only ever been a shell. */
+  /**
+   * What this tab was running. Absent while it has only ever been a shell,
+   * and present for a recorded program whether or not it can come back.
+   */
   resume?: ResumeRecord
   /**
    * The `recordedAt` of the record this tab has already tried to come back

@@ -133,9 +133,10 @@ export type TabMeta = {
    */
   agentSessionId?: string
   /**
-   * Live process list for this tab — set by ProcessInspectorMod every 2s.
-   * Only agent processes (claude, codex) that are direct children of the
-   * tab's shell PID are included. Empty for shell-only tabs.
+   * Live process list for this tab — set by ShellProcessMod every 2s. Every
+   * direct child of the tab's shell PID is included, agent or not, with a
+   * nested interactive shell expanded through to what it is running. Empty
+   * for a tab sitting at a prompt.
    */
   processes?: ProcessInfo[]
   /** A nested interactive shell is open with no tracked commands. */

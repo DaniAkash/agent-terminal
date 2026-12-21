@@ -5,13 +5,39 @@ import type { ResumeRecord } from '@/screens/workspace/workspace.types'
 
 const DEBOUNCE_MS = 750
 
+/** The last path segment, for an `argv[0]` that was spelled as a full path. */
+function basename(token: string): string {
+  return token.slice(token.lastIndexOf('/') + 1)
+}
+
+/**
+ * The one program this tab is running, by the name the process scan reported.
+ *
+ * Ambiguity is answered with nothing rather than a guess, the same way the
+ * scan answers it: naming a tab after whichever of two programs was listed
+ * first would be a coin toss, and the name is the whole of what is recorded
+ * for a program that cannot come back.
+ */
+function foregroundProgram(meta: TabMeta): string | undefined {
+  const names = (meta.processes ?? [])
+    .map((process) => process.name)
+    .filter((name) => name.length > 0)
+  return names.length === 1 ? names[0] : undefined
+}
+
 /**
  * The record of what a tab is running, from what the process scan already saw.
  *
- * `agentCmd` is a `ps -o args=` line, so argv comes back as whitespace tokens
- * and an argument that itself contained a space cannot be recovered. Nothing
- * that comes back carries one today: a prompt is a plain argument, and plain
- * arguments are not restored.
+ * A record is written for any program, not only a recognised agent: a program
+ * nothing can restart is still worth naming, because a tab that comes back as
+ * a shell can then say what it was. Whether it may actually come back is
+ * decided on the Rust side against the recipe table.
+ *
+ * `argv` is recorded only for a recognised agent, which is the only program a
+ * recipe can exist for. `agentCmd` is a `ps -o args=` line, so argv comes back
+ * as whitespace tokens and an argument that itself contained a space cannot be
+ * recovered. Nothing that comes back carries one today: a prompt is a plain
+ * argument, and plain arguments are not restored.
  *
  * `sessionId` is absent until the pin settles, which is a second or two after
  * the agent is first seen. The record is rewritten when it arrives, which is
@@ -21,14 +47,18 @@ export function resumeRecordFor(
   meta: TabMeta | undefined,
   nowMs: number,
 ): ResumeRecord | null {
-  if (!meta?.agentId || !meta.agentCmd || !meta.cwd) return null
-  const argv = meta.agentCmd.trim().split(/\s+/).filter(Boolean)
-  if (argv.length === 0) return null
+  if (!meta?.cwd) return null
+  const argv = meta.agentCmd?.trim().split(/\s+/).filter(Boolean) ?? []
+  const agentId = meta.agentId && argv.length > 0 ? meta.agentId : undefined
+  const program = agentId ? basename(argv[0]) : foregroundProgram(meta)
+  if (!program) return null
   return {
-    argv,
+    program,
     cwd: meta.cwd,
-    agentId: meta.agentId,
-    ...(meta.agentSessionId ? { sessionId: meta.agentSessionId } : {}),
+    ...(agentId ? { argv, agentId } : {}),
+    ...(agentId && meta.agentSessionId
+      ? { sessionId: meta.agentSessionId }
+      : {}),
     recordedAt: nowMs,
   }
 }
@@ -57,10 +87,11 @@ export function startResumePersist(): void {
       // Everything but the timestamp, so a re-report of the same program does
       // not queue a write whose only change is the clock.
       const seen = [
-        record.agentId,
+        record.program,
+        record.agentId ?? '',
         record.cwd,
         record.sessionId ?? '',
-        ...record.argv,
+        ...(record.argv ?? []),
       ].join('\u0000')
       if (lastSeen.get(tabKey) === seen) continue
       lastSeen.set(tabKey, seen)

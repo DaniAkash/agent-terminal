@@ -22,7 +22,7 @@ import {
   removeTab,
   updateTabResume,
 } from '@/modules/stores/$projects'
-import type { TabMeta } from '@/modules/stores/$tabMeta'
+import type { ProcessInfo, TabMeta } from '@/modules/stores/$tabMeta'
 import type { Project, ResumeRecord } from '@/screens/workspace/workspace.types'
 
 const NOW = 1_765_000_000_500
@@ -38,14 +38,77 @@ function agentMeta(overrides: Partial<TabMeta> = {}): TabMeta {
   }
 }
 
+function proc(name: string): ProcessInfo {
+  return {
+    pid: 404,
+    name,
+    command: `${name} run dev`,
+    memoryKb: 1024,
+    elapsedTime: '00:30',
+    listeningPorts: [],
+  }
+}
+
+/** A tab running something the registry has never heard of. */
+function programMeta(overrides: Partial<TabMeta> = {}): TabMeta {
+  return {
+    status: 'running',
+    type: 'shell',
+    cwd: '/tmp/agent-terminal',
+    processes: [proc('npm')],
+    ...overrides,
+  }
+}
+
 describe('resumeRecordFor', () => {
   test('records the observed command line, split into argv', () => {
     expect(resumeRecordFor(agentMeta(), NOW)).toEqual({
+      program: 'claude',
       argv: ['claude', '--model', 'sonnet'],
       cwd: '/tmp/agent-terminal',
       agentId: 'claude-code',
       recordedAt: NOW,
     })
+  })
+
+  // The record is what a tab comes back saying it ran, which is worth having
+  // for a program that cannot come back at all: without it the tab returns a
+  // shell that explains nothing.
+  test('records a program the registry has never heard of, by name', () => {
+    expect(resumeRecordFor(programMeta(), NOW)).toEqual({
+      program: 'npm',
+      cwd: '/tmp/agent-terminal',
+      recordedAt: NOW,
+    })
+  })
+
+  // `projects.json` is plaintext on disk and an arbitrary command line can
+  // carry a bearer token or a database URL. A program that could not be
+  // started again anyway is recorded by name alone.
+  test('keeps no command line for a program with no recipe', () => {
+    const record = resumeRecordFor(programMeta(), NOW)
+    expect(record).not.toHaveProperty('argv')
+    expect(record).not.toHaveProperty('agentId')
+  })
+
+  test('strips the path off a program invoked by one', () => {
+    const record = resumeRecordFor(
+      agentMeta({ agentCmd: '/opt/homebrew/bin/claude --verbose' }),
+      NOW,
+    )
+    expect(record?.program).toBe('claude')
+  })
+
+  // The scan answers ambiguity with nothing rather than a guess, and so does
+  // this: naming the tab after whichever program was listed first is a coin
+  // toss, and the name is the whole of the record.
+  test('records nothing while two programs are running at once', () => {
+    expect(
+      resumeRecordFor(
+        programMeta({ processes: [proc('npm'), proc('vite')] }),
+        NOW,
+      ),
+    ).toBeNull()
   })
 
   test('records the conversation the agent is in once it is pinned', () => {
@@ -73,22 +136,36 @@ describe('resumeRecordFor', () => {
     expect(record?.argv).toEqual(['claude', '--verbose'])
   })
 
-  test('has nothing to record for a plain shell', () => {
+  test('has nothing to record for a tab sitting at a prompt', () => {
     expect(
       resumeRecordFor({ status: 'idle', type: 'shell', cwd: '/tmp' }, NOW),
     ).toBeNull()
     expect(resumeRecordFor(undefined, NOW)).toBeNull()
   })
 
-  test('refuses a record it could not put back', () => {
-    // No directory to start in, and no command to start.
+  test('refuses a record with nowhere to come back to', () => {
     expect(resumeRecordFor(agentMeta({ cwd: undefined }), NOW)).toBeNull()
-    expect(resumeRecordFor(agentMeta({ agentCmd: '   ' }), NOW)).toBeNull()
-    expect(resumeRecordFor(agentMeta({ agentId: undefined }), NOW)).toBeNull()
+    expect(resumeRecordFor(programMeta({ cwd: undefined }), NOW)).toBeNull()
+  })
+
+  // An agent whose command line did not survive the scan is recorded as the
+  // program the scan did see, which is the same record any other program
+  // leaves: a name, with no command line to rebuild from.
+  test('falls back to the program name when the command line is gone', () => {
+    const record = resumeRecordFor(
+      agentMeta({ agentCmd: '   ', processes: [proc('claude')] }),
+      NOW,
+    )
+    expect(record).toEqual({
+      program: 'claude',
+      cwd: '/tmp/agent-terminal',
+      recordedAt: NOW,
+    })
   })
 })
 
 const RECORD: ResumeRecord = {
+  program: 'claude',
   argv: ['claude'],
   cwd: '/tmp/agent-terminal',
   agentId: 'claude-code',

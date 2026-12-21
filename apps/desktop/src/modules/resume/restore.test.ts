@@ -39,6 +39,7 @@ const RECORDED_AT = 1_765_000_000_500
 
 function record(overrides: Partial<ResumeRecord> = {}): ResumeRecord {
   return {
+    program: 'claude',
     argv: ['claude'],
     cwd: '/work',
     agentId: 'claude-code',
