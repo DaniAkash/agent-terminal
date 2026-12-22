@@ -4,7 +4,7 @@ import { WTermTerminal } from '@/components/WTermTerminal/WTermTerminal'
 import type { WTermHandle } from '@/components/WTermTerminal/wterm-terminal.handle'
 import { IPC } from '@/modules/ipc/commands'
 import { onPtyExit, onPtyRespawned } from '@/modules/ipc/events'
-import { claimResume } from '@/modules/resume/restore'
+import { openResumedTab } from '@/modules/resume/restore'
 import {
   registerTerminalHandle,
   unregisterTerminalHandle,
@@ -112,14 +112,12 @@ export const TerminalPane = React.memo(function TerminalPane({
 
       const open = async () => {
         // Spends the tab's one resume attempt and writes it down before
-        // anything is spawned. Null for every tab that comes back as a shell,
-        // including one whose record has already been tried.
-        const records = await claimResume(projectId, tabId)
-        const opened = await IPC.openTab(
-          tabKey,
+        // anything is spawned, and gives it back if the record is refused.
+        const opened = await openResumedTab(
+          projectId,
+          tabId,
           cwd,
           projectPath,
-          records,
           (data) => {
             handleRef.current?.write(data)
           },

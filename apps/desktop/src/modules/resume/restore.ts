@@ -13,7 +13,11 @@
  * tried twice.
  */
 
-import { IPC } from '@/modules/ipc/commands'
+import {
+  IPC,
+  type OpenedTab,
+  type PtyDataCallback,
+} from '@/modules/ipc/commands'
 import { resumeEnabled } from '@/modules/resume/preferences'
 import { clearResumeAttempt, markResumeAttempt } from '@/modules/resume/store'
 import { $projects } from '@/modules/stores/$projects'
@@ -87,6 +91,28 @@ export async function claimResume(
     return null
   }
   return projectRecords(project)
+}
+
+/**
+ * Open a tab, bringing it back as its recorded program when it may.
+ *
+ * A refusal gives the attempt back, as it does at launch: nothing started, so
+ * nothing can have crashed. Keeping it would stop the tab trying again once a
+ * rule is fixed or a directory is back, and on every later launch it would
+ * come back as a plain shell without saying why.
+ */
+export async function openResumedTab(
+  projectId: string,
+  tabId: string,
+  cwd: string | undefined,
+  projectPath: string,
+  onData: PtyDataCallback,
+): Promise<OpenedTab> {
+  const tabKey = makeTabKey(projectId, tabId)
+  const records = await claimResume(projectId, tabId)
+  const opened = await IPC.openTab(tabKey, cwd, projectPath, records, onData)
+  if (records && opened.resumeRefused) clearResumeAttempt(tabKey)
+  return opened
 }
 
 /**
