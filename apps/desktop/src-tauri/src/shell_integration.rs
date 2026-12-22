@@ -683,14 +683,10 @@ alias at_fake_agent='echo ALIAS_SHADOW'
         let program = bin.join("at_fake_agent");
         std::fs::write(&program, PROGRAM).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        for tool in ["rm"] {
-            let found = ["/bin", "/usr/bin"]
-                .iter()
-                .map(|d| std::path::Path::new(d).join(tool))
-                .find(|p| p.exists())
-                .unwrap();
-            symlink(found, bin.join(tool)).unwrap();
-        }
+        // The clause removes its job directory with `rm`, the one other
+        // program it needs.
+        let rm = ["/bin/rm", "/usr/bin/rm"].into_iter().find(|p| std::path::Path::new(p).exists()).unwrap();
+        symlink(rm, bin.join("rm")).unwrap();
         assert!(!bin.join("command").exists());
         std::fs::write(home.join(".bashrc"), USER_RC).unwrap();
         let integration = tmp.path().join("bash-integration.bash");
