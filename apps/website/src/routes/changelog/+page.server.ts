@@ -1,3 +1,4 @@
+import { GITHUB_HEADERS } from '../../lib/github'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ fetch }) => {
@@ -5,7 +6,7 @@ export const load: PageServerLoad = async ({ fetch }) => {
     const response = await fetch(
       'https://api.github.com/repos/DaniAkash/agent-terminal/releases?per_page=5&page=1',
       {
-        headers: { Accept: 'application/vnd.github+json' },
+        headers: GITHUB_HEADERS,
         signal: AbortSignal.timeout(3500),
       },
     )
