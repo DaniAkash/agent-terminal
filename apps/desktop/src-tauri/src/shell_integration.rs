@@ -141,8 +141,12 @@ clear() {
 }
 
 # At the first prompt, and not before: the user's own startup files have run
-# where they can see them, on the real pty. `command` is what keeps an alias or
-# a function of the same name from standing in for the program.
+# where they can see them, on the real pty. bash's `exec` only ever runs an
+# executable, never a function or a builtin, and a name that comes from an
+# array expansion is not alias-expanded, so nothing of the same name can stand
+# in for the program. `exec command` would be wrong here: bash looks for a
+# program called `command`, which most Linux systems lack and which macOS
+# ships as a sh script that would run the program as its child.
 #
 # A program restored from a user rule asks first, on the real terminal, and
 # only `y` runs it. The command is printed with `%s`, as data. The job was
@@ -162,7 +166,7 @@ _at_resume() {
       return 0
     fi
   fi
-  exec command -- "${_at_run[@]}"
+  exec -- "${_at_run[@]}"
 }
 
 PROMPT_COMMAND="_at_osc133_exit; _at_osc7; _at_osc133_prompt${PROMPT_COMMAND:+; $PROMPT_COMMAND}; _at_resume"
@@ -415,8 +419,7 @@ alias at_fake_agent='echo ALIAS_SHADOW'
         // The user's own startup files ran, visibly, before anything else.
         assert!(out.contains("USER_RC_RAN"), "{out}");
         // And neither the alias nor the function they define stood in for the
-        // program, which is the whole reason the program is exec'd through
-        // `command`.
+        // program.
         assert!(!out.contains("SHADOW"), "{out}");
         assert!(out.contains("PROGRAM_RAN"), "{out}");
         assert!(out.contains("ARG[--resume]"), "{out}");
@@ -640,5 +643,117 @@ mod ask_tests {
                 assert!(!evaluated, "{shell} evaluated the command it showed");
             }
         }
+    }
+}
+
+/// bash's `exec` runs an executable and nothing else, so the clause is tested
+/// the way the app starts bash: interactive, on a real pty, with `--init-file`.
+/// PATH holds no program called `command`, which is how most Linux systems
+/// are, and the user's rc shadows the program with a function and an alias.
+#[cfg(all(test, unix))]
+mod bash_exec_tests {
+    use super::BASH_SCRIPT;
+    use crate::resume_job::{self, ResumeProgram};
+    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+    use std::io::Read;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    const PROGRAM: &str = "#!/bin/sh\necho \"PROGRAM_PID[$$]\"\necho \"PROGRAM_PPID[$PPID]\"\nfor a in \"$@\"; do echo \"ARG[$a]\"; done\n";
+
+    const USER_RC: &str = r#"echo USER_RC_RAN
+shopt -s expand_aliases
+at_fake_agent() { echo FUNCTION_SHADOW; }
+alias at_fake_agent='echo ALIAS_SHADOW'
+"#;
+
+    fn bash() -> Option<&'static str> {
+        ["/bin/bash", "/usr/bin/bash"].into_iter().find(|p| std::path::Path::new(p).exists())
+    }
+
+    #[test]
+    fn bash_execs_the_program_itself_without_a_command_executable() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let Some(shell) = bash() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let program = bin.join("at_fake_agent");
+        std::fs::write(&program, PROGRAM).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        for tool in ["rm"] {
+            let found = ["/bin", "/usr/bin"]
+                .iter()
+                .map(|d| std::path::Path::new(d).join(tool))
+                .find(|p| p.exists())
+                .unwrap();
+            symlink(found, bin.join(tool)).unwrap();
+        }
+        assert!(!bin.join("command").exists());
+        std::fs::write(home.join(".bashrc"), USER_RC).unwrap();
+        let integration = tmp.path().join("bash-integration.bash");
+        std::fs::write(&integration, BASH_SCRIPT).unwrap();
+
+        let job = resume_job::write(&ResumeProgram {
+            argv: vec!["at_fake_agent".into(), "--resume".into(), "two words".into()],
+            env: Vec::new(),
+            ask: None,
+        })
+        .unwrap();
+
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 24, cols: 120, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mut cmd = CommandBuilder::new(shell);
+        cmd.args(["--noprofile", "--init-file"]);
+        cmd.arg(integration.to_str().unwrap());
+        cmd.env_clear();
+        cmd.env("PATH", bin.to_str().unwrap());
+        cmd.env("HOME", &home);
+        cmd.env("TERM", "xterm");
+        cmd.env("AGENT_TERMINAL_RESUME_JOB", &job);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        let shell_pid = child.process_id().expect("the shell has a pid");
+        drop(pair.slave);
+
+        let output = Arc::new(Mutex::new(String::new()));
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let sink = Arc::clone(&output);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                sink.lock().unwrap().push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            if Instant::now() > deadline {
+                let _ = child.kill();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        let out = output.lock().unwrap().clone();
+
+        assert!(out.contains("USER_RC_RAN"), "{out}");
+        assert!(!out.contains("not found"), "{out}");
+        assert!(!out.contains("SHADOW"), "{out}");
+        assert!(out.contains("ARG[--resume]"), "{out}");
+        assert!(out.contains("ARG[two words]"), "{out}");
+        // The program replaced the shell on the pty: it holds the shell's pid,
+        // so the process the app scans is the program and not a wrapper.
+        assert!(out.contains(&format!("PROGRAM_PID[{shell_pid}]")), "shell pid {shell_pid}: {out}");
+        assert!(!out.contains(&format!("PROGRAM_PPID[{shell_pid}]")), "ran as a child: {out}");
+        assert!(!job.exists());
     }
 }
