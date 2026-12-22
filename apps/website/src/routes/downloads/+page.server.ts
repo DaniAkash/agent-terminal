@@ -1,17 +1,14 @@
-import { GITHUB_HEADERS } from '../../lib/github'
+import { fetchGitHub, GITHUB_CACHE_CONTROL } from '../../lib/github'
 import { parseRelease, RELEASE_API } from '../../lib/releases'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
   try {
-    const response = await fetch(RELEASE_API, {
-      headers: GITHUB_HEADERS,
-      signal: AbortSignal.timeout(3500),
-    })
+    const response = await fetchGitHub(fetch, RELEASE_API)
     if (!response.ok) throw new Error('GitHub release unavailable')
     const release = parseRelease(await response.json())
     if (!release) throw new Error('Invalid release data')
-    setHeaders({ 'cache-control': 'public, max-age=300, s-maxage=300' })
+    setHeaders({ 'cache-control': GITHUB_CACHE_CONTROL })
     return { release }
   } catch {
     return { release: null }
