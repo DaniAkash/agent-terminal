@@ -214,9 +214,22 @@ mod tests {
     /// a pty whose argv could not be read at all.
     #[test]
     fn a_shell_tab_is_still_scanned_through_its_children() {
-        for command in ["/bin/zsh -l", "-zsh", "zsh", "fish", "/usr/bin/bash --login"] {
+        for command in [
+            "/bin/zsh -l",
+            "-zsh",
+            "zsh",
+            "fish",
+            "/usr/bin/bash --login",
+            // How this app starts bash and fish, with its integration script.
+            "/bin/bash --init-file /home/me/.config/agent-terminal/bash-integration.bash",
+            "/bin/bash --init-file /home/a b/.config/agent-terminal-dev/bash-integration.bash",
+            "/opt/homebrew/bin/fish --init-command source $AGENT_TERMINAL_FISH_INTEGRATION",
+        ] {
             assert!(!pty_runs_the_program(Some(command)), "{command}");
         }
+        // Only the app's own script makes it a bare shell.
+        assert!(pty_runs_the_program(Some("bash --init-file /tmp/other.sh")));
+        assert!(pty_runs_the_program(Some("bash --init-file /x/bash-integration.bash build.sh")));
         assert!(!pty_runs_the_program(None), "an unreadable pty changes nothing");
     }
 
@@ -564,10 +577,31 @@ fn pty_runs_the_program(pty_command: Option<&str>) -> bool {
 
 // Bare interactive shells are session context; shell scripts remain tasks.
 fn is_interactive_shell(command: &str) -> bool {
-    let mut args = command.split_whitespace();
-    let name = args.next().unwrap_or("").rsplit('/').next().unwrap_or("").trim_start_matches('-');
+    let command = command.trim();
+    let (head, rest) = command.split_once(char::is_whitespace).unwrap_or((command, ""));
+    let name = head.rsplit('/').next().unwrap_or("").trim_start_matches('-');
     matches!(name, "fish" | "bash" | "zsh" | "sh" | "dash" | "ksh")
-        && args.all(|arg| matches!(arg, "-i" | "-l" | "-il" | "-li" | "--interactive" | "--login"))
+        && without_integration(rest.trim_start())
+            .split_whitespace()
+            .all(|arg| matches!(arg, "-i" | "-l" | "-il" | "-li" | "--interactive" | "--login"))
+}
+
+/// The arguments with which this app starts bash and fish to load its own
+/// integration script, taken off the front. They leave a bare shell, and
+/// without this every bash and fish tab read as a program rather than a shell.
+/// The bash script path is found by its file name rather than split on
+/// whitespace, because `ps` joins arguments with spaces and a home directory
+/// can hold one.
+fn without_integration(args: &str) -> &str {
+    const BASH_SCRIPT: &str = "bash-integration.bash";
+    if let Some(after) = args.strip_prefix("--init-file ") {
+        if let Some(end) = after.find(BASH_SCRIPT) {
+            return after[end + BASH_SCRIPT.len()..].trim_start();
+        }
+    }
+    args.strip_prefix("--init-command source $AGENT_TERMINAL_FISH_INTEGRATION")
+        .map(str::trim_start)
+        .unwrap_or(args)
 }
 
 /// Find PIDs of all direct children of `shell_pid`.
