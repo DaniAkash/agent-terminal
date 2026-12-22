@@ -18,6 +18,7 @@ mod mod_engine;
 #[doc(hidden)]
 pub use mod_engine::{CwdTable, ModEngineHandle};
 mod notifications;
+pub mod program_resume;
 pub mod program_status;
 pub mod push;
 // pub so integration tests can construct a bare PtyMap without a full
@@ -25,10 +26,13 @@ pub mod push;
 pub mod pty_manager;
 pub mod session_label;
 mod shell_integration;
+pub mod resume_job;
+mod spawn_cwd;
 // pub so integration tests can drive a SidecarClient instance directly
 // without going through the full Tauri startup path.
 pub mod sidecar_client;
 mod host_env;
+pub mod process_env;
 #[cfg(target_os = "linux")]
 mod linux_path;
 // pub for the same reason — tests construct StreamHub directly.
@@ -65,6 +69,7 @@ use mod_engine::{
     ModEngine,
     mods::{
         AgentIdentityMod,
+        AgentSessionMod,
         AgentStateMod,
         DirTrackerMod,
         GitMonitorMod,
@@ -374,6 +379,10 @@ pub fn run() {
                 eprintln!("[agent-terminal] shell integration setup failed: {e}");
             }
 
+            // Resume rules are read off the main thread, at launch and
+            // whenever the file changes.
+            agents::rules::spawn_watcher();
+
             // Silently install/verify agent hook configs at every launch.
             // Runs in the background — never blocks startup, never crashes the app.
             tauri::async_runtime::spawn(ensure_hooks_installed());
@@ -395,6 +404,7 @@ pub fn run() {
                 .with_mod(DirTrackerMod::new())
                 .with_mod(ProcessTrackerMod::new())
                 .with_mod(AgentIdentityMod::new())
+                .with_mod(AgentSessionMod::new())
                 .with_mod(ShellProcessMod::new())
                 .with_mod(GitMonitorMod::new())
                 .with_mod(AgentStateMod::new().with_notifications(notification_service.clone()));
@@ -725,6 +735,7 @@ pub fn run() {
         .manage(pty_map)
         .invoke_handler(tauri::generate_handler![
             commands::open_tab,
+            commands::resume_tab,
             commands::write_pty,
             commands::resize_pty,
             commands::close_tab,

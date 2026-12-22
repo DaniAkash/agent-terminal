@@ -1,15 +1,42 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
+import type { TabRecord } from '@/modules/resume/restore'
 import type { SyncProject } from '@/modules/wss-bridge/projects-sync.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 export type PtyDataCallback = (data: string) => void
 
+/** What opening a tab did. */
+export type OpenedTab = {
+  /** True when a new pty was spawned, false when one was already running. */
+  spawned: boolean
+  /**
+   * Why a tab that had a record came back as a plain shell. Absent when the
+   * tab resumed, and when nothing was asked for.
+   */
+  resumeRefused?: string
+  /**
+   * What was wrong with `resume-rules.json`, for a tab that asked to come
+   * back while some of the file was being ignored.
+   */
+  resumeWarning?: string
+}
+
 /**
  * Opens a pty for the given tabId and wires a direct Channel for PTY output.
  *
- * Returns true if a new pty was spawned, false if one was already running.
- * The onData callback is called directly by the Channel — no global event bus,
- * no fan-out to other tabs' listeners.
+ * Says whether a new pty was spawned or one was already running, and why a
+ * tab that had a record came back as a plain shell. The onData callback is
+ * called directly by the Channel: no global event bus, no fan-out to other
+ * tabs' listeners.
+ *
+ * `cwd` and `projectPath` are sent as two candidates, not one resolved path.
+ * A persisted cwd can name a directory that has since been deleted, and only
+ * Rust can check that before handing it to the spawn.
+ *
+ * `resumeRecords` carries every record in the tab's project when the tab is
+ * allowed to come back as the program it was running, and is null for a plain
+ * shell. Rust decides what the records are worth; this side only decides
+ * whether to ask.
  *
  * When the tab is closed, IPC.closeTab() removes the pty from the map. The
  * reader thread detects a Channel send error on the next write and exits.
@@ -19,15 +46,35 @@ export type PtyDataCallback = (data: string) => void
 export function openTab(
   tabId: string,
   cwd: string | undefined,
+  projectPath: string | undefined,
+  resumeRecords: TabRecord[] | null,
   onData: PtyDataCallback,
-): Promise<boolean> {
+): Promise<OpenedTab> {
   const channel = new Channel<{ data: string }>()
   channel.onmessage = (payload) => onData(payload.data)
-  return invoke<boolean>('open_tab', { tabId, cwd, onData: channel })
+  return invoke<OpenedTab>('open_tab', {
+    tabId,
+    cwd,
+    projectPath,
+    resumeRecords,
+    onData: channel,
+  })
 }
 
 export const IPC = {
   openTab,
+
+  /**
+   * Start a tab's recorded program without waiting for the tab to be opened,
+   * for a tab marked to come back at launch.
+   *
+   * Resolves to the stated reason when the record is refused, and to null
+   * when the program started. The directory comes from the record, so no
+   * candidates are sent. Nothing is rendered: the pty runs with no channel
+   * until the tab is opened, which reattaches to it.
+   */
+  resumeTab: (tabId: string, resumeRecords: TabRecord[]) =>
+    invoke<string | null>('resume_tab', { tabId, resumeRecords }),
 
   writePty: (tabId: string, data: string) =>
     invoke<void>('write_pty', { tabId, data }),

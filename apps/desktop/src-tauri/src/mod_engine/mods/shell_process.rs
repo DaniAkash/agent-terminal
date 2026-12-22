@@ -125,8 +125,8 @@ fn diff_agent_pids(
     }
     for (agent, (curr_pid, cmd)) in &current_pids {
         match prev_pids.get(agent) {
-            None => signaler.agent_detected(agent, cwd, cmd),
-            Some(prev_pid) if prev_pid != curr_pid => { signaler.agent_detected(agent, cwd, cmd); }
+            None => signaler.agent_detected(agent, cwd, cmd, *curr_pid),
+            Some(prev_pid) if prev_pid != curr_pid => { signaler.agent_detected(agent, cwd, cmd, *curr_pid); }
             _ => {}
         }
     }
@@ -192,7 +192,10 @@ fn is_runtime_wrapper(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{identify_agent, is_interactive_shell, unrecognised_foreground, walk_descendants};
+    use super::{
+        identify_agent, is_interactive_shell, pty_runs_the_program, unrecognised_foreground,
+        walk_descendants,
+    };
     use std::collections::HashMap;
 
     #[test]
@@ -203,6 +206,65 @@ mod tests {
         for command in ["fish -c 'sleep 10'", "bash build.sh", "zsh -lc server", "ping example.com"] {
             assert!(!is_interactive_shell(command), "{command}");
         }
+    }
+
+    /// A tab whose pty process is still a shell is scanned the way it always
+    /// was, through its children. Every spelling a pty can carry counts: the
+    /// login shell a tab is born with, the bare shell left by `exec zsh`, and
+    /// a pty whose argv could not be read at all.
+    #[test]
+    fn a_shell_tab_is_still_scanned_through_its_children() {
+        for command in [
+            "/bin/zsh -l",
+            "-zsh",
+            "zsh",
+            "fish",
+            "/usr/bin/bash --login",
+            // How this app starts bash and fish, with its integration script.
+            "/bin/bash --init-file /home/me/.config/agent-terminal/bash-integration.bash",
+            "/bin/bash --init-file /home/a b/.config/agent-terminal-dev/bash-integration.bash",
+            "/opt/homebrew/bin/fish --init-command source $AGENT_TERMINAL_FISH_INTEGRATION",
+        ] {
+            assert!(!pty_runs_the_program(Some(command)), "{command}");
+        }
+        // Only the app's own script makes it a bare shell.
+        assert!(pty_runs_the_program(Some("bash --init-file /tmp/other.sh")));
+        assert!(pty_runs_the_program(Some("bash --init-file /x/bash-integration.bash build.sh")));
+        assert!(!pty_runs_the_program(None), "an unreadable pty changes nothing");
+    }
+
+    /// The restored tab: the job clause `exec`ed the recorded program, so the
+    /// pty process is that program and there is no shell above it to look
+    /// under.
+    #[test]
+    fn a_pty_that_execed_the_recorded_program_is_scanned_as_that_program() {
+        for command in [
+            "claude --resume 7c2f1a90-0e55-4f0a-9a1e-6f1c2d3e4b5a",
+            "codex resume --last",
+            "npm run dev",
+        ] {
+            assert!(pty_runs_the_program(Some(command)), "{command}");
+        }
+    }
+
+    /// What the two scans hand the rest of the tab. A restored agent is
+    /// reported as itself, which is the whole of its identity: the registry
+    /// recognises it, so the tab is not named after it as an unknown program
+    /// either. Scanning the children instead would have handed over the MCP
+    /// server the agent spawned, under its own name.
+    #[test]
+    fn a_resumed_agent_is_reported_as_the_agent_and_not_as_its_mcp_child() {
+        let proc = |name: &str, cmd: &str| serde_json::json!({"name": name, "command": cmd});
+        let resumed = "claude --resume 7c2f1a90-0e55-4f0a-9a1e-6f1c2d3e4b5a";
+
+        assert_eq!(identify_agent("claude", resumed), Some("claude-code"));
+        assert_eq!(unrecognised_foreground(&[proc("claude", resumed)]), None);
+
+        assert_eq!(
+            unrecognised_foreground(&[proc("paper", "/Users/x/.paper/bin/paper mcp")]).as_deref(),
+            Some("paper"),
+            "the child scan would have named the tab after the MCP server",
+        );
     }
 
     #[test]
@@ -281,6 +343,26 @@ mod tests {
         assert_eq!(got, vec![(300, 200), (400, 200), (500, 200)]);
     }
 
+    /// Ports keep working for a restored tab. The pty process is the root
+    /// there rather than a child of one, so everything the restored program
+    /// spawns has to attribute back to it for lsof to find the listener.
+    ///
+    /// Synthetic tree:
+    ///   claude (200)      ← the pty process itself, passed as the root
+    ///     paper mcp (300) ← the agent's own child
+    ///     bun dev (400)
+    ///       node/vite (500) ← the real listener
+    #[test]
+    fn walk_descendants_attributes_a_resumed_programs_subtree_to_the_pty() {
+        let mut edges = HashMap::new();
+        edges.insert(200, vec![300, 400]);
+        edges.insert(400, vec![500]);
+
+        let mut got = walk_descendants(&[200], &edges, 8);
+        got.sort();
+        assert_eq!(got, vec![(300, 200), (400, 200), (500, 200)]);
+    }
+
     #[test]
     fn walk_descendants_respects_depth_cap() {
         // Chain of 10 processes with cap=3 must yield exactly 3 descendants.
@@ -347,17 +429,50 @@ struct ProcessEntry {
     memory_kb: u64,
     elapsed_time: String,
     listening_ports: Vec<u16>,
+    /// A resume rule trusts this command line, so it is worth recording in
+    /// full. Absent for everything else, whose record names the program only.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    trusted: bool,
+    /// The variables that rule keeps, as this process was started with them.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    kept_env: std::collections::BTreeMap<String, String>,
 }
 
-/// Scan for all direct children of `shell_pid` that have been running for at
-/// least 2 seconds, collecting aggregated metrics across the process subtree.
+/// What the resume rules say about one process: whether its command line is
+/// trusted, and if so the values of the variables its rule keeps, read from
+/// the process's own start-time environment and nowhere else.
+fn resume_trust(
+    rules: &crate::agents::rules::RuleSet,
+    pid: u32,
+    command: &str,
+) -> (bool, std::collections::BTreeMap<String, String>) {
+    let argv: Vec<String> = command.split_whitespace().map(str::to_string).collect();
+    let Some(rule) = rules.rule_for_command(&argv, false) else {
+        return (false, Default::default());
+    };
+    let names: Vec<&str> = rule.recipe.env_keep.iter().map(String::as_str).collect();
+    let kept = crate::process_env::initial_env(pid, &names).unwrap_or_default();
+    (true, kept)
+}
+
+/// Scan the processes a tab is running that have been up for at least 2
+/// seconds, collecting aggregated metrics across the process subtree.
+///
+/// Those are the direct children of `shell_pid`, or `shell_pid` itself where
+/// it is no longer a shell (see `pty_runs_the_program`).
 async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, bool) {
     if shell_pid == 0 {
         return (Vec::new(), Vec::new(), false);
     }
 
-    // Step 1: find all direct children of shell_pid
-    let mut pids = find_children_of_shell(shell_pid).await;
+    // Step 1: find the processes this tab is running, which are the direct
+    // children of its shell, unless the pty process is the program itself.
+    let pty_command = get_process_args(&[shell_pid]).await.remove(&shell_pid);
+    let mut pids = if pty_runs_the_program(pty_command.as_deref()) {
+        vec![shell_pid]
+    } else {
+        find_children_of_shell(shell_pid).await
+    };
     let mut nested_shell = false;
     for _ in 0..MAX_DESCENDANT_DEPTH {
         let args = get_process_args(&pids).await;
@@ -418,12 +533,15 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
     let metric_pids: Vec<u32> = raw.iter().map(|p| p.0).collect();
     let ports_map = find_listening_ports_per_pid(&metric_pids, &attribution).await;
 
+    let rules = crate::agents::rules::snapshot();
     let processes: Vec<serde_json::Value> = raw.into_iter()
         .map(|(pid, name, cpu_percent, memory_kb, elapsed_time)| {
             let command = args_map.get(&pid).cloned().unwrap_or_default();
             let listening_ports = ports_map.get(&pid).cloned().unwrap_or_default();
+            let (trusted, kept_env) = resume_trust(&rules, pid, &command);
             serde_json::to_value(ProcessEntry {
                 pid, command, name, cpu_percent, memory_kb, elapsed_time, listening_ports,
+                trusted, kept_env,
             })
             .unwrap_or(serde_json::json!(null))
         })
@@ -441,12 +559,49 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
     (processes, agents, false)
 }
 
+/// Whether the tab's pty process is the program to report rather than a shell
+/// to look underneath.
+///
+/// A pty process is normally the user's shell, and whatever the tab is running
+/// is one of its children. A restored tab is the exception: the job clause
+/// `exec`s the recorded program, so the pty process is that program, and its
+/// children are the program's own. Looking only at those children names the
+/// tab after whatever the program happened to spawn, an agent's MCP server
+/// say, and the agent itself is never seen at all.
+///
+/// A command that could not be read is answered as a shell, so a pty whose
+/// argv `ps` did not return is scanned exactly as it was before.
+fn pty_runs_the_program(pty_command: Option<&str>) -> bool {
+    pty_command.is_some_and(|command| !is_interactive_shell(command))
+}
+
 // Bare interactive shells are session context; shell scripts remain tasks.
 fn is_interactive_shell(command: &str) -> bool {
-    let mut args = command.split_whitespace();
-    let name = args.next().unwrap_or("").rsplit('/').next().unwrap_or("").trim_start_matches('-');
+    let command = command.trim();
+    let (head, rest) = command.split_once(char::is_whitespace).unwrap_or((command, ""));
+    let name = head.rsplit('/').next().unwrap_or("").trim_start_matches('-');
     matches!(name, "fish" | "bash" | "zsh" | "sh" | "dash" | "ksh")
-        && args.all(|arg| matches!(arg, "-i" | "-l" | "-il" | "-li" | "--interactive" | "--login"))
+        && without_integration(rest.trim_start())
+            .split_whitespace()
+            .all(|arg| matches!(arg, "-i" | "-l" | "-il" | "-li" | "--interactive" | "--login"))
+}
+
+/// The arguments with which this app starts bash and fish to load its own
+/// integration script, taken off the front. They leave a bare shell, and
+/// without this every bash and fish tab read as a program rather than a shell.
+/// The bash script path is found by its file name rather than split on
+/// whitespace, because `ps` joins arguments with spaces and a home directory
+/// can hold one.
+fn without_integration(args: &str) -> &str {
+    const BASH_SCRIPT: &str = "bash-integration.bash";
+    if let Some(after) = args.strip_prefix("--init-file ") {
+        if let Some(end) = after.find(BASH_SCRIPT) {
+            return after[end + BASH_SCRIPT.len()..].trim_start();
+        }
+    }
+    args.strip_prefix("--init-command source $AGENT_TERMINAL_FISH_INTEGRATION")
+        .map(str::trim_start)
+        .unwrap_or(args)
 }
 
 /// Find PIDs of all direct children of `shell_pid`.
@@ -752,4 +907,38 @@ async fn find_listening_ports_per_pid(
     }
 
     result
+}
+
+#[cfg(test)]
+mod resume_trust_tests {
+    use super::resume_trust;
+
+    #[test]
+    fn only_a_command_a_rule_trusts_is_marked_and_only_its_names_are_read() {
+        let rules = crate::agents::rules::parse(
+            r#"{ "rules": { "dev": { "command": ["npm", "run", "dev"], "env": ["NODE_ENV"] } } }"#,
+        );
+        let ours = std::process::id();
+        assert_eq!(resume_trust(&rules, ours, "npm run migrate"), (false, Default::default()));
+        let (trusted, kept) = resume_trust(&rules, ours, "npm run dev --port 3000");
+        assert!(trusted);
+        assert!(kept.keys().all(|name| name == "NODE_ENV"), "{kept:?}");
+    }
+
+    #[test]
+    fn an_entry_says_nothing_about_resume_unless_it_is_trusted() {
+        let entry = super::ProcessEntry {
+            pid: 1,
+            command: "vim".to_string(),
+            name: "vim".to_string(),
+            cpu_percent: 0.0,
+            memory_kb: 0,
+            elapsed_time: "00:01".to_string(),
+            listening_ports: Vec::new(),
+            trusted: false,
+            kept_env: Default::default(),
+        };
+        let json = serde_json::to_value(&entry).unwrap();
+        assert!(json.get("trusted").is_none() && json.get("keptEnv").is_none(), "{json}");
+    }
 }

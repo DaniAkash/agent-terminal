@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/context-menu'
 import { PreviewCard } from '@/components/ui/preview-card'
 import { cn } from '@/lib/utils'
+import { setTabResumeEager } from '@/modules/resume/store'
 import {
   $activeProjectId,
   $activeTabId,
@@ -189,6 +190,19 @@ export function SidebarTabItem({
         <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
           {tab.pinned ? 'Unpin tab' : 'Pin tab'}
         </ContextMenuItem>
+        {/* Only where the tab can actually come back. A record is kept for
+            any program, including the ones nothing knows how to start again,
+            and offering to start one of those early would promise something
+            that cannot happen. */}
+        {tab.resume?.agentId && (
+          <ContextMenuItem
+            onClick={() =>
+              setTabResumeEager(projectId, tab.id, !tab.resumeEager)
+            }
+          >
+            {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
+          </ContextMenuItem>
+        )}
         {!tab.pinned && (
           <ContextMenuItem onClick={handleClose} className="text-destructive">
             Close tab

@@ -13,6 +13,7 @@ Please follow our [Code of Conduct](./CODE_OF_CONDUCT.md) in all project spaces.
 - [Branch and commit conventions](#branch-and-commit-conventions)
 - [Pull request process](#pull-request-process)
 - [Adding a new agent (agent registry)](#adding-a-new-agent-agent-registry)
+- [Terminal resume](#terminal-resume)
 - [Reporting bugs](#reporting-bugs)
 - [Requesting features](#requesting-features)
 - [Releasing](#releasing)
@@ -432,6 +433,13 @@ bun run tauri:dev
 ```
 
 Launch the agent in a tab and verify the badge cycles idle -> in-progress -> awaiting -> completed, and that hovering the sidebar row shows the agent's own status line and any subagents. Then kill the agent mid-turn (Ctrl-C or close the pane) and confirm the badge returns to idle within a couple seconds rather than sticking. That is the floor doing its job, and for a program with no registry entry it is also what releases the tab's adopted name.
+
+## Terminal resume
+
+How a tab comes back after a restart is documented in [docs/terminal-resume.md](docs/terminal-resume.md). Read it before adding resume support for an agent or changing how a restart command is rebuilt:
+
+- [Teaching an agent to come back (resume recipes)](docs/terminal-resume.md#teaching-an-agent-to-come-back-resume-recipes): flag policies, subcommands that refuse, finding the conversation, and testing a recipe.
+- [Reporting a restart command (OSC 7577)](docs/terminal-resume.md#reporting-a-restart-command-osc-7577): how any program can report its own restart command, and how to add a built-in rule for an agent that does.
 
 ## Reporting bugs
 

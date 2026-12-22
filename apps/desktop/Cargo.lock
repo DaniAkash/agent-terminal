@@ -37,6 +37,7 @@ dependencies = [
  "futures-util",
  "hostname",
  "keyring",
+ "libc",
  "local-ip-address",
  "mdns-sd",
  "portable-pty",

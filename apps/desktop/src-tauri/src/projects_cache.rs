@@ -121,11 +121,21 @@ impl ProjectsCache {
     /// auto-spawn path to resolve the initial cwd + shell of a sleeping
     /// tab before its PTY is created.
     pub fn find_tab(&self, tab_id: &str) -> Option<TabSummary> {
+        self.find_tab_with_project_path(tab_id).map(|(tab, _)| tab)
+    }
+
+    /// Same lookup, plus the path of the project the tab belongs to. The
+    /// auto-spawn path needs both in one pass: the project is the fallback
+    /// when the tab's own last cwd no longer exists.
+    pub fn find_tab_with_project_path(
+        &self,
+        tab_id: &str,
+    ) -> Option<(TabSummary, Option<String>)> {
         let projects = self.inner.lock().expect("projects_cache lock poisoned");
         for project in projects.iter() {
             for tab in &project.tabs {
                 if tab.tab_id == tab_id {
-                    return Some(tab.clone());
+                    return Some((tab.clone(), project.path.clone()));
                 }
             }
         }
@@ -169,7 +179,7 @@ struct StoredProjectsFile {
 
 /// Public so `commands::sync_projects_to_wss` can deserialise React's
 /// camelCase `$projects` payload without duplicating the mapping code.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct StoredProject {
     id: String,
     name: String,
@@ -182,7 +192,81 @@ pub(crate) struct StoredProject {
     tabs: Vec<StoredTab>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+/// What a tab was running, written down while the program is alive so a tab
+/// that never got the chance to close has something to come back to.
+///
+/// Recording and restarting are two questions, not one. A record is written
+/// for any program a tab was seen running; whether that program may be
+/// started again is decided when the tab is restored, so a program nothing
+/// knows how to start is named here rather than forgotten.
+///
+/// The renderer hands over `argv` as it was observed, and `save_projects`
+/// never writes that to disk. It writes the command that would be run again,
+/// rebuilt by the recipe or user rule that trusts the program, so a prompt, a
+/// flag the recipe does not keep and the value of such a flag stay off disk.
+/// This file is plaintext and an arbitrary command line can carry a bearer
+/// token or a database URL, so a program that could not be started again is
+/// recorded by name alone, with `refusal` saying why when the recipe refused
+/// the invocation. The rebuilt command is judged again at restore time, so a
+/// record written by an older build is held to the current rules.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ResumeRecord {
+    /// The program the tab was running, by the name the process scan
+    /// reported. Empty on a record written before this field existed, which
+    /// names what it ran by its agent id instead.
+    #[serde(default)]
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub argv: Vec<String>,
+    pub cwd: String,
+    /// The agent the program was recognised as, absent for a program the
+    /// registry does not know.
+    #[serde(default, rename = "agentId", skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
+    /// The conversation the tab was in, pinned while the agent was running.
+    /// Absent on a record written before anything pinned, which falls back to
+    /// the newest conversation for the directory.
+    #[serde(default, rename = "sessionId", skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// The variables the program's recipe keeps, with the values the program
+    /// was started with. Only names a recipe keeps are ever read, and their
+    /// values are stored here in plaintext, which is the trade for naming
+    /// them: a restored program gets what it had rather than what this app
+    /// happens to have.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub env: std::collections::BTreeMap<String, String>,
+    /// Epoch milliseconds, the same clock every other timestamp on a tab is
+    /// kept in, so a record can be compared against one without a conversion
+    /// nobody would remember to write.
+    #[serde(rename = "recordedAt")]
+    pub recorded_at: u64,
+    /// How the program came to be recorded. Absent for one the process scan
+    /// found, which is every record written before programs could report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<RecordSource>,
+    /// Why the recorded invocation cannot come back, for a record whose
+    /// command line was dropped because its recipe refused it. Names a flag
+    /// or a subcommand at most, never a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+/// A record that did not come from the process scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecordSource {
+    /// The program told the terminal how to start it again, over OSC 7577,
+    /// with a report the terminal verified.
+    Reported,
+}
+
+impl ResumeRecord {
+    pub fn is_reported(&self) -> bool {
+        self.source == Some(RecordSource::Reported)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct StoredTab {
     id: String,
     label: String,
@@ -226,6 +310,10 @@ pub(crate) struct StoredTab {
     agent_progress: Option<u8>,
     #[serde(default, rename = "agentChildren", skip_serializing_if = "Vec::is_empty")]
     agent_children: Vec<AgentChild>,
+    /// What this tab was running, for as long as it is worth coming back to.
+    /// Absent on a tab that has only ever been a shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resume: Option<ResumeRecord>,
 }
 
 fn default_true() -> bool {
@@ -300,6 +388,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_msg: t.agent_msg,
         agent_progress: t.agent_progress,
         agent_children: t.agent_children,
+        will_resume: t.resume.as_ref().map(crate::agents::restore::may_restart),
     }
 }
 
@@ -672,5 +761,197 @@ mod tests {
         assert!(tab.agent_kind.is_none());
         assert!(tab.agent_msg.is_none());
         assert!(tab.agent_children.is_empty());
+        assert!(tab.will_resume.is_none());
+    }
+
+    /// The record is written by the renderer and read back on the next start,
+    /// so the disk names and the struct names have to agree. A rename on
+    /// either side loses the record silently: the tab simply never resumes.
+    #[test]
+    fn a_tab_round_trips_what_it_was_running() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "program": "claude",
+                    "argv": ["claude", "--model", "sonnet"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "sessionId": "1a2b3c",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+
+        let stored: StoredProject =
+            serde_json::from_value(json).expect("a record must deserialise");
+        let record = stored.tabs[0]
+            .resume
+            .as_ref()
+            .expect("the record must survive the parse");
+        assert_eq!(record.program, "claude");
+        assert_eq!(record.argv, ["claude", "--model", "sonnet"]);
+        assert_eq!(record.cwd, "/tmp/agent-terminal");
+        assert_eq!(record.agent_id.as_deref(), Some("claude-code"));
+        assert_eq!(record.session_id.as_deref(), Some("1a2b3c"));
+        // Milliseconds. A record kept in seconds reads as 1970 the first
+        // time it is compared against any other timestamp on the tab.
+        assert_eq!(record.recorded_at, 1_765_000_000_500);
+
+        // Back out to disk under the names the renderer wrote.
+        let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
+        let back = wire.get("resume").expect("the record must serialise");
+        assert!(back.get("program").is_some(), "{back}");
+        assert!(back.get("agentId").is_some(), "{back}");
+        assert!(back.get("sessionId").is_some(), "{back}");
+        assert!(back.get("recordedAt").is_some(), "{back}");
+
+        let summary: ProjectSummary = stored.into();
+        assert_eq!(
+            summary.tabs[0].will_resume,
+            Some(true),
+            "a client is told the tab will come back"
+        );
+    }
+
+    /// Discovery by newest transcript is the fallback for exactly this
+    /// record: one written by a build that had nothing to pin with.
+    #[test]
+    fn a_record_written_before_anything_pinned_still_loads() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert!(record.session_id.is_none());
+    }
+
+    /// A program with no recipe is recorded by name alone. This file is
+    /// plaintext, and an arbitrary command line can carry a bearer token or a
+    /// database URL, so nothing writes one for a program that could not be
+    /// started again anyway.
+    #[test]
+    fn a_program_the_registry_does_not_know_is_recorded_by_name_alone() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "dev",
+                "resume": {
+                    "program": "npm",
+                    "cwd": "/tmp/agent-terminal",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert_eq!(record.program, "npm");
+        assert!(record.agent_id.is_none());
+        assert!(record.argv.is_empty());
+
+        // Kept, and said out loud to be going nowhere. A client that was
+        // told nothing would draw the same tab as one with no record at all.
+        let summary: ProjectSummary = stored.clone().into();
+        assert_eq!(summary.tabs[0].will_resume, Some(false));
+
+        // And nothing empty is written back out, so the record on disk stays
+        // the name it was.
+        let wire = serde_json::to_value(&stored.tabs[0]).expect("a tab must serialise");
+        let back = wire.get("resume").expect("the record must serialise");
+        assert!(back.get("argv").is_none(), "{back}");
+        assert!(back.get("agentId").is_none(), "{back}");
+    }
+
+    /// A record written by a build that named its program only by its agent
+    /// id still loads, and is still judged by that id.
+    #[test]
+    fn a_record_written_without_a_program_name_still_loads() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let record = stored.tabs[0].resume.as_ref().expect("the record survives");
+        assert!(record.program.is_empty());
+        assert_eq!(record.agent_id.as_deref(), Some("claude-code"));
+    }
+
+    /// A recognised agent with no recipe is the other half of the same
+    /// story: the record is real, and the answer is still no.
+    #[test]
+    fn an_agent_with_no_recipe_is_recorded_and_told_not_to_be_coming_back() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "opencode",
+                "resume": {
+                    "program": "opencode",
+                    "argv": ["opencode"],
+                    "cwd": "/tmp/agent-terminal",
+                    "agentId": "opencode",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+        let stored: StoredProject = serde_json::from_value(json).expect("it must parse");
+        let summary: ProjectSummary = stored.into();
+        assert_eq!(summary.tabs[0].will_resume, Some(false));
+    }
+
+    /// What crosses the wire is the verdict alone. The argv can hold an API
+    /// key passed as a flag value and an absolute home path, neither of which
+    /// a phone needs to draw a pill.
+    #[test]
+    fn the_command_line_never_reaches_the_wire() {
+        let json = serde_json::json!({
+            "id": "p1",
+            "name": "agent-terminal",
+            "tabs": [{
+                "id": "t1",
+                "label": "claude",
+                "resume": {
+                    "argv": ["claude", "--api-key", "sk-not-a-real-key"],
+                    "cwd": "/Users/somebody/code",
+                    "agentId": "claude-code",
+                    "recordedAt": 1_765_000_000_500_u64
+                }
+            }]
+        });
+
+        let stored: StoredProject = serde_json::from_value(json).expect("must deserialise");
+        let summary: ProjectSummary = stored.into();
+        let wire = serde_json::to_value(&summary.tabs[0]).expect("must serialise");
+        let text = wire.to_string();
+        assert!(!text.contains("sk-not-a-real-key"), "{text}");
+        assert!(!text.contains("/Users/somebody/code"), "{text}");
+        assert!(wire.get("will_resume").is_some(), "{text}");
     }
 }

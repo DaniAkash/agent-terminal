@@ -1,6 +1,9 @@
 use crate::mod_engine::{CwdTable, ModEngineHandle};
+use crate::program_resume::{self, ResumeState, Token};
 use crate::program_status;
 use crate::projects_cache::ProjectsCache;
+use crate::resume_job::ResumeProgram;
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
@@ -73,6 +76,10 @@ pub struct PtyHandle {
     /// RESPAWN_RATE_WINDOW, it bails out and emits pty:exit instead. Stops
     /// a broken `.zshrc` from looping forever.
     pub respawn_history: Arc<Mutex<Vec<Instant>>>,
+    /// This pty's Program Resume token and records. Replaced with a fresh
+    /// one on respawn, because the respawned shell is a new terminal to the
+    /// programs in it.
+    pub program_resume: Arc<Mutex<ResumeState>>,
 }
 
 pub type PtyMap = Arc<Mutex<HashMap<String, PtyHandle>>>;
@@ -121,6 +128,12 @@ struct ReaderCtx {
     /// spawn_pty callers that don't yet have a cache (existing tests,
     /// pre-integration paths) can still work.
     projects_cache: Option<Arc<ProjectsCache>>,
+    /// This pty's Program Resume state, which reports are verified against.
+    program_resume: Arc<Mutex<ResumeState>>,
+    /// The pty's first process, and the shell binary it was started as, so a
+    /// report naming the shell itself as its owner can be refused.
+    first_pid: u32,
+    shell_path: String,
 }
 
 /// Spawns the reader thread that forwards PTY bytes to the frontend.
@@ -240,10 +253,41 @@ fn spawn_reader_thread(
                     // Mods still see raw bytes directly — the hub is
                     // purely a forwarder for subscribers.
                     ctx.mod_handle.on_output(&ctx.tab_id, buf[..n].to_vec());
+
+                    // Here for the same reason as the probe: a report the mod
+                    // engine dropped under burst would never be recorded. After
+                    // the output is forwarded, because accepting a report reads
+                    // the process table.
+                    let change = ctx.program_resume.lock().unwrap().feed(
+                        &buf[..n],
+                        program_resume::Pty { first_pid: ctx.first_pid, shell: &ctx.shell_path },
+                        program_resume::now_secs(),
+                    );
+                    if let Some(change) = change {
+                        emit_program_resume(&ctx, &change);
+                    }
                 }
             }
         }
     });
+}
+
+/// Tells the renderer what the tab's reported program now is, on the same
+/// channel the mods use, so it lands in the tab's metadata like any other
+/// observation.
+fn emit_program_resume(ctx: &ReaderCtx, change: &program_resume::Change) {
+    let data = program_resume::event(change, &crate::agents::rules::snapshot());
+    ctx.app
+        .emit(
+            "mod:event",
+            serde_json::json!({
+                "tabId": ctx.tab_id,
+                "modId": "program_resume",
+                "event": "program_resume",
+                "data": data,
+            }),
+        )
+        .ok();
 }
 
 /// Writes the OSC 7501 capability reply to the PTY master.
@@ -296,14 +340,8 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
         hist.push(now);
     }
 
-    let cwd = ctx
-        .cwd_table
-        .lock()
-        .unwrap()
-        .get(&ctx.tab_id)
-        .cloned()
-        .or_else(|| handle.spawn_cwd.clone())
-        .or_else(|| dirs::home_dir().and_then(|p| p.to_str().map(String::from)));
+    let tracked = ctx.cwd_table.lock().unwrap().get(&ctx.tab_id).cloned();
+    let cwd = resolve_spawn_cwd(&[tracked.as_deref(), handle.spawn_cwd.as_deref()]);
 
     // Size the replacement from the hub's decision rather than from the
     // dying PTY, so a shell that self-exits while a phone was attached
@@ -323,7 +361,17 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
         .openpty(size)
         .map_err(|e| e.to_string())?;
 
-    let cmd = build_shell_command(&handle.shell_path, cwd.as_deref(), &ctx.tab_id);
+    // A respawn is the shell coming back after it exited, which includes the
+    // shell a resumed program left behind when it finished. Running the
+    // program again there would make a tab impossible to get out of.
+    let resume_state = ResumeState::new();
+    let cmd = build_shell_command(
+        &handle.shell_path,
+        cwd.as_deref(),
+        &ctx.tab_id,
+        None,
+        resume_state.token(),
+    );
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let new_pid = child.process_id().unwrap_or(0);
 
@@ -341,6 +389,9 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
     handle.writer = new_writer;
     handle.child = child;
     handle.reader_alive = new_alive.clone();
+    let program_resume = Arc::new(Mutex::new(resume_state));
+    handle.program_resume = Arc::clone(&program_resume);
+    let shell_path = handle.shell_path.clone();
     // closing stays whatever it was (false here, since we only respawn on
     // self-exit). Channel arc stays shared so frontend keeps writing into
     // the same xterm.
@@ -359,6 +410,9 @@ fn respawn_in_place(ctx: &ReaderCtx) -> Result<RespawnOutcome, String> {
             cwd_table: ctx.cwd_table.clone(),
             hub: Arc::clone(&ctx.hub),
             projects_cache: ctx.projects_cache.clone(),
+            program_resume,
+            first_pid: new_pid,
+            shell_path,
         },
         new_reader,
     );
@@ -451,6 +505,9 @@ pub fn try_reattach(
     let reader = handle.master.try_clone_reader().map_err(|e| e.to_string())?;
     let channel = handle.channel.clone();
     let closing = handle.closing.clone();
+    let program_resume = Arc::clone(&handle.program_resume);
+    let first_pid = handle.child.process_id().unwrap_or(0);
+    let shell_path = handle.shell_path.clone();
     drop(map);
 
     spawn_reader_thread(
@@ -465,6 +522,9 @@ pub fn try_reattach(
             cwd_table,
             hub,
             projects_cache: None,
+            program_resume,
+            first_pid,
+            shell_path,
         },
         reader,
     );
@@ -476,10 +536,23 @@ pub fn try_reattach(
 /// same shell-integration shims, login-shell flags, and AGENT_TERMINAL_TAB_ID
 /// injection — without that, the new shell wouldn't emit OSC 7, breaking
 /// the next respawn's CWD lookup.
+///
+/// `resume` is a program the shell runs at its first prompt instead of waiting
+/// for input. It is handed over as a job directory the shell reads as data and
+/// deletes, rather than as anything it could parse: see `resume_job`. A shell
+/// whose integration script has no job clause ignores the variable and comes
+/// back as a plain shell, which is the right degradation for a shell nothing
+/// here knows how to write a prompt hook for.
+///
+/// `token` is this pty's Program Resume token. Without one the variable is
+/// removed rather than left alone, so a token this app inherited from the
+/// terminal it was started in never reaches a tab.
 fn build_shell_command(
     shell_path: &str,
     cwd: Option<&str>,
     tab_id: &str,
+    resume: Option<&ResumeProgram>,
+    token: Option<&Token>,
 ) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(shell_path);
     for (key, value) in crate::host_env::overrides() {
@@ -497,6 +570,10 @@ fn build_shell_command(
         }
     }
     cmd.env("AGENT_TERMINAL_TAB_ID", tab_id);
+    match token {
+        Some(token) => cmd.env(program_resume::TOKEN_VAR, token.as_str()),
+        None => cmd.env_remove(program_resume::TOKEN_VAR),
+    }
     // Plugin-based agents (opencode) report over HTTP from their own runtime,
     // so they need the hook port at runtime. The shell hook scripts hardcode it
     // at generation time; the plugin reads it from this env var.
@@ -517,6 +594,17 @@ fn build_shell_command(
 
     if let Some(dir) = cwd {
         cmd.cwd(dir);
+    }
+
+    // A failed write leaves the variable unset, so the shell starts clean
+    // rather than pointing at a directory that is not there.
+    if let Some(program) = resume {
+        match crate::resume_job::write(program) {
+            Ok(job) => {
+                cmd.env("AGENT_TERMINAL_RESUME_JOB", job);
+            }
+            Err(e) => eprintln!("[pty] resume job not written for {tab_id}: {e}"),
+        }
     }
 
     let shell_name = std::path::Path::new(shell_path)
@@ -583,6 +671,15 @@ fn default_shell() -> String {
     })
 }
 
+/// The shell a tab is about to be started with, for a caller that has to
+/// decide something about it before the spawn rather than after.
+pub fn resolved_shell(shell: Option<&str>) -> String {
+    shell
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(default_shell)
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod macos_environment_tests {
     use super::build_shell_command;
@@ -590,12 +687,68 @@ mod macos_environment_tests {
     #[test]
     fn macos_keeps_inherited_path_and_shell_arguments() {
         let path = std::env::var_os("PATH");
-        let zsh = build_shell_command("/bin/zsh", None, "regression-test");
+        let zsh = build_shell_command("/bin/zsh", None, "regression-test", None, None);
         assert_eq!(zsh.get_env("PATH"), path.as_deref());
         assert_eq!(zsh.get_argv().last().and_then(|v| v.to_str()), Some("-l"));
-        let bash = build_shell_command("/bin/bash", None, "regression-test");
+        let bash = build_shell_command("/bin/bash", None, "regression-test", None, None);
         assert_eq!(bash.get_env("PATH"), path.as_deref());
         assert!(bash.get_argv().iter().any(|v| v == "--init-file"));
+    }
+}
+
+/// The job directory reaches the shell as one variable and nothing else. A
+/// spawn with no program to run must not mention it at all, or a shell that
+/// inherited a stale one would read a directory this spawn knows nothing
+/// about.
+#[cfg(all(test, unix))]
+mod resume_argv_tests {
+    use super::build_shell_command;
+    use crate::resume_job::ResumeProgram;
+
+    #[test]
+    fn a_recorded_program_reaches_the_shell_as_a_job_directory() {
+        let program = ResumeProgram {
+            argv: vec!["claude".to_string(), "--resume".to_string(), "1a2b3c".to_string()],
+            env: Vec::new(),
+            ask: None,
+        };
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", Some(&program), None);
+        let job = cmd
+            .get_env("AGENT_TERMINAL_RESUME_JOB")
+            .expect("the shell is told where the job is");
+        let dir = std::path::Path::new(job);
+        assert_eq!(
+            std::fs::read(dir.join("argv")).unwrap(),
+            b"claude\x00--resume\x001a2b3c\x00",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_plain_shell_is_told_nothing() {
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, None);
+        assert!(cmd.get_env("AGENT_TERMINAL_RESUME_JOB").is_none());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod program_resume_token_tests {
+    use super::build_shell_command;
+    use crate::program_resume::{Token, TOKEN_VAR};
+
+    #[test]
+    fn the_first_process_is_given_this_ptys_token() {
+        let token = Token::generate();
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, Some(&token));
+        assert_eq!(cmd.get_env(TOKEN_VAR).and_then(|v| v.to_str()), Some(token.as_str()));
+    }
+
+    /// A token in this app's own environment belongs to whatever terminal the
+    /// app was started from, and must never be passed on to a tab.
+    #[test]
+    fn a_pty_without_a_token_does_not_inherit_one() {
+        let cmd = build_shell_command("/bin/zsh", None, "tab-1", None, None);
+        assert!(cmd.get_env(TOKEN_VAR).is_none());
     }
 }
 
@@ -620,6 +773,7 @@ pub fn spawn_pty(
     tab_id: String,
     cwd: Option<String>,
     shell: Option<String>,
+    resume: Option<ResumeProgram>,
     on_data: Option<Channel<PtyDataPayload>>,
 ) -> Result<(), String> {
     // Born at whatever the hub has already decided for this tab id, so a
@@ -639,9 +793,16 @@ pub fn spawn_pty(
         })
         .map_err(|e| e.to_string())?;
 
-    let shell_path = shell.filter(|s| !s.is_empty()).unwrap_or_else(default_shell);
+    let shell_path = resolved_shell(shell.as_deref());
 
-    let cmd = build_shell_command(&shell_path, cwd.as_deref(), &tab_id);
+    let resume_state = ResumeState::new();
+    let cmd = build_shell_command(
+        &shell_path,
+        cwd.as_deref(),
+        &tab_id,
+        resume.as_ref(),
+        resume_state.token(),
+    );
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     let shell_pid = child.process_id().unwrap_or(0);
 
@@ -660,6 +821,7 @@ pub fn spawn_pty(
     let reader_alive = Arc::new(AtomicBool::new(true));
     let closing = Arc::new(AtomicBool::new(false));
     let respawn_history = Arc::new(Mutex::new(Vec::new()));
+    let program_resume = Arc::new(Mutex::new(resume_state));
 
     // Reset any stale hub state for this tab id before wiring the new
     // session. spawn_pty runs when try_reattach returned NotFound or
@@ -687,9 +849,10 @@ pub fn spawn_pty(
             channel: channel.clone(),
             local_sub_id,
             closing: closing.clone(),
-            shell_path,
+            shell_path: shell_path.clone(),
             spawn_cwd: cwd,
             respawn_history,
+            program_resume: Arc::clone(&program_resume),
         },
     );
 
@@ -705,6 +868,9 @@ pub fn spawn_pty(
             cwd_table,
             hub,
             projects_cache,
+            program_resume,
+            first_pid: shell_pid,
+            shell_path,
         },
         reader,
     );
@@ -744,6 +910,7 @@ pub fn spawn_pty_if_absent(
     tab_id: String,
     cwd: Option<String>,
     shell: Option<String>,
+    resume: Option<ResumeProgram>,
 ) -> Result<bool, String> {
     let _spawn_gate = SPAWN_GATE.lock().expect("SPAWN_GATE poisoned");
     {
@@ -764,6 +931,7 @@ pub fn spawn_pty_if_absent(
         tab_id,
         cwd,
         shell,
+        resume,
         None,
     )?;
     Ok(true)

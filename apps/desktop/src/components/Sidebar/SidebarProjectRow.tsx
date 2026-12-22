@@ -26,6 +26,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { cn } from '@/lib/utils'
+import { setProjectResumeEnabled } from '@/modules/resume/store'
 import { $metaHeld } from '@/modules/stores/$keyboard'
 import {
   $activeProjectId,
@@ -252,6 +253,18 @@ export function SidebarProjectRow({ project }: { project: Project }) {
           </ContextMenuItem>
           <ContextMenuItem onClick={() => toggleProjectPin(project.id)}>
             {project.pinned ? 'Unpin project' : 'Pin project'}
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={() =>
+              setProjectResumeEnabled(
+                project.id,
+                project.resumeEnabled === false,
+              )
+            }
+          >
+            {project.resumeEnabled === false
+              ? 'Resume programs'
+              : "Don't resume programs"}
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => removeProject(project.id)}

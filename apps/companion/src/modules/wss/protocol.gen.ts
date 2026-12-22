@@ -160,6 +160,17 @@ export interface TabSummary {
   agent_progress?: number
   /** Subagents running under this tab, most recently updated first. */
   agent_children?: AgentChild[]
+  /**
+   * Whether the tab's record names something that can be started again.
+   * Absent when the tab has no record at all, and false for a recorded
+   * program nothing knows how to start, which is kept and shown rather
+   * than forgotten.
+   *
+   * The verdict, never the record: a command line carries API keys and
+   * absolute home paths, the same reason `full_permissions` crosses the
+   * wire instead of the command it was read from.
+   */
+  will_resume?: boolean
 }
 
 export interface ProjectSummary {
