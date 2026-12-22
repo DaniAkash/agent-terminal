@@ -135,8 +135,9 @@ function observed(meta: TabMeta): Observed | undefined {
  * `argv` is recorded for a recognised agent, and for any other program only
  * when the process scan marked it trusted, which Rust decides against the
  * resume rules. This side never judges trust: the Rust writer of
- * `projects.json` asks the same rules again and drops the command line of
- * anything they do not trust, an agent whose recipe is turned off included.
+ * `projects.json` asks the same rules again, drops the command line of
+ * anything they do not trust, an agent whose recipe is turned off included,
+ * and for the rest writes only the command that would be run again.
  * Both lines are `ps -o args=` output, so argv comes back as whitespace
  * tokens and an argument that itself contained a space cannot be recovered.
  *

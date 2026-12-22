@@ -727,6 +727,7 @@ pub fn as_resume_record(record: &Record) -> crate::projects_cache::ResumeRecord 
         env: Default::default(),
         recorded_at: 0,
         source: Some(crate::projects_cache::RecordSource::Reported),
+        refusal: None,
     }
 }
 

@@ -200,14 +200,15 @@ pub(crate) struct StoredProject {
 /// started again is decided when the tab is restored, so a program nothing
 /// knows how to start is named here rather than forgotten.
 ///
-/// `argv` is the command line as it was observed, not a rebuilt one, and is
-/// written to disk only for a program a built-in recipe or a user rule
-/// trusts, which `save_projects` checks against the resume rules whatever the
-/// renderer sent. This file is plaintext on disk and an arbitrary command
-/// line can carry a bearer token or a database URL, so a program that could
-/// not be started again anyway is recorded by name alone. The flag policy that decides what may come back
-/// lives in the registry and is applied at restore time, so a record written
-/// by an older build is judged by the current rules rather than trusted.
+/// The renderer hands over `argv` as it was observed, and `save_projects`
+/// never writes that to disk. It writes the command that would be run again,
+/// rebuilt by the recipe or user rule that trusts the program, so a prompt, a
+/// flag the recipe does not keep and the value of such a flag stay off disk.
+/// This file is plaintext and an arbitrary command line can carry a bearer
+/// token or a database URL, so a program that could not be started again is
+/// recorded by name alone, with `refusal` saying why when the recipe refused
+/// the invocation. The rebuilt command is judged again at restore time, so a
+/// record written by an older build is held to the current rules.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResumeRecord {
     /// The program the tab was running, by the name the process scan
@@ -243,6 +244,11 @@ pub struct ResumeRecord {
     /// found, which is every record written before programs could report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<RecordSource>,
+    /// Why the recorded invocation cannot come back, for a record whose
+    /// command line was dropped because its recipe refused it. Names a flag
+    /// or a subcommand at most, never a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
 }
 
 /// A record that did not come from the process scan.

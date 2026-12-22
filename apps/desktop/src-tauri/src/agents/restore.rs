@@ -62,7 +62,7 @@ pub fn plan(
 /// tab can say what it ran even where the answer is no. Asked of the rules as
 /// last loaded, without waiting on the disk.
 pub fn may_restart(record: &ResumeRecord) -> bool {
-    super::rules::snapshot().recipe_for(record).is_ok()
+    record.refusal.is_none() && super::rules::snapshot().recipe_for(record).is_ok()
 }
 
 /// One directory, spelled the one way, so two tabs that reached the same place
@@ -107,6 +107,12 @@ fn plan_in(
         return Err(Refusal::Shell(crate::shell_integration::shell_name(shell)));
     }
 
+    // The command line of a refused invocation is never written, so the
+    // reason stored in its place is the whole answer.
+    if let Some(reason) = &record.refusal {
+        return Err(Refusal::Recorded(reason.clone()));
+    }
+
     let recipe: Recipe = rules.recipe_for(record)?;
 
     let cwd = crate::spawn_cwd::resolve_spawn_cwd(&[Some(record.cwd.as_str())])
@@ -115,6 +121,7 @@ fn plan_in(
 
     recipe.allows_directory(&cwd)?;
 
+    super::rules::rebuilt_command(&recipe, record)?;
     let flags = recipe.rebuilt_flags(&record.argv)?;
 
     let session = match recipe.session {
@@ -241,6 +248,7 @@ mod tests {
             env: Default::default(),
             recorded_at: 1_765_000_000_000,
             source: None,
+            refusal: None,
         }
     }
 
@@ -256,6 +264,7 @@ mod tests {
             env: Default::default(),
             recorded_at: 1_765_000_000_000,
             source: None,
+            refusal: None,
         }
     }
 
@@ -958,5 +967,114 @@ mod tests {
         let restore =
             plan_in("p:a", &[entry("p:a", rec)], ZSH, &RuleSet::default(), &at(&store.root)).unwrap();
         assert_eq!(restore.program.ask, None);
+    }
+
+    /// A record as `save_projects` writes it.
+    fn written(rules: &RuleSet, rec: &ResumeRecord) -> ResumeRecord {
+        let mut value = serde_json::to_value(rec).unwrap();
+        rules.redact(value.as_object_mut().unwrap());
+        serde_json::from_value(value).unwrap()
+    }
+
+    /// Every way a tab comes back, and the two ways it is refused that the
+    /// writer now records, give the same answer from what is on disk as from
+    /// what was observed, every record in the project written alike.
+    #[test]
+    fn every_restore_comes_back_the_same_from_what_is_written() {
+        let store = store(&["first", "second", CLAUDE_A, CLAUDE_B]);
+        let npm = npm_rules(&store.cwd);
+        let default = RuleSet::default();
+        let nvim = crate::agents::rules::parse(
+            r#"{ "rules": { "nvim": { "command": ["nvim"], "detect": false, "flags": { "-S": "keep" } } } }"#,
+        );
+
+        let claude = |argv: &[&str], session: Option<&str>| {
+            let mut rec = record(&store.cwd, argv);
+            rec.session_id = session.map(str::to_string);
+            rec.env.insert("CLAUDE_CONFIG_DIR".to_string(), "/p".to_string());
+            rec
+        };
+        let agent = |argv: &[&str], id: &str| {
+            let mut rec = record(&store.cwd, argv);
+            rec.agent_id = Some(id.to_string());
+            rec
+        };
+        let mut npm_dev = npm_record(&store.cwd, "/usr/local/bin/npm run dev --port 3000");
+        npm_dev.env.insert("NODE_ENV".to_string(), "development".to_string());
+        npm_dev.env.insert("API_TOKEN".to_string(), "not kept".to_string());
+        let mut nvim_rec = program_record(&store.cwd, "nvim");
+        nvim_rec.argv = vec!["/opt/bin/nvim".to_string(), "-S".to_string(), "/state/a session.vim".to_string()];
+        nvim_rec.source = Some(crate::projects_cache::RecordSource::Reported);
+        let mut older_a = reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_A}"), Some(CLAUDE_A));
+        older_a.recorded_at -= 9_000;
+
+        type Case<'a> = (Vec<TabRecord>, &'a RuleSet, Result<Vec<&'a str>, Refusal>);
+        let cases: Vec<Case<'_>> = vec![
+            (
+                vec![entry("p:a", claude(&["claude", "--model", "sonnet", "fix", "the", "test"], Some("first")))],
+                &default,
+                Ok(vec!["claude", "--resume", "first", "--model", "sonnet"]),
+            ),
+            (
+                vec![entry("p:a", claude(&["claude", "--resume", "first"], Some("second")))],
+                &default,
+                Ok(vec!["claude", "--resume", "second"]),
+            ),
+            (
+                vec![entry("p:a", claude(&["claude", "-p", "hi"], Some("first")))],
+                &default,
+                Err(Refusal::Flag("-p".to_string())),
+            ),
+            (
+                vec![entry("p:a", reported(&store.cwd, &format!("/opt/codex/0.177.4/bin/codex resume {CODEX_ID} --no-daemon")))],
+                &default,
+                Ok(vec!["codex", "resume", CODEX_ID, "--no-daemon"]),
+            ),
+            (vec![entry("p:a", agent(&["codex", "do", "it"], "codex"))], &default, Ok(vec!["codex", "resume", "--last"])),
+            (vec![entry("p:a", agent(&["kilo"], "kilo"))], &default, Ok(vec!["kilo", "--continue"])),
+            (vec![entry("p:a", agent(&["kimi", "-c"], "kimi"))], &default, Ok(vec!["kimi", "--continue"])),
+            (
+                vec![entry("p:a", reported(&store.cwd, &format!("crush --session={CODEX_ID}")))],
+                &default,
+                Ok(vec!["crush", "--session", CODEX_ID]),
+            ),
+            (
+                vec![
+                    entry("p:a", older_a),
+                    entry("p:b", reported_claude(&store.cwd, &format!("claude --resume {CLAUDE_B}"), Some(CLAUDE_B))),
+                ],
+                &default,
+                Ok(vec!["claude", "--resume", CLAUDE_A]),
+            ),
+            (vec![entry("p:a", npm_dev)], &npm, Ok(vec!["npm", "run", "dev", "--port", "3000"])),
+            (
+                vec![entry("p:a", npm_record(&store.cwd, "npm run dev --api-key=SECRET"))],
+                &npm,
+                Err(Refusal::Flag("--api-key".to_string())),
+            ),
+            (vec![entry("p:a", nvim_rec)], &nvim, Ok(vec!["nvim", "-S", "/state/a session.vim"])),
+        ];
+
+        for (records, rules, expected) in cases {
+            let on_disk: Vec<TabRecord> = records
+                .iter()
+                .map(|e| entry(&e.tab_id, written(rules, &e.record)))
+                .collect();
+            let observed = plan_in("p:a", &records, ZSH, rules, &at(&store.root));
+            let from_disk = plan_in("p:a", &on_disk, ZSH, rules, &at(&store.root));
+            let label = format!("{:?}", records[0].record.argv);
+            match (&expected, &observed, &from_disk) {
+                (Ok(argv), Ok(seen), Ok(disk)) => {
+                    assert_eq!(&seen.program.argv, argv, "{label}");
+                    assert_eq!(seen, disk, "{label}");
+                }
+                (Err(refusal), Err(seen), Err(disk)) => {
+                    assert_eq!(seen, refusal, "{label}");
+                    assert_eq!(disk, &Refusal::Recorded(refusal.reason()), "{label}");
+                    assert_eq!(disk.reason(), refusal.reason(), "{label}");
+                }
+                _ => panic!("{label}: expected {expected:?}, saw {observed:?}, from disk {from_disk:?}"),
+            }
+        }
     }
 }

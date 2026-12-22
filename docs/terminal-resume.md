@@ -21,14 +21,14 @@ Every other recorded program is kept and named but never started. Its pane comes
 **What a restored tab is, and is not.** Each of these is a decision, not a gap waiting to be filled:
 
 - **A flag that skips the agent's permission prompts comes back with it.** A tab started with `--dangerously-skip-permissions`, or whatever its agent calls the same thing, comes back still skipping them, and nothing asks you again. This is the most surprising thing the feature does. If a project should never be resumed with its guardrails already down, turn restoring off for that project.
-- **A command line is written down only for a program something trusts.** Every other program is recorded by name alone. `projects.json` is plaintext on disk and an arbitrary command line can carry a bearer token or a database URL, so nothing records one for a program that could not be started again anyway.
-- **A kept variable's value is stored in plaintext in `projects.json`. Never keep a secret.** A recipe or rule can name environment variables to carry into the restored program, and the value each had when the program started is written down beside its command line.
+- **Only the command that would be run again is written down.** For a program something trusts, `projects.json` holds the command line rebuilt by its recipe or rule, exactly what restoring the tab would run, and never the one that was observed. A prompt, a flag the recipe does not keep and the value of such a flag never reach it. An invocation the recipe refuses, such as `claude -p` or a rule's command with a flag the rule does not list, is written down with no command line at all, only the program's name and the reason, which names the flag and never its value. Since the observed command line is gone, changing a rule afterwards does not bring that tab back. Every other program is recorded by name alone. `projects.json` is plaintext on disk and an arbitrary command line can carry a bearer token or a database URL, so nothing is kept that would not be run.
+- **A kept variable's value is stored in plaintext in `projects.json`. Never keep a secret.** A recipe or rule can name environment variables to carry into the restored program, and the value each had when the program started is written down beside the command it comes back as.
 - **macOS hides the environment of Apple's own programs.** A kept variable is read from the environment the program was started with, and macOS does not let another process read that for its platform binaries, such as the tools in `/bin` and `/usr/bin`. A rule for one of those keeps nothing, so the restored program starts without the variable. A program you installed yourself, from Homebrew or anywhere else, is read normally. The value read is the one the program started with, not one it set later.
 - **Terminal output is not restored.** A restored tab is a running program in the right directory, not the screen as you left it. Nothing writes scrollback to disk, so there is no earlier output to bring back.
 - **Resume is not continue.** The agent reloads its conversation and waits at a prompt. The turn that was interrupted is not picked up, so a question it was halfway through answering comes back unanswered.
 - **fish tabs do not resume.** Only zsh and bash carry the clause that starts a recorded program. A fish tab comes back as a plain shell in its last directory.
 - **When a restored program exits, the tab is a plain shell.** Quitting the agent leaves you in the shell it was started from, exactly as it would have if you had started it yourself. It is not launched again.
-- **A kept flag can bring the word after it along.** A recipe knows which flags its agent has, not which of them take a value, so a plain word following a flag that takes none is read as that flag's value. A tab started with `claude --verbose fix the bug` comes back with a stray `fix` rather than with the prompt you typed.
+- **A kept flag can bring the word after it along.** A recipe knows which flags its agent has, not which of them take a value, so a plain word following a flag that takes none is read as that flag's value. A tab started with `claude --verbose fix the bug` comes back with a stray `fix` rather than with the prompt you typed, and that one word is written down with the command.
 
 ## Choosing what comes back
 
@@ -50,7 +50,7 @@ Every other recorded program is kept and named but never started. Its pane comes
 }
 ```
 
-With that file, `NODE_ENV=development npm run dev --port 3000 --open` started in `~/code/my-app/web` is recorded with its command line and with `NODE_ENV=development`. After a crash the tab asks `Restart "npm run dev --port 3000" here? [y/N]` and, on `y`, runs `npm run dev --port 3000` with `NODE_ENV` set, without `--open`. `npm run migrate` is recorded by name only and comes back as a shell, because no rule names it. `npm run dev` in `~/elsewhere` comes back as a shell whose dim line names the directory. A Claude Code tab comes back as a shell saying `claude-code` is turned off.
+With that file, `NODE_ENV=development npm run dev --port 3000 --open` started in `~/code/my-app/web` is recorded as `npm run dev --port 3000`, with `NODE_ENV=development`. After a crash the tab asks `Restart "npm run dev --port 3000" here? [y/N]` and, on `y`, runs `npm run dev --port 3000` with `NODE_ENV` set, without `--open`. `npm run migrate` is recorded by name only and comes back as a shell, because no rule names it. `npm run dev` in `~/elsewhere` comes back as a shell whose dim line names the directory. A Claude Code tab comes back as a shell saying `claude-code` is turned off.
 
 The file holds two keys and nothing else:
 
@@ -76,7 +76,7 @@ A file that is not valid JSON, has a top-level key other than these two, or give
 
 A program can tell the terminal exactly how to bring it back, using the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume). Agent Terminal gives every tab's first process a fresh, random `OSC7577_TOKEN`. A program that reports signs its report with that token, so text that is merely printed, a file you `cat` or anything that arrives over `ssh`, can never register a command. A report is accepted only if its signature checks, it was made within the last minute, and the process it names is running inside that tab and is not the tab's shell. At most eight are kept per tab.
 
-A reported command is recorded with its exact arguments, and it goes through the same trust as everything else: it is written down and started again only if a built-in recipe or a rule of yours trusts it. A rule with `"detect": false` matches a reported program and nothing else.
+A reported command is held with its exact arguments, and it goes through the same trust as everything else: it is started again only if a built-in recipe or a rule of yours trusts it, and what is written down is the command that would be run again, never the report itself. A rule with `"detect": false` matches a reported program and nothing else.
 
 These agents report themselves and come back through their own report, in exactly the session they were in:
 
@@ -155,7 +155,7 @@ cargo test --manifest-path apps/desktop/Cargo.toml --lib -- agents::
 Then run it for real, because the part that matters has no cheap assertion. A dev build writes to `~/.config/agent-terminal-dev/`, so a production install is untouched.
 
 1. `bun run tauri:dev`, open a tab, start the agent, and have a short exchange so the conversation exists on disk.
-2. Read `projects.json` in that config directory and check the tab has a `resume` block whose `argv` is what you expect.
+2. Read `projects.json` in that config directory and check the tab has a `resume` block whose `argv` is the command it would come back as: the template with the session filled in, then the kept flags, and nothing you typed after them. A flag the table refuses leaves no `argv`, and a `refusal` naming the flag instead.
 3. `kill -9` the app rather than quitting it. A clean quit would let a quit-time write cover for a missing one, and surviving the case where no handler runs is the whole point.
 4. Relaunch, open the tab, and look at it. **The acceptance criterion is that the pane shows the prior conversation rather than a fresh banner**, which a script cannot tell apart from a successful resume of nothing.
 

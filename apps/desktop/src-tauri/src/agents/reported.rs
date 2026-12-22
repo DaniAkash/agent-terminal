@@ -90,7 +90,7 @@ pub fn session_and_flags(recipe: &Recipe, argv: &[String]) -> Result<(String, Ve
     if !slot.starts_with('-') {
         match argv.get(1) {
             Some(word) if word == slot => {}
-            Some(other) => return Err(Refusal::Argument(other.clone())),
+            Some(_) => return Err(Refusal::Argument),
             None => return Err(Refusal::NoSession),
         }
         session = argv.get(2).cloned();
@@ -99,7 +99,7 @@ pub fn session_and_flags(recipe: &Recipe, argv: &[String]) -> Result<(String, Ve
     while i < argv.len() {
         let token = argv[i].as_str();
         if !(token.len() > 1 && token.starts_with('-')) {
-            return Err(Refusal::Argument(token.to_string()));
+            return Err(Refusal::Argument);
         }
         let (name, inline) = match token.split_once('=') {
             Some((name, value)) => (name, Some(value)),
@@ -225,7 +225,7 @@ mod tests {
         }
         assert_eq!(
             session_and_flags(&recipe("codex"), &argv(&format!("codex exec {ID}"))),
-            Err(Refusal::Argument("exec".to_string())),
+            Err(Refusal::Argument),
         );
         assert_eq!(
             session_and_flags(&recipe("crush"), &argv(&format!("crush --session {ID} --session {ID}"))),
@@ -233,7 +233,7 @@ mod tests {
         );
         assert_eq!(
             session_and_flags(&recipe("crush"), &argv(&format!("crush --session {ID} prompt"))),
-            Err(Refusal::Argument("prompt".to_string())),
+            Err(Refusal::Argument),
         );
     }
 

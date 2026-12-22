@@ -79,8 +79,10 @@ pub enum Refusal {
     /// the table or listed as refusing.
     Flag(String),
     /// A plain argument after a user rule's command, which makes it a
-    /// different command from the one the rule describes.
-    Argument(String),
+    /// different command from the one the rule describes. Carries nothing,
+    /// because the argument can be anything, a secret included, and the
+    /// reason is written to disk.
+    Argument,
     /// The recipe exists and the rules file turns it off. Carries its name.
     Disabled(String),
     /// The directory the program was recorded in is outside every directory
@@ -95,6 +97,12 @@ pub enum Refusal {
     /// Another tab recorded the same session and was running more recently, so
     /// that tab is the one that reopens it. Carries that tab's id.
     SessionTaken(String),
+    /// The reason stored on a record whose command line was dropped when it
+    /// was written, because its recipe refused the invocation.
+    Recorded(String),
+    /// The rebuilt command would not read back as the same command, so it is
+    /// neither written down nor run.
+    Unstable,
 }
 
 impl Refusal {
@@ -111,7 +119,7 @@ impl Refusal {
             Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
             Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
             Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
-            Refusal::Argument(arg) => format!("`{arg}` is not part of the trusted command"),
+            Refusal::Argument => "an argument after the command makes it a different command".to_string(),
             Refusal::Disabled(name) => format!("`{name}` is turned off in resume-rules.json"),
             Refusal::Directory(cwd) => {
                 format!("`{cwd}` is outside the directories this program may come back in")
@@ -121,6 +129,8 @@ impl Refusal {
             Refusal::SessionTaken(tab) => {
                 format!("another tab was in this conversation more recently ({tab})")
             }
+            Refusal::Recorded(reason) => reason.clone(),
+            Refusal::Unstable => "the rebuilt command would not read back as the same command".to_string(),
         }
     }
 }
@@ -400,7 +410,7 @@ fn rule_flags(recipe: &Recipe, argv: &[String]) -> Result<Vec<String>, Refusal> 
     while i < argv.len() {
         let token = argv[i].as_str();
         if !is_flag(token) {
-            return Err(Refusal::Argument(token.to_string()));
+            return Err(Refusal::Argument);
         }
         let (name, inline_value) = match token.split_once('=') {
             Some((name, _)) => (name, true),
@@ -789,7 +799,7 @@ mod tests {
         let rule = user_rule(&["npm", "run", "dev"], &[("--port", FlagPolicy::Keep)]);
         assert_eq!(
             rule.rebuilt_flags(&argv("npm run dev migrate")),
-            Err(Refusal::Argument("migrate".to_string())),
+            Err(Refusal::Argument),
         );
         assert_eq!(
             rule.rebuilt_flags(&argv("npm run migrate")),

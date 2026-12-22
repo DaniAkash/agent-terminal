@@ -139,30 +139,49 @@ impl RuleSet {
 
     /// What of a record may be written to disk.
     ///
-    /// A command line and kept variables are kept only for a program a recipe
-    /// or a rule trusts, and of the variables only the names that recipe
-    /// keeps. Everything else on the record is left as it was.
+    /// The command line written is never the one observed. For a program a
+    /// recipe or a rule trusts it is the command that would be run again, as
+    /// `rebuilt_command` makes it, so a prompt, a flag the recipe does not keep
+    /// and that flag's value are never written. An invocation the recipe
+    /// refuses keeps no command line at all, only the reason, which names a
+    /// flag or a subcommand and never a value. Kept variables are written only
+    /// beside a rebuilt command, and only the names its recipe keeps.
+    ///
+    /// A record that holds no command line is one already written this way,
+    /// so its stored reason is kept as it is.
     pub fn redact(&self, record: &mut serde_json::Map<String, Value>) {
-        let parsed = serde_json::from_value::<ResumeRecord>(Value::Object(record.clone()));
-        let kept = match parsed.as_ref().map(|r| self.recipe_for(r)) {
-            Ok(Ok(recipe)) => Some(recipe.env_keep),
-            _ => None,
+        let observed = record.get("argv").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        if observed || !record.get("refusal").is_some_and(Value::is_string) {
+            record.remove("refusal");
+        }
+        let judged = serde_json::from_value::<ResumeRecord>(Value::Object(record.clone()))
+            .ok()
+            .and_then(|rec| self.recipe_for(&rec).ok().map(|recipe| (recipe, rec)));
+        let Some((recipe, rec)) = judged else {
+            record.remove("argv");
+            record.remove("env");
+            return;
         };
-        match kept {
-            None => {
-                record.remove("argv");
-                record.remove("env");
-            }
-            Some(names) => {
-                if let Some(Value::Object(env)) = record.get_mut("env") {
-                    env.retain(|name, value| names.contains(name) && value.is_string());
-                    if env.is_empty() {
-                        record.remove("env");
-                    }
-                } else {
+        if observed {
+            match rebuilt_command(&recipe, &rec) {
+                Ok(command) => {
+                    record.insert("argv".to_string(), command.into_iter().map(Value::String).collect());
+                }
+                Err(refusal) => {
+                    record.remove("argv");
                     record.remove("env");
+                    record.insert("refusal".to_string(), Value::String(refusal.reason()));
+                    return;
                 }
             }
+        }
+        if let Some(Value::Object(env)) = record.get_mut("env") {
+            env.retain(|name, value| recipe.env_keep.contains(name) && value.is_string());
+            if env.is_empty() {
+                record.remove("env");
+            }
+        } else {
+            record.remove("env");
         }
     }
 
@@ -182,6 +201,52 @@ impl RuleSet {
             }
         }
     }
+}
+
+/// The command line a record is written to disk as: what restore would run
+/// for it, or why it cannot run anything.
+///
+/// The recipe's template, with the session filled in where the record names
+/// one, followed by the flags the recipe brings back. Where a template wants a
+/// session the record does not name, the session and the flag that introduces
+/// it are left out, because restore refuses that record and there is nothing
+/// truer to write in their place.
+///
+/// The result is judged again before it is returned, and one that does not
+/// read back as itself is refused. Without a flag's arity a value can only be
+/// told from a subcommand by what came before it, and a rebuilt command has
+/// lost what came before it, so `claude hi --add-dir logs` would be written as
+/// a command that reads `logs` as a subcommand. Restore asks the same, so the
+/// record on disk and the observed one always get the same answer.
+pub fn rebuilt_command(recipe: &Recipe, record: &ResumeRecord) -> Result<Vec<String>, Refusal> {
+    let command = assemble(recipe, record)?;
+    let mut again = record.clone();
+    again.argv = command.clone();
+    match assemble(recipe, &again) {
+        Ok(read_back) if read_back == command => Ok(command),
+        _ => Err(Refusal::Unstable),
+    }
+}
+
+fn assemble(recipe: &Recipe, record: &ResumeRecord) -> Result<Vec<String>, Refusal> {
+    let flags = recipe.rebuilt_flags(&record.argv)?;
+    let session = match recipe.session {
+        SessionSource::Reported => Some(super::reported::session_and_flags(recipe, &record.argv)?.0),
+        SessionSource::ClaudeProjectDir => record.session_id.clone(),
+        SessionSource::None => None,
+    };
+    let mut argv: Vec<String> = Vec::with_capacity(recipe.template.len() + flags.len());
+    for token in &recipe.template {
+        if token != "SESSION" {
+            argv.push(token.clone());
+        } else if let Some(session) = &session {
+            argv.push(session.clone());
+        } else if argv.last().is_some_and(|t| t.starts_with('-')) {
+            argv.pop();
+        }
+    }
+    argv.extend(flags);
+    Ok(argv)
 }
 
 /// Parse a rules file. Never fails: what is wrong is on the result.
@@ -446,6 +511,7 @@ mod tests {
             env: Default::default(),
             recorded_at: 1,
             source: None,
+            refusal: None,
         }
     }
 
@@ -654,29 +720,66 @@ mod tests {
         assert_eq!(redacted(&set, garbage), serde_json::json!({}));
     }
 
-    /// The scan, the writer and restore all answer from one rule set, so a
-    /// command line the scan calls trusted is one the writer keeps and
-    /// restore judges by a recipe, and the other way round.
+    /// The scan, the writer and restore all answer from one rule set. A
+    /// command line the scan calls trusted is one restore judges by a recipe,
+    /// and the other way round. The writer keeps exactly the command restore
+    /// would run, or, for an invocation the recipe refuses, the reason in its
+    /// place, and restore gives the same answer from what was written as it
+    /// gives from what was observed.
     #[test]
     fn the_scan_the_writer_and_restore_never_disagree() {
-        let set = parse(EXAMPLE);
+        let tmp = tempfile::tempdir().unwrap();
+        let cwd = std::fs::canonicalize(tmp.path()).unwrap().to_str().unwrap().to_string();
+        let set = parse(
+            r#"{ "rules": { "npm-dev": {
+                "command": ["npm", "run", "dev"],
+                "flags": { "--port": "keep", "--verbose": "drop" },
+                "env": ["NODE_ENV"]
+            } } }"#,
+        );
+        assert_eq!(set.errors, Vec::<String>::new());
         for line in [
             "npm run dev",
             "npm run dev --port 3000",
+            "npm run dev --verbose --port=3000",
             "/opt/bin/npm run dev",
+            "npm run dev --api-key=SECRET",
+            "npm run dev --api-key SECRET",
+            "npm run dev SECRET",
             "npm run migrate",
             "npm",
             "python3 -m http.server",
             "claude",
         ] {
-            let rec = record(line, None);
+            let mut rec = record(line, None);
+            rec.cwd = cwd.clone();
+            rec.env.insert("NODE_ENV".to_string(), "development".to_string());
+            rec.env.insert("API_TOKEN".to_string(), "SECRET".to_string());
             let scan = set.trusts_command(&rec.argv);
-            let restore = set.recipe_for(&rec).is_ok();
-            let written = redacted(&set, serde_json::to_value(&rec).unwrap())
-                .get("argv")
-                .is_some();
-            assert_eq!(scan, restore, "{line}");
-            assert_eq!(scan, written, "{line}");
+            let recipe = set.recipe_for(&rec);
+            assert_eq!(scan, recipe.is_ok(), "{line}");
+
+            let written = redacted(&set, serde_json::to_value(&rec).unwrap());
+            assert!(!written.to_string().contains("SECRET"), "{line}: {written}");
+            match recipe.map(|recipe| rebuilt_command(&recipe, &rec)) {
+                Ok(Ok(command)) => assert_eq!(written["argv"], serde_json::json!(command), "{line}"),
+                Ok(Err(refusal)) => {
+                    assert!(written.get("argv").is_none() && written.get("env").is_none(), "{line}");
+                    assert_eq!(written["refusal"], refusal.reason(), "{line}");
+                }
+                Err(_) => assert!(written.get("argv").is_none() && written.get("refusal").is_none(), "{line}"),
+            }
+
+            let stored: ResumeRecord = serde_json::from_value(written).unwrap();
+            let plan = |rec: &ResumeRecord| {
+                let tab = super::super::restore::TabRecord { tab_id: "p:a".to_string(), record: rec.clone() };
+                super::super::restore::plan("p:a", &[tab], "/bin/zsh", &set)
+            };
+            match (plan(&rec), plan(&stored)) {
+                (Ok(observed), Ok(from_disk)) => assert_eq!(observed, from_disk, "{line}"),
+                (Err(observed), Err(from_disk)) => assert_eq!(observed.reason(), from_disk.reason(), "{line}"),
+                (observed, from_disk) => panic!("{line}: {observed:?} from what was seen, {from_disk:?} from disk"),
+            }
         }
     }
 
@@ -723,18 +826,185 @@ mod tests {
 
             let mut judged = crate::program_resume::as_resume_record(&record);
             assert!(judged.is_reported());
-            let restore = set.recipe_for(&judged).is_ok();
+            let restore = set.recipe_for(&judged);
             judged.argv = told.argv.clone();
             judged.env = told.env.clone();
+            judged.session_id = told.session_id.clone();
             let written = redacted(&set, serde_json::to_value(&judged).unwrap());
-            assert_eq!(told.trusted, restore, "{line}");
-            assert_eq!(told.trusted, written.get("argv").is_some(), "{line}");
+            assert_eq!(told.trusted, restore.is_ok(), "{line}");
+            // The writer keeps the command restore would run, and for an
+            // invocation the recipe refuses, the reason in its place.
+            match restore.map(|recipe| rebuilt_command(&recipe, &judged)) {
+                Ok(Ok(command)) => {
+                    assert_eq!(written["argv"], serde_json::json!(command), "{line}");
+                    assert!(written.get("refusal").is_none(), "{line}");
+                }
+                Ok(Err(refusal)) => {
+                    assert!(written.get("argv").is_none(), "{line}");
+                    assert_eq!(written["refusal"], refusal.reason(), "{line}");
+                }
+                Err(_) => assert!(written.get("argv").is_none() && written.get("refusal").is_none(), "{line}"),
+            }
             assert_eq!(written["source"], "reported", "{line}");
         }
         // The same command line found by the scan is not trusted by a rule
         // that does not detect.
         assert!(!set.trusts_command(&argv("srv")));
         assert!(set.recipe_for(&record("srv", None)).is_err());
+    }
+
+    fn claude_record(line: &[&str], session: Option<&str>) -> serde_json::Value {
+        serde_json::json!({
+            "program": "claude", "argv": line, "agentId": "claude-code",
+            "sessionId": session, "cwd": "/work", "recordedAt": 1,
+            "env": { "CLAUDE_CONFIG_DIR": "/p", "ANTHROPIC_API_KEY": "SECRET" },
+        })
+    }
+
+    /// A flag a rule does not keep refuses, and its value is never written,
+    /// whichever way it was spelled. The reason names the flag alone.
+    #[test]
+    fn a_secret_flag_value_never_reaches_disk() {
+        let set = parse(EXAMPLE);
+        for argv in [
+            serde_json::json!(["npm", "run", "dev", "--api-key=SECRET"]),
+            serde_json::json!(["npm", "run", "dev", "--port", "3000", "--api-key", "SECRET"]),
+        ] {
+            let written = redacted(
+                &set,
+                serde_json::json!({
+                    "program": "npm", "argv": argv, "cwd": "/work", "recordedAt": 1,
+                    "env": { "NODE_ENV": "development" },
+                }),
+            );
+            assert!(!written.to_string().contains("SECRET"), "{written}");
+            assert_eq!(
+                written,
+                serde_json::json!({
+                    "program": "npm", "cwd": "/work", "recordedAt": 1,
+                    "refusal": "`--api-key` cannot be applied a second time",
+                }),
+            );
+        }
+    }
+
+    /// A prompt is a plain argument, which an agent's recipe drops rather than
+    /// refuses, so it is the rebuilt command that keeps it off disk.
+    #[test]
+    fn a_prompt_never_reaches_disk() {
+        let set = RuleSet::default();
+        let written = redacted(
+            &set,
+            claude_record(&["/home/me/.local/bin/claude", "--model", "opus", "fix the failing test"], Some("sess-1")),
+        );
+        assert!(!written.to_string().contains("failing"), "{written}");
+        assert!(!written.to_string().contains("SECRET"), "{written}");
+        assert_eq!(written["argv"], serde_json::json!(["claude", "--resume", "sess-1", "--model", "opus"]));
+        assert_eq!(written["env"], serde_json::json!({ "CLAUDE_CONFIG_DIR": "/p" }));
+
+        let written = redacted(&set, claude_record(&["claude", "summarise the diff"], None));
+        assert_eq!(written["argv"], serde_json::json!(["claude"]));
+
+        let codex = serde_json::json!({
+            "program": "codex", "argv": ["codex", "--model", "o3", "write the migration"],
+            "agentId": "codex", "cwd": "/work", "recordedAt": 1,
+        });
+        let written = redacted(&set, codex);
+        assert_eq!(written["argv"], serde_json::json!(["codex", "resume", "--last", "--model", "o3"]));
+    }
+
+    /// A refused invocation keeps no command line and no variables, and still
+    /// says why, which is the dim line its tab shows.
+    #[test]
+    fn a_refused_invocation_still_says_why() {
+        let set = RuleSet::default();
+        let written = redacted(&set, claude_record(&["claude", "-p", "say SECRET"], Some("sess-1")));
+        assert_eq!(
+            written,
+            serde_json::json!({
+                "program": "claude", "agentId": "claude-code", "sessionId": "sess-1",
+                "cwd": "/work", "recordedAt": 1,
+                "refusal": "`-p` cannot be applied a second time",
+            }),
+        );
+        let stored: ResumeRecord = serde_json::from_value(written).unwrap();
+        assert!(!super::super::restore::may_restart(&stored));
+    }
+
+    /// No refusal reason can carry a value: an argument is never named, and a
+    /// flag is named without what follows its `=`.
+    #[test]
+    fn no_refusal_reason_echoes_a_value() {
+        let set = parse(EXAMPLE);
+        for line in [
+            "npm run dev SECRET",
+            "npm run dev --token=SECRET",
+            "npm run dev --token SECRET",
+        ] {
+            let rec = record(line, None);
+            let recipe = set.recipe_for(&rec).unwrap();
+            let reason = rebuilt_command(&recipe, &rec).unwrap_err().reason();
+            assert!(!reason.contains("SECRET"), "{line}: {reason}");
+        }
+        let codex = super::super::reported::by_name("codex").unwrap();
+        let reported = Recipe::reported(codex);
+        let reason = super::super::reported::session_and_flags(&reported, &argv("codex SECRET 1a2b"))
+            .unwrap_err()
+            .reason();
+        assert!(!reason.contains("SECRET"), "{reason}");
+    }
+
+    /// Writing a record that was already written changes nothing, for every
+    /// kind of recipe, so a tab brought back keeps coming back.
+    #[test]
+    fn writing_a_written_record_changes_nothing() {
+        let set = parse(EXAMPLE);
+        let id = "019b0000-0000-7000-8000-000000000000";
+        let reported = |line: &str| {
+            let argv: Vec<&str> = line.split_whitespace().collect();
+            serde_json::json!({
+                "program": argv[0].rsplit('/').next().unwrap(), "argv": argv,
+                "cwd": "/work", "recordedAt": 1, "source": "reported",
+            })
+        };
+        let scanned = |line: &str, agent: &str| {
+            let argv: Vec<&str> = line.split_whitespace().collect();
+            serde_json::json!({
+                "program": argv[0].rsplit('/').next().unwrap(), "argv": argv, "agentId": agent,
+                "sessionId": "sess-1", "cwd": "/work", "recordedAt": 1,
+            })
+        };
+        for record in [
+            claude_record(&["claude", "--model", "opus", "--verbose", "hi"], Some("sess-1")),
+            claude_record(&["claude", "--resume", "first", "--add-dir", "src"], Some("second")),
+            claude_record(&["claude", "--dangerously-skip-permissions"], None),
+            claude_record(&["claude", "-p", "hi"], Some("sess-1")),
+            scanned("codex resume --last -m o3", "codex"),
+            scanned("kilo --continue", "kilo"),
+            scanned("kimi -c", "kimi"),
+            reported(&format!("/opt/codex/bin/codex resume {id} --no-daemon")),
+            reported(&format!("crush --session={id}")),
+            reported(&format!("pi --session {id}")),
+            reported(&format!("vibe --resume {id}")),
+            reported(&format!("claude --resume {id}")),
+            serde_json::json!({ "program": "npm", "argv": ["/usr/bin/npm", "run", "dev", "--port=3000"], "cwd": "/work", "recordedAt": 1 }),
+            serde_json::json!({ "program": "npm", "argv": ["npm", "run", "dev", "--api-key=x"], "cwd": "/work", "recordedAt": 1 }),
+            serde_json::json!({ "program": "psql", "argv": ["psql", "postgres://u:p@h/db"], "cwd": "/work", "recordedAt": 1 }),
+        ] {
+            let once = redacted(&set, record.clone());
+            let twice = redacted(&set, once.clone());
+            assert_eq!(once, twice, "{record}");
+        }
+    }
+
+    /// A rebuilt command that would read back differently is refused rather
+    /// than written as something restore would judge another way.
+    #[test]
+    fn a_command_that_would_not_read_back_as_itself_is_refused() {
+        let set = RuleSet::default();
+        let written = redacted(&set, claude_record(&["claude", "hi", "--add-dir", "logs"], Some("sess-1")));
+        assert!(written.get("argv").is_none(), "{written}");
+        assert_eq!(written["refusal"], Refusal::Unstable.reason());
     }
 
     #[test]

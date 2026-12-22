@@ -7,19 +7,20 @@
  * again is decided on the Rust side when the tab is restored, so a program
  * nothing knows how to start is named here rather than forgotten.
  *
- * `argv` is the observed command line split on whitespace, not a rebuilt one.
- * The flag policy that decides what may come back lives in the Rust agent
- * registry and is applied when the tab is restored, so a record written by an
- * older build is judged by the current rules rather than trusted.
+ * In memory `argv` is the observed command line split on whitespace. On disk
+ * it is the command that would be run again, rebuilt by Rust when it writes
+ * `projects.json`, and judged again when the tab is restored, so a record
+ * written by an older build is held to the current rules rather than trusted.
  */
 export type ResumeRecord = {
   /** The program the tab was running, by the name the process scan reported. */
   program: string
   /**
-   * The observed command line, written to disk only for a program a built-in
-   * recipe or a user rule trusts. `projects.json` is plaintext on disk and an
-   * arbitrary command line can carry a bearer token or a database URL, so a
-   * program that could not be started again anyway is recorded by name alone.
+   * The command line. Written to disk only for a program a built-in recipe or
+   * a user rule trusts, and then only as the command that would be run again,
+   * so a prompt, a flag the recipe does not keep and its value never reach
+   * `projects.json`, which is plaintext and could otherwise hold a bearer
+   * token or a database URL. Any other program is recorded by name alone.
    */
   argv?: string[]
   cwd: string
@@ -51,6 +52,12 @@ export type ResumeRecord = {
    * OSC 7577. Absent for a program the process scan found.
    */
   source?: 'reported'
+  /**
+   * Why the recorded invocation cannot come back, on a record whose command
+   * line was dropped when it was written because its recipe refused it. Names
+   * a flag or a subcommand at most, never a value. Written by Rust only.
+   */
+  refusal?: string
 }
 
 export type Tab = {
