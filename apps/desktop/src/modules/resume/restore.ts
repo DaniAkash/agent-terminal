@@ -56,6 +56,14 @@ export function projectRecords(project: Project): TabRecord[] {
 }
 
 /**
+ * Tabs brought back at launch in this run of the app. Their program is
+ * already running when the tab is first opened, and by then it has usually
+ * rewritten the tab's record, so claiming on open would spend the new record
+ * and the tab could not come back after the next crash.
+ */
+const startedAtLaunch = new Set<string>()
+
+/**
  * Spend this tab's one attempt and hand back what Rust needs to decide, or
  * nothing when the tab must come back as a plain shell.
  *
@@ -67,6 +75,7 @@ export async function claimResume(
   projectId: string,
   tabId: string,
 ): Promise<TabRecord[] | null> {
+  if (startedAtLaunch.has(makeTabKey(projectId, tabId))) return null
   const project = $projects.get().find((p) => p.id === projectId)
   const tab = project?.tabs.find((t) => t.id === tabId)
   if (!project || !tab?.resume) return null
@@ -99,6 +108,7 @@ export async function restoreEagerTabs(): Promise<void> {
       // Nothing started, so nothing can have crashed, and the reason is only
       // readable on the path that opens the tab. Give the attempt back.
       if (refused) clearResumeAttempt(tabKey)
+      else startedAtLaunch.add(tabKey)
     }
   }
 }

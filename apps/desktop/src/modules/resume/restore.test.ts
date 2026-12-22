@@ -201,6 +201,33 @@ describe('restoreEagerTabs', () => {
     ])
   })
 
+  // The restored program rewrites the record before the tab is opened.
+  // Opening it must not spend that new record, or the tab would not come back
+  // after the next crash.
+  test('opening a tab brought back at launch leaves its new record unspent', async () => {
+    seed(project([tab('woken', { resume: record(), resumeEager: true })]))
+    await restoreEagerTabs()
+    const rewritten = record({ recordedAt: RECORDED_AT + 60_000 })
+    $projects.set(
+      $projects.get().map((p) => ({
+        ...p,
+        tabs: p.tabs.map((t) => ({ ...t, resume: rewritten })),
+      })),
+    )
+    expect(await claimResume('p1', 'woken')).toBeNull()
+    const woken = $projects.get()[0].tabs[0]
+    expect(woken.resumeAttempt).toBe(RECORDED_AT)
+    expect(mayResume($projects.get()[0], woken, true)).toBe(true)
+  })
+
+  // A refused tab started nothing, so opening it still claims, which is the
+  // path that shows why it did not come back.
+  test('a refused tab is still claimed when it is opened', async () => {
+    seed(project([tab('refused', { resume: record(), resumeEager: true })]))
+    await restoreEagerTabs()
+    expect(await claimResume('p1', 'refused')).not.toBeNull()
+  })
+
   // Nothing ran, so nothing can have crashed, and the reason is only
   // readable on the path that opens the tab. The attempt goes back.
   test('a refused record keeps its attempt for when the tab is opened', async () => {
