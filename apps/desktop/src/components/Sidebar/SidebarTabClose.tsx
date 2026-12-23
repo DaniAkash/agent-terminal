@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { FOCUS_RING } from '@/lib/focus-ring'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 
 /**
@@ -21,7 +21,7 @@ export function SidebarTabClose({
       className={cn(
         'text-fg-3 hover:bg-hover hover:text-fg-1 active:bg-pressed size-6 shrink-0 items-center justify-center rounded-xs',
         active ? 'flex' : 'hidden group-focus-within:flex group-hover:flex',
-        FOCUS_RING,
+        FOCUS_RING_INSET,
       )}
       // Keeps the press from starting a row drag.
       onPointerDown={(e) => e.stopPropagation()}
