@@ -65,10 +65,10 @@ export function SidebarWorkspaces() {
       {projects.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
           <p className="text-sidebar-fg text-label opacity-60">
-            No projects yet.
+            No projects yet
           </p>
           <p className="text-sidebar-fg text-caption opacity-40">
-            Click below to add your first project.
+            Add a project to open your first tab.
           </p>
         </div>
       ) : (

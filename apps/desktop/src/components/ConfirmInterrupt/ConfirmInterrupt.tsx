@@ -12,7 +12,10 @@ import {
 } from '@/modules/work/$interrupt'
 import { type ActiveWork, collectActiveWork } from '@/modules/work/active-work'
 import { confirmCloseTab } from '@/modules/work/close-tab'
-import { interruptCopy } from '@/modules/work/interrupt.copy'
+import {
+  interruptCopy,
+  interruptErrorCopy,
+} from '@/modules/work/interrupt.copy'
 import { quitApp } from '@/modules/work/quit-app'
 
 /**
@@ -59,9 +62,7 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
       confirmCloseTab(intent.projectId, intent.tabId)
       dismissInterrupt()
     } catch (cause) {
-      setError(
-        `Unable to ${intent.kind === 'quit' ? 'quit' : 'complete this action'}: ${String(cause)}`,
-      )
+      setError(interruptErrorCopy(intent, cause))
       setPending(false)
     }
   }

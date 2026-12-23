@@ -51,7 +51,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
     <div className="agent-usage-settings">
       <div className="agent-usage-card agent-usage-controls space-y-4">
         <Toggle
-          label="Enable Agent Usage limits"
+          label="Read usage limits"
           description="Use selected providers’ existing sessions to read account usage."
           checked={prefs.enabled}
           disabled={saving}
@@ -122,7 +122,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
               } catch {
                 $agentUsage.setKey(
                   'error',
-                  'Could not scan installed agents. Try again.',
+                  "Couldn't scan installed agents. Try again.",
                 )
               } finally {
                 setScanning(false)
@@ -171,8 +171,8 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
       <p className="agent-usage-settings-note border-border/60 text-muted-foreground text-caption border-t pt-3 leading-relaxed">
         Usage is reported by your provider account and may include other
         devices. Credentials stay on this device and are sent only to their own
-        provider. Agent Usage limits does not save credentials, read browser
-        cookies, or collect token history.
+        provider. Agent Terminal doesn't save credentials, read browser cookies,
+        or collect token history.
       </p>
     </div>
   )

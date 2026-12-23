@@ -18,7 +18,7 @@ export function SidebarRevealButton() {
   const label = visible ? 'Hide sidebar' : 'Show sidebar'
   const Icon = visible ? PanelLeftClose : PanelLeftOpen
   return (
-    <Hint label={`${label} (⌘B)`} side="bottom">
+    <Hint label={label} keys="⌘B" side="bottom">
       <button
         type="button"
         aria-label={label}

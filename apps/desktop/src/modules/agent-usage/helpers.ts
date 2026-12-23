@@ -69,7 +69,7 @@ export function prioritizeProvider(
 export function resetLabel(reset: number | null, now = Date.now() / 1000) {
   if (reset === null) return 'Reset not reported'
   const seconds = Math.ceil(reset - now)
-  if (seconds <= 0) return 'Reset passed · refresh needed'
+  if (seconds <= 0) return 'Reset time passed. Refresh to update.'
   if (seconds >= 86_400)
     return `Resets in ${Math.floor(seconds / 86_400)}d ${Math.floor((seconds % 86_400) / 3600)}h`
   if (seconds >= 3600)
@@ -91,7 +91,7 @@ export const STATUS_LABEL: Record<UsageStatus, string> = {
   disabled: 'Off',
   pending: 'Waiting',
   not_configured: 'Needs sign-in',
-  unsupported: 'Quota unavailable',
+  unsupported: 'Unavailable',
   stale: 'Last known',
   error: 'Unavailable',
 }

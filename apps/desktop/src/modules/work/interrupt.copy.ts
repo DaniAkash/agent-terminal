@@ -1,7 +1,8 @@
 import type { InterruptIntent } from '@/modules/work/$interrupt'
 import type { ActiveWork } from '@/modules/work/active-work'
 
-export interface InterruptCopy {
+/** The words on one confirmation, in the order `ConfirmDialog` lays them out. */
+export interface DialogCopy {
   title: string
   description: string
   cancel: string
@@ -16,7 +17,7 @@ export interface InterruptCopy {
 export function interruptCopy(
   intent: InterruptIntent,
   work: readonly ActiveWork[],
-): InterruptCopy {
+): DialogCopy {
   if (intent.kind === 'quit') {
     const n = work.length
     return {
@@ -54,4 +55,13 @@ export function interruptCopy(
     cancel: 'Keep tab',
     confirm: 'Close tab',
   }
+}
+
+/** The inline error when the confirmed action itself fails. */
+export function interruptErrorCopy(
+  intent: InterruptIntent,
+  cause: unknown,
+): string {
+  const what = intent.kind === 'quit' ? "Couldn't quit" : "Couldn't finish this"
+  return `${what}: ${String(cause)}`
 }

@@ -67,9 +67,9 @@ export function TerminalSearchBar() {
           }
         }}
         className="text-body w-48 bg-transparent px-1.5 outline-none"
-        placeholder="Find"
+        placeholder="Find in terminal"
       />
-      <Hint label="Previous (⇧⏎)" side="bottom">
+      <Hint label="Previous match" keys="⇧↩" side="bottom">
         <button
           type="button"
           onClick={() => getActiveTerminalHandle()?.searchPrevious()}
@@ -79,7 +79,7 @@ export function TerminalSearchBar() {
           <ChevronUp size={14} aria-hidden="true" />
         </button>
       </Hint>
-      <Hint label="Next (⏎)" side="bottom">
+      <Hint label="Next match" keys="↩" side="bottom">
         <button
           type="button"
           onClick={() => getActiveTerminalHandle()?.searchNext()}
@@ -89,7 +89,7 @@ export function TerminalSearchBar() {
           <ChevronDown size={14} aria-hidden="true" />
         </button>
       </Hint>
-      <Hint label="Close (Esc)" side="bottom">
+      <Hint label="Close" keys="Esc" side="bottom">
         <button
           type="button"
           onClick={() => {

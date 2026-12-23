@@ -35,7 +35,7 @@ export function AgentUsageButton() {
     ? `${metric.provider.name} · ${Math.round(100 - metric.window.usedPercent)}% left`
     : activeProviderId
       ? `${activeProvider?.name ?? activeProviderId} · ${providerStatus}`
-      : 'Agent Usage limits'
+      : 'Usage limits'
   return (
     <>
       <PreviewCard.Root
@@ -51,7 +51,7 @@ export function AgentUsageButton() {
             openAgentUsage()
           }}
           className={STATUS_BAR_BUTTON}
-          aria-label={`Open Agent Usage limits · ${label}`}
+          aria-label={`Open usage limits, ${label}`}
         >
           <Gauge
             size={10}

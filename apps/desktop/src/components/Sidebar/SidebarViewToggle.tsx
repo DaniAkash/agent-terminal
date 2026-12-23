@@ -7,12 +7,12 @@ import {
 } from '@/modules/stores/$sidebarView'
 
 const OPTIONS: Array<{ value: SidebarView; label: string }> = [
-  { value: 'workspaces', label: 'Workspaces' },
+  { value: 'workspaces', label: 'Projects' },
   { value: 'recent', label: 'Recent' },
 ]
 
 /**
- * Workspaces / Recent switch on its own row under the sidebar header. The
+ * Projects / Recent switch on its own row under the sidebar header. The
  * panel swap itself is done by the Sidebar composer from `$sidebarView`.
  */
 export function SidebarViewToggle() {

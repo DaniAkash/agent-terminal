@@ -6,6 +6,10 @@ import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $updater, deferUpdate } from '@/modules/updater/$updater'
 import { installUpdate } from '@/modules/updater/installUpdate'
+import {
+  updateAvailableCopy,
+  updateReadyCopy,
+} from '@/modules/updater/update.copy'
 import { requestInterrupt } from '@/modules/work/$interrupt'
 import { collectActiveWork } from '@/modules/work/active-work'
 
@@ -39,15 +43,16 @@ export function UpdateDialog() {
 
   if (state.kind === 'available') {
     const { version, notes } = state
+    const copy = updateAvailableCopy(version)
     return (
       <ConfirmDialog
         width="wide"
         tile={{ icon: Download, tone: 'primary' }}
-        title={`Version ${version} is available`}
-        description="Downloads in the background. Nothing restarts until you say so."
-        cancelLabel="Remind me later"
+        title={copy.title}
+        description={copy.description}
+        cancelLabel={copy.cancel}
         onCancel={() => deferUpdate(version, false)}
-        confirmLabel="Download update"
+        confirmLabel={copy.confirm}
         onConfirm={() => void installUpdate()}
       >
         {notes && (
@@ -60,15 +65,16 @@ export function UpdateDialog() {
   }
 
   const { version } = state
+  const copy = updateReadyCopy(version)
   return (
     <ConfirmDialog
       width="wide"
       tile={{ icon: RotateCw, tone: 'primary' }}
-      title="Restart to finish the update"
-      description={`Version ${version} is installed and runs after a restart.`}
-      cancelLabel="Not now"
+      title={copy.title}
+      description={copy.description}
+      cancelLabel={copy.cancel}
       onCancel={() => deferUpdate(version, true)}
-      confirmLabel="Restart now"
+      confirmLabel={copy.confirm}
       onConfirm={onRestart}
     />
   )

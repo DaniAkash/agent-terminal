@@ -151,7 +151,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
             accessibilityRole="button"
             className="border-border active:bg-accent-soft mx-1 mt-3 items-center rounded-lg border px-3 py-2.5"
           >
-            <Text className="text-foreground text-sm">New workspace</Text>
+            <Text className="text-foreground text-sm">New project</Text>
           </Pressable>
         }
       />

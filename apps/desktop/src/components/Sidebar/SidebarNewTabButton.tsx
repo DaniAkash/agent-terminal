@@ -10,7 +10,7 @@ import {
 /** New tab in the active project, the same action as ⌘T. */
 export function SidebarNewTabButton() {
   return (
-    <Hint label="New tab (⌘T)" side="bottom">
+    <Hint label="New tab" keys="⌘T" side="bottom">
       <button
         type="button"
         aria-label="New tab"

@@ -10,10 +10,10 @@ import { Hint } from '@/components/Hint'
  */
 export function DangerBadge() {
   return (
-    <Hint label="All permissions enabled">
+    <Hint label="Started with all permissions">
       <span
         role="img"
-        aria-label="All permissions enabled"
+        aria-label="Started with all permissions"
         className="text-caption inline-flex shrink-0 items-center justify-center leading-none"
       >
         🤘

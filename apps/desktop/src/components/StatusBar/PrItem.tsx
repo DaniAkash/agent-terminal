@@ -9,7 +9,6 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
 } from 'lucide-react'
-import { Fragment } from 'react'
 import {
   Tooltip,
   TooltipContent,
@@ -134,7 +133,7 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
   if (!checks || checks.total === 0) {
     return (
       <span className="opacity-60" data-testid="pr-checks-empty">
-        no checks reported
+        No checks reported
       </span>
     )
   }
@@ -201,13 +200,12 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       data-testid="pr-checks-breakdown"
     >
       {parts.map((p, i) => (
-        <Fragment key={p.key}>
-          {i > 0 && <span className="opacity-30">·</span>}
+        <span key={p.key} className="inline-flex items-center">
           {p.node}
-        </Fragment>
+          {i < parts.length - 1 && ','}
+        </span>
       ))}
-      <span className="opacity-30">·</span>
-      <span className="opacity-60">{checks.total} total</span>
+      <span className="opacity-60">({checks.total} total)</span>
     </span>
   )
 }

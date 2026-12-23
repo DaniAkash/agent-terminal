@@ -200,10 +200,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             </button>
 
             {isOpen && !renaming && (
-              <Hint label="New terminal">
+              <Hint label="New tab">
                 <button
                   type="button"
-                  aria-label="New terminal"
+                  aria-label="New tab"
                   className={cn(
                     'text-fg-3 hover:bg-hover hover:text-fg-1 active:bg-pressed ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm',
                     FOCUS_RING,

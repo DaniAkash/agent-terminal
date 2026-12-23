@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUpRight, Gauge } from 'lucide-react'
+import { AlertCircle, Gauge } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   mostConstrained,
@@ -31,7 +31,7 @@ export function AgentUsageMeters({
         <p className="text-body mb-1 font-medium">
           {snapshot.preferences.enabled
             ? 'Choose your providers'
-            : 'Agent Usage limits is paused'}
+            : 'Usage limits are paused'}
         </p>
         <p className="text-muted-foreground text-caption mb-4">
           Select your providers in settings to see their limits.
@@ -39,10 +39,10 @@ export function AgentUsageMeters({
         <Button
           variant="secondary"
           size="sm"
-          className="text-caption gap-1.5"
+          className="text-caption"
           onClick={() => $agentUsage.setKey('view', 'settings')}
         >
-          Open settings <ArrowUpRight size={12} aria-hidden="true" />
+          Open settings
         </Button>
       </div>
     )

@@ -216,7 +216,7 @@ export function StatusBarRight() {
     const label: Record<string, string> = {
       running: 'running',
       done: 'done',
-      error: 'error',
+      error: 'failed',
     }
     if (label[status]) {
       items.push(

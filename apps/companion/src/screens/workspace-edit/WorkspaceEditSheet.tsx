@@ -75,7 +75,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
                 sendRemoveTab({
                   project_id: projectId,
                   tab_id: tab.tab_id,
-                }).catch((err) => Alert.alert('Delete failed', String(err)))
+                }).catch((err) => Alert.alert("Couldn't delete", String(err)))
               },
             },
           ])
@@ -88,7 +88,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
     if (!project) return
     showActionSheetWithOptions(
       {
-        options: ['Rename', 'Delete workspace', 'Cancel'],
+        options: ['Rename', 'Delete project', 'Cancel'],
         destructiveButtonIndex: 1,
         cancelButtonIndex: 2,
         title: project.name,
@@ -102,7 +102,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
           })
         } else if (index === 1) {
           Alert.alert(
-            'Delete workspace?',
+            'Delete project?',
             `${project.name} and all its sessions will be removed.`,
             [
               { text: 'Cancel', style: 'cancel' },
@@ -111,7 +111,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
                 style: 'destructive',
                 onPress: () => {
                   sendRemoveProject({ project_id: projectId }).catch((err) =>
-                    Alert.alert('Delete failed', String(err)),
+                    Alert.alert("Couldn't delete", String(err)),
                   )
                 },
               },
@@ -126,7 +126,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
     const move = reorderMove(project?.tabs ?? [], after)
     if (!move) return
     sendReorderTabs({ project_id: projectId, ...move }).catch((err) =>
-      Alert.alert('Reorder failed', String(err)),
+      Alert.alert("Couldn't reorder", String(err)),
     )
   }
 
@@ -159,7 +159,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <Pressable
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
-          accessibilityLabel="Workspace options"
+          accessibilityLabel="Project options"
           className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
         >
           <Icon name="ellipsis-vertical" size={14} tone="foreground" />

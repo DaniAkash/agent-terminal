@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { $companion } from '@/modules/stores/$companion'
+import { revokeCopy, revokeErrorCopy } from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
@@ -70,10 +71,7 @@ export function CompanionDialog() {
     } catch (e) {
       // Inline, so a failed revoke is visible rather than the confirm
       // simply disappearing.
-      $companion.setKey(
-        'error',
-        `Revoke failed: ${e instanceof Error ? e.message : String(e)}`,
-      )
+      $companion.setKey('error', revokeErrorCopy(e))
     }
   }
 
@@ -81,6 +79,7 @@ export function CompanionDialog() {
     confirmRevokeId !== null
       ? devices.find((d) => d.id === confirmRevokeId)
       : undefined
+  const revoke = revokeCopy(confirmTarget?.device_name)
 
   return (
     <>
@@ -96,8 +95,8 @@ export function CompanionDialog() {
           <DialogHeader>
             <DialogTitle>Pair a mobile device</DialogTitle>
             <DialogDescription>
-              Scan the QR from Agent Terminal on your phone. Verify the
-              fingerprint matches on both sides before confirming.
+              Open Agent Terminal on your phone and scan this code. Check that
+              the fingerprint matches on both screens before you confirm.
             </DialogDescription>
           </DialogHeader>
 
@@ -136,11 +135,11 @@ export function CompanionDialog() {
         onOpenChange={(next) => {
           if (!next) setConfirmRevokeId(null)
         }}
-        title={`Revoke ${confirmTarget?.device_name ?? 'this device'}?`}
-        description="This disconnects the device immediately. It won't be able to reconnect without pairing again from the QR here."
-        cancelLabel="Cancel"
+        title={revoke.title}
+        description={revoke.description}
+        cancelLabel={revoke.cancel}
         onCancel={() => setConfirmRevokeId(null)}
-        confirmLabel="Revoke"
+        confirmLabel={revoke.confirm}
         destructive
         onConfirm={() => void onRevokeConfirmed()}
       />
@@ -166,7 +165,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
   if (loading || payload === null) {
     return (
       <div className="text-muted-foreground text-label flex h-[240px] items-center justify-center">
-        Preparing pairing session…
+        Preparing pairing…
       </div>
     )
   }
@@ -177,9 +176,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
       <div className="w-full space-y-1 text-center">
-        <div className="text-muted-foreground text-caption">
-          Fingerprint (verify matches on your phone)
-        </div>
+        <div className="text-muted-foreground text-caption">Fingerprint</div>
         <Fingerprint value={payload.fingerprint} />
       </div>
     </div>

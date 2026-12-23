@@ -136,7 +136,7 @@ export function TabSwitcher() {
         />
         <CommandList className="max-h-[380px] p-1.5">
           <CommandEmpty className="text-body py-8 opacity-60">
-            No matching tabs.
+            No matching tabs
           </CommandEmpty>
           {filtered.map((row, idx) => (
             <CommandItem

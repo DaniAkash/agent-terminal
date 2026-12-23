@@ -46,7 +46,7 @@ export function AgentUsageDialog({
       >
         {/* Right padding clears the dialog's close button. */}
         <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b py-4 pr-14 pl-5">
-          <DialogTitle>Agent Usage limits</DialogTitle>
+          <DialogTitle>Usage limits</DialogTitle>
           <div className="flex flex-wrap items-center gap-3">
             <SegmentedControl
               options={VIEWS}
@@ -73,7 +73,7 @@ export function AgentUsageDialog({
                   snapshot?.refreshing && 'motion-safe:animate-spin',
                 )}
               />
-              {snapshot?.refreshing ? 'Refreshing' : 'Refresh'}
+              {snapshot?.refreshing ? 'Refreshing…' : 'Refresh'}
             </Button>
           </div>
         </div>
@@ -100,7 +100,7 @@ export function AgentUsageDialog({
         >
           {loading && (
             <p className="text-muted-foreground text-label py-8 text-center">
-              Loading Agent Usage limits…
+              Loading usage limits…
             </p>
           )}
           {snapshot &&
@@ -118,7 +118,9 @@ export function AgentUsageDialog({
             {snapshot?.preferences.providers.length ?? 0} providers selected
           </span>
           <span aria-live="polite">
-            {saving ? 'Saving…' : 'Account limits · includes other devices'}
+            {saving
+              ? 'Saving…'
+              : 'Limits are per account and include other devices'}
           </span>
         </div>
       </DialogContent>

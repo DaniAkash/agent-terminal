@@ -47,7 +47,7 @@ export function TitleStrip() {
     >
       <SidebarRevealButton />
       {project && tab && (
-        <Hint label="Switch tab (⌘P)" side="bottom">
+        <Hint label="Switch tab" keys="⌘P" side="bottom">
           <button
             type="button"
             onClick={() => setTabSwitcherOpen(true)}

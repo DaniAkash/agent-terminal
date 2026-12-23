@@ -4,6 +4,7 @@ import {
   resumeDeferredUpdate,
   type UpdatePill as UpdatePillState,
 } from '@/modules/updater/$updater'
+import { updatePillLabel } from '@/modules/updater/update.copy'
 
 const PILL =
   'text-fg-1 bg-hover inline-flex h-[18px] shrink-0 items-center gap-1.5 rounded-full px-2 shadow-[inset_0_0_0_1px_var(--window-border)]'
@@ -20,7 +21,7 @@ export function UpdatePill({ pill }: { pill: UpdatePillState }) {
           aria-hidden="true"
           className="bg-primary size-[5px] rounded-full"
         />
-        Downloading update, {pill.percent}%
+        {updatePillLabel(pill)}
       </span>
     )
   }
@@ -35,9 +36,7 @@ export function UpdatePill({ pill }: { pill: UpdatePillState }) {
       )}
     >
       <span aria-hidden="true" className="bg-primary size-[5px] rounded-full" />
-      {pill.staged
-        ? `Update ${pill.version} ready`
-        : `Update ${pill.version} available`}
+      {updatePillLabel(pill)}
     </button>
   )
 }

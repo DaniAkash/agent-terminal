@@ -130,7 +130,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
             fontFamily="var(--font-mono)"
             fontSize="15"
           >
-            {readable && hour !== null ? `${Math.round(hour)}%` : '—'}
+            {readable && hour !== null ? `${Math.round(hour)}%` : 'n/a'}
           </text>
           <text
             x="50"
@@ -140,7 +140,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
             fontSize="8"
           >
             {readable
-              ? `W ${week === null ? '—' : `${Math.round(week)}%`}`
+              ? `W ${week === null ? 'n/a' : `${Math.round(week)}%`}`
               : STATUS_LABEL[provider.status]}
           </text>
         </svg>

@@ -22,7 +22,7 @@ export function UpdateBanner() {
     >
       <div className="min-w-0 flex-1 py-0.5">
         {state.kind === 'up-to-date' ? (
-          <>You're up to date (v{state.currentVersion}).</>
+          <>You're up to date (v{state.currentVersion})</>
         ) : (
           <>
             <div className="text-status-error-text font-medium">
