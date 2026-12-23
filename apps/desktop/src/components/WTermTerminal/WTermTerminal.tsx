@@ -8,6 +8,7 @@ import {
   createWTermHandle,
   type WTermHandle,
 } from '@/components/WTermTerminal/wterm-terminal.handle'
+import { installInputTrace } from '@/components/WTermTerminal/wterm-terminal.input-trace'
 import { installKeyCapture } from '@/components/WTermTerminal/wterm-terminal.keys'
 import {
   coreThemeHex,
@@ -102,6 +103,8 @@ export const WTermTerminal = React.memo(function WTermTerminal({
     )
     container.appendChild(host)
 
+    const inputTrace = installInputTrace(host)
+
     const darkMq = window.matchMedia('(prefers-color-scheme: dark)')
 
     const detachKeys = installKeyCapture(host, () => ({
@@ -182,7 +185,10 @@ export const WTermTerminal = React.memo(function WTermTerminal({
         autoResize: true,
         cursorBlink: true,
         renderingPaused: !isActiveRef.current,
-        onData: (data) => onDataRef.current(data),
+        onData: (data) => {
+          inputTrace.onData(data)
+          onDataRef.current(data)
+        },
         onResize: (cols, rows) => onResizeRef.current(cols, rows),
       })
       await term.init()
@@ -218,6 +224,7 @@ export const WTermTerminal = React.memo(function WTermTerminal({
       linkObserver.disconnect()
       if (linkFrame !== 0) cancelAnimationFrame(linkFrame)
       detachKeys()
+      inputTrace.dispose()
       host.removeEventListener('click', onClickCapture, { capture: true })
       term?.destroy()
       // destroy() deliberately leaves a host-supplied core alone, so the
