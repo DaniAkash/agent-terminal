@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type { TabRecord } from '@/modules/resume/restore'
+import { projectsForDisk } from '@/modules/stores/$projects.helpers'
 import type { SyncProject } from '@/modules/wss-bridge/projects-sync.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
@@ -85,7 +86,7 @@ export const IPC = {
   closeTab: (tabId: string) => invoke<void>('close_tab', { tabId }),
 
   saveProjects: (projects: Project[]) =>
-    invoke<void>('save_projects', { projects }),
+    invoke<void>('save_projects', { projects: projectsForDisk(projects) }),
 
   /**
    * Push the current `$projects` snapshot into the Rust WSS ProjectsCache

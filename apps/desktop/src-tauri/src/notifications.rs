@@ -389,9 +389,10 @@ impl NotificationService {
     /// name keeps its place on the surfaces that render a subtitle, and
     /// is simply absent on the ones that do not.
     fn compose(&self, draft: Draft) -> FirePayload {
-        let tab_label = self
-            .app
-            .try_state::<Arc<ProjectsCache>>()
+        let cache = self.app.try_state::<Arc<ProjectsCache>>();
+        let place = cache.as_ref().and_then(|c| c.place_of_stream(&draft.composite_tab_id));
+        let draft = draft.relocated(place);
+        let tab_label = cache
             .and_then(|cache| cache.find_tab(&draft.composite_tab_id))
             .map(|tab| session_label(&tab, None));
 
@@ -493,6 +494,23 @@ struct Draft {
     kind: Option<PsKind>,
 }
 
+impl Draft {
+    /// The draft addressed to where its tab is now. The terminal's key names
+    /// the project it started in, which a tab moved since then has left, and
+    /// a click or a push must land on the tab where it is.
+    fn relocated(self, place: Option<crate::projects_cache::TabPlace>) -> Self {
+        match place {
+            Some(place) => Draft {
+                project_id: place.project_id,
+                tab_id_in_project: place.tab_id,
+                project_name: place.project_name,
+                ..self
+            },
+            None => self,
+        }
+    }
+}
+
 struct FirePayload {
     composite_tab_id: String,
     project_id: String,
@@ -582,6 +600,42 @@ mod tests {
                 Some("Reported an error")
             );
         }
+    }
+
+    fn draft(composite: &str) -> Draft {
+        let (project_id, tab_id) = composite.split_once(':').unwrap();
+        Draft {
+            composite_tab_id: composite.into(),
+            project_id: project_id.into(),
+            tab_id_in_project: tab_id.into(),
+            agent_id: "claude-code".into(),
+            project_name: project_id.into(),
+            display_name: "Claude Code".into(),
+            body: "Turn complete".into(),
+            updates: 1,
+            state: AgentNotifyState::Completed,
+            kind: None,
+        }
+    }
+
+    #[test]
+    fn a_moved_tab_is_notified_at_its_new_place() {
+        use crate::projects_cache::TabPlace;
+        let moved = draft("a:shell").relocated(Some(TabPlace {
+            project_id: "b".into(),
+            project_name: "Bee".into(),
+            tab_id: "shell-1a2b".into(),
+        }));
+        assert_eq!(moved.composite_tab_id, "a:shell", "the terminal's key is unchanged");
+        assert_eq!(moved.project_id, "b");
+        assert_eq!(moved.tab_id_in_project, "shell-1a2b");
+        assert_eq!(moved.project_name, "Bee");
+    }
+
+    #[test]
+    fn a_tab_the_cache_does_not_know_keeps_the_place_in_its_key() {
+        let kept = draft("a:shell").relocated(None);
+        assert_eq!((kept.project_id.as_str(), kept.tab_id_in_project.as_str()), ("a", "shell"));
     }
 
     #[test]

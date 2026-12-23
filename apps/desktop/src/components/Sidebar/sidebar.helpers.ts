@@ -2,12 +2,12 @@ import {
   type AgentReport,
   deriveTabVisual,
   hasDangerFlag,
-  makeTabKey,
   resolveTabLabel,
   type SessionNode,
 } from '@agent-terminal/core-ui'
 import { tabVisualInput, tabWireState } from '@/components/agent.helpers'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
+import { makeTabKey, runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /** The project fields a session node reads, which is not the whole tree. */
@@ -52,21 +52,19 @@ export function toSessionNodes(args: {
   now: number
 }): SessionNode[] {
   const activeTabId = args.activeTabIds[args.activeProjectId]
-  const activeKey = activeTabId
-    ? makeTabKey(args.activeProjectId, activeTabId)
-    : ''
 
   const nodes: SessionNode[] = []
   for (const project of args.projects) {
     for (const tab of project.tabs) {
-      const key = makeTabKey(project.id, tab.id)
       nodes.push(
         sessionNode({
           project,
           tab,
-          meta: args.tabMeta[key],
-          isCurrent: key === activeKey,
-          lastActiveAt: args.recencyTimes[key],
+          meta: args.tabMeta[runtimeKeyOf(project.id, tab)],
+          isCurrent:
+            project.id === args.activeProjectId && tab.id === activeTabId,
+          // Recency is kept by place, which is what survives a restart.
+          lastActiveAt: args.recencyTimes[makeTabKey(project.id, tab.id)],
           now: args.now,
         }),
       )
@@ -96,7 +94,8 @@ export function sessionNode(args: {
 }): SessionNode {
   const { project, tab, meta, isCurrent } = args
   return {
-    key: makeTabKey(project.id, tab.id),
+    // The runtime key: every surface reads `$tabMeta` with it.
+    key: runtimeKeyOf(project.id, tab),
     projectId: project.id,
     projectName: project.name,
     // undefined pre-dates the field, and those projects were expanded.
@@ -135,7 +134,7 @@ export function projectSignals(
     danger: false,
   }
   for (const tab of project.tabs) {
-    const meta = tabMeta[makeTabKey(project.id, tab.id)]
+    const meta = tabMeta[runtimeKeyOf(project.id, tab)]
     if (!meta) continue
     if (tabWireState(meta) === 'awaiting') signals.awaiting = true
     if (meta.status === 'running') signals.running = true

@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { projectsFromDisk, type StoredProject } from './$projects.helpers'
+import {
+  projectsForDisk,
+  projectsFromDisk,
+  type StoredProject,
+} from './$projects.helpers'
 
 const tab = (id: string, pinned?: boolean) => ({
   id,
@@ -64,5 +68,34 @@ describe('projectsFromDisk', () => {
 
     expect(projects.map((p) => p.id)).toEqual(['b', 'a'])
     expect(projects[0]?.tabs.map((t) => t.id)).toEqual(['y', 'x', 'z'])
+  })
+})
+
+// A runtime key names a terminal of this run of the app. On disk it would
+// send the next launch's terminal to a key the source project may now use.
+describe('runtime keys stay off disk', () => {
+  const moved = {
+    id: 'shell-1a2b',
+    label: 'shell',
+    cmd: '',
+    runtimeKey: 'a:shell',
+  }
+
+  test('they are dropped on the way to disk, and nothing else is', () => {
+    const [project] = projectsForDisk([
+      { id: 'b', name: 'B', path: '', tabs: [moved] },
+    ])
+    expect(project.tabs[0]).toEqual({
+      id: 'shell-1a2b',
+      label: 'shell',
+      cmd: '',
+    })
+  })
+
+  test('a file that somehow holds one loads without it', () => {
+    const [project] = projectsFromDisk([
+      { id: 'b', name: 'B', path: '', tabs: [moved] },
+    ])
+    expect(project.tabs[0].runtimeKey).toBeUndefined()
   })
 })

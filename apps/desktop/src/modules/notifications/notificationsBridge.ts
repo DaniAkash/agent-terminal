@@ -7,8 +7,8 @@
  *
  * - **Projects map** (`set_projects`) — for resolving `project_id → project_name`
  *   in notification titles. Pushed on every `$projects` change.
- * - **Active tab** (`set_active_tab`) — composite `<projectId>:<tabId>`,
- *   or `null` if no project is active. Pushed on every navigation change.
+ * - **Active tab** (`set_active_tab`): the active tab's runtime key, or
+ *   `null` if no project is active. Pushed on every navigation change.
  * - **App focus** (`set_app_focus`) — whether the agent-terminal window is
  *   the OS-frontmost app. Pushed on window focus/blur.
  *
@@ -27,13 +27,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
-import {
-  $activeProjectId,
-  $activeTabId,
-  navigateToTab,
-} from '@/modules/stores/$navigation'
+import { $activeTabKey } from '@/modules/stores/$activeTerminal'
+import { navigateToTab } from '@/modules/stores/$navigation'
 import { $projects } from '@/modules/stores/$projects'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
 
 let started = false
 
@@ -54,17 +50,12 @@ export function startNotificationsBridge(): void {
     projects: $projects.get().map((p) => ({ id: p.id, name: p.name })),
   }).catch(() => {})
 
-  // Push the composite tab id whenever the active tab changes. Backend uses
-  // this to apply the foreground+active-tab suppression rule.
-  function pushActiveTab(): void {
-    const projectId = $activeProjectId.get()
-    const tabId = projectId ? $activeTabId.get()[projectId] : undefined
-    const composite = projectId && tabId ? makeTabKey(projectId, tabId) : null
-    void invoke('notif_set_active_tab', { tabId: composite }).catch(() => {})
-  }
-  $activeProjectId.listen(pushActiveTab)
-  $activeTabId.listen(pushActiveTab)
-  pushActiveTab()
+  // Push the active tab's runtime key whenever it changes: the backend keys
+  // notifications by the terminal's key and applies the foreground plus
+  // active-tab suppression rule with it.
+  $activeTabKey.subscribe((tabId) => {
+    void invoke('notif_set_active_tab', { tabId }).catch(() => {})
+  })
 
   // Window focus state — backend uses this for suppression and to drive
   // its click-routing heuristic on focus events.

@@ -6,7 +6,9 @@ import { forgetTabRecency } from '@/modules/stores/$tabRecency'
 import {
   dedupeLabel,
   makeTabKey,
+  placeOfRuntimeKey,
   randomSuffix,
+  runtimeKeyOf,
   slugify,
 } from '@/screens/workspace/workspace.helpers'
 import type {
@@ -68,14 +70,13 @@ export function removeProject(projectId: string): void {
   const project = projects.find((p) => p.id === projectId)
   if (project) {
     for (const tab of project.tabs) {
-      const tabKey = makeTabKey(projectId, tab.id)
-      IPC.closeTab(tabKey).catch(() => {})
+      IPC.closeTab(runtimeKeyOf(projectId, tab)).catch(() => {})
       // Symmetric with removeTab — otherwise the project's tabKeys
       // linger in $tabRecency / localStorage as ghosts. They'd be
       // filtered out of the palette's render but the surviving rows
       // would still see their idx-based rank shifted up (rank 1 live
       // tab appearing as rank 7 with 6 ghosts ahead of it).
-      forgetTabRecency(tabKey)
+      forgetTabRecency(makeTabKey(projectId, tab.id))
     }
   }
   const updated = projects.filter((p) => p.id !== projectId)
@@ -91,7 +92,7 @@ export function removeTab(projectId: string, tabId: string): void {
   const project = $projects.get().find((p) => p.id === projectId)
   const tab = project?.tabs.find((t) => t.id === tabId)
   if (project && tab) {
-    const meta = $tabMeta.get()[makeTabKey(projectId, tabId)]
+    const meta = $tabMeta.get()[runtimeKeyOf(projectId, tab)]
     pushClosedTab({
       projectId,
       label: tab.label,
@@ -100,7 +101,9 @@ export function removeTab(projectId: string, tabId: string): void {
     })
   }
 
-  IPC.closeTab(makeTabKey(projectId, tabId)).catch(() => {})
+  IPC.closeTab(
+    tab ? runtimeKeyOf(projectId, tab) : makeTabKey(projectId, tabId),
+  ).catch(() => {})
   // Clear recency at the source so the sidebar / palette never reference
   // a dead tabKey. The palette also defensively filters orphan entries,
   // but cleaning here keeps localStorage bounded and ranks accurate.
@@ -221,13 +224,10 @@ export function updateTabResume(
   tabKey: string,
   resume: ResumeRecord | null,
 ): void {
-  const [projectId, tabId] = tabKey.split(':')
-  if (!projectId || !tabId) return
   const projects = $projects.get()
-  const present = projects.some(
-    (p) => p.id === projectId && p.tabs.some((t) => t.id === tabId),
-  )
-  if (!present) return
+  const place = placeOfRuntimeKey(projects, tabKey)
+  if (!place) return
+  const { projectId, tabId } = place
   const updated = projects.map((p) => {
     if (p.id !== projectId) return p
     return {
@@ -242,8 +242,9 @@ export function updateTabResume(
 }
 
 export function updateTabCwd(tabKey: string, cwd: string): void {
-  const [projectId, tabId] = tabKey.split(':')
-  if (!projectId || !tabId) return
+  const place = placeOfRuntimeKey($projects.get(), tabKey)
+  if (!place) return
+  const { projectId, tabId } = place
   const updated = $projects.get().map((p) => {
     if (p.id !== projectId) return p
     return {

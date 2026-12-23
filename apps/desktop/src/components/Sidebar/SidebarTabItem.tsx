@@ -31,8 +31,8 @@ import { renameTab } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
-  makeTabKey,
   resolveTabLabel,
+  runtimeKeyOf,
 } from '@/screens/workspace/workspace.helpers'
 import type { Tab } from '@/screens/workspace/workspace.types'
 
@@ -54,7 +54,7 @@ export function SidebarTabItem({
   const allTabMeta = useStore($tabMeta)
   const isActive =
     activeProjectId === projectId && activeTabsByProject[projectId] === tab.id
-  const tabKey = makeTabKey(projectId, tab.id)
+  const tabKey = runtimeKeyOf(projectId, tab)
   const tabMeta = allTabMeta[tabKey]
   const [renaming, setRenaming] = useState(false)
   const node = sessionNode({

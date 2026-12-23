@@ -2,7 +2,10 @@ import { invoke } from '@tauri-apps/api/core'
 import { atom } from 'nanostores'
 import { $projects, addProject, addTab } from '@/modules/stores/$projects'
 import { $tabMeta, updateTabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import {
+  runtimeKeyFor,
+  runtimeKeyOf,
+} from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /**
@@ -15,7 +18,7 @@ import type { Project, Tab } from '@/screens/workspace/workspace.types'
  * the composite the backend keys notifications by.
  */
 function dismissNotification(projectId: string, tabId: string): void {
-  const composite = makeTabKey(projectId, tabId)
+  const composite = runtimeKeyFor($projects.get(), projectId, tabId)
   invoke('notif_cancel', { tabId: composite }).catch(() => {
     /* ignored */
   })
@@ -62,7 +65,7 @@ export function navigateToTab(projectId: string, tabId: string): void {
  * store write per rendered instance of the same tab.
  */
 function acknowledgeDone(projectId: string, tabId: string): void {
-  const key = makeTabKey(projectId, tabId)
+  const key = runtimeKeyFor($projects.get(), projectId, tabId)
   if ($tabMeta.get()[key]?.doneAt === undefined) return
   updateTabMeta(key, { doneAt: undefined })
 }
@@ -119,7 +122,7 @@ export function openNewTabInProject(projectId: string): Tab | null {
     (activeTabId && project.tabs.find((t) => t.id === activeTabId)) ??
     project.tabs[0]
   const inheritCwd = sourceTab
-    ? ($tabMeta.get()[makeTabKey(projectId, sourceTab.id)]?.cwd ??
+    ? ($tabMeta.get()[runtimeKeyOf(projectId, sourceTab)]?.cwd ??
       sourceTab.lastCwd)
     : undefined
   const newTab = addTab(projectId, inheritCwd || undefined)
@@ -148,7 +151,8 @@ export function openNewProject(): Project {
   const projectId = $activeProjectId.get()
   const tabId = $activeTabId.get()[projectId]
   const cwd = tabId
-    ? ($tabMeta.get()[makeTabKey(projectId, tabId)]?.cwd ?? '')
+    ? ($tabMeta.get()[runtimeKeyFor($projects.get(), projectId, tabId)]?.cwd ??
+      '')
     : ''
   const project = addProject(cwd || undefined)
   navigateToProject(project.id)

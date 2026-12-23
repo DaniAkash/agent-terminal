@@ -21,7 +21,7 @@ import {
 import { resumeEnabled } from '@/modules/resume/preferences'
 import { clearResumeAttempt, markResumeAttempt } from '@/modules/resume/store'
 import { $projects } from '@/modules/stores/$projects'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /** One tab's record, in the shape the Rust side reads. */
@@ -47,14 +47,14 @@ export function mayResume(
 }
 
 /**
- * Every record in a project, keyed by the compound tab id a PTY is opened
- * under, so the ids the collision check compares are the ids the rest of the
- * app uses.
+ * Every record in a project, keyed by the runtime key a PTY is opened under,
+ * so the ids the collision check compares are the ids the rest of the app
+ * uses.
  */
 export function projectRecords(project: Project): TabRecord[] {
   return project.tabs.flatMap((tab) =>
     tab.resume
-      ? [{ tabId: makeTabKey(project.id, tab.id), record: tab.resume }]
+      ? [{ tabId: runtimeKeyOf(project.id, tab), record: tab.resume }]
       : [],
   )
 }
@@ -79,14 +79,15 @@ export async function claimResume(
   projectId: string,
   tabId: string,
 ): Promise<TabRecord[] | null> {
-  if (startedAtLaunch.has(makeTabKey(projectId, tabId))) return null
   const project = $projects.get().find((p) => p.id === projectId)
   const tab = project?.tabs.find((t) => t.id === tabId)
-  if (!project || !tab?.resume) return null
+  if (!project || !tab) return null
+  const tabKey = runtimeKeyOf(projectId, tab)
+  if (startedAtLaunch.has(tabKey) || !tab.resume) return null
   if (!mayResume(project, tab, resumeEnabled())) return null
 
   try {
-    await markResumeAttempt(makeTabKey(projectId, tabId), tab.resume.recordedAt)
+    await markResumeAttempt(tabKey, tab.resume.recordedAt)
   } catch {
     return null
   }
@@ -102,13 +103,13 @@ export async function claimResume(
  * come back as a plain shell without saying why.
  */
 export async function openResumedTab(
+  tabKey: string,
   projectId: string,
   tabId: string,
   cwd: string | undefined,
   projectPath: string,
   onData: PtyDataCallback,
 ): Promise<OpenedTab> {
-  const tabKey = makeTabKey(projectId, tabId)
   const records = await claimResume(projectId, tabId)
   const opened = await IPC.openTab(tabKey, cwd, projectPath, records, onData)
   if (records && opened.resumeRefused) clearResumeAttempt(tabKey)
@@ -129,7 +130,7 @@ export async function restoreEagerTabs(): Promise<void> {
       if (!tab.resumeEager) continue
       const records = await claimResume(project.id, tab.id)
       if (!records) continue
-      const tabKey = makeTabKey(project.id, tab.id)
+      const tabKey = runtimeKeyOf(project.id, tab)
       const refused = await IPC.resumeTab(tabKey, records).catch(() => null)
       // Nothing started, so nothing can have crashed, and the reason is only
       // readable on the path that opens the tab. Give the attempt back.

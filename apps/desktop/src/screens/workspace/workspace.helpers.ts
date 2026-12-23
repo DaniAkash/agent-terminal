@@ -1,6 +1,9 @@
+import type { Project, Tab } from '@/screens/workspace/workspace.types'
+
 /**
- * Compose the PTY tab_id key from a project id + the raw per-project
- * tab id. The desktop uses this when opening a tab via `IPC.openTab`.
+ * A tab's place: its project id plus its per-project tab id. It is the key a
+ * terminal starts under (see `runtimeKeyOf` for a tab that moved since), the
+ * tab's id on the wire to the companion, and the key recency is kept by.
  *
  * IMPORTANT: this composition MUST match the Rust-side
  * `compose_tab_id` in `src-tauri/src/projects_cache.rs` byte-for-byte.
@@ -17,6 +20,52 @@
  */
 export function makeTabKey(projectId: string, tabId: string): string {
   return `${projectId}:${tabId}`
+}
+
+/**
+ * The key a tab's terminal runs under: the PTY id, the key of `$tabMeta`,
+ * of the terminal handles and of every map on the Rust side. Fixed when the
+ * terminal starts, so a tab moved to another project keeps the key it had.
+ */
+export function runtimeKeyOf(
+  projectId: string,
+  tab: Pick<Tab, 'id' | 'runtimeKey'>,
+): string {
+  return tab.runtimeKey ?? makeTabKey(projectId, tab.id)
+}
+
+/** `runtimeKeyOf` for a tab named by its place. */
+export function runtimeKeyFor(
+  projects: readonly Project[],
+  projectId: string,
+  tabId: string,
+): string {
+  const tab = projects
+    .find((p) => p.id === projectId)
+    ?.tabs.find((t) => t.id === tabId)
+  return tab ? runtimeKeyOf(projectId, tab) : makeTabKey(projectId, tabId)
+}
+
+export type TabPlace = { projectId: string; tabId: string }
+
+/**
+ * Where the tab whose terminal runs under `key` is now. Anything that only
+ * has a runtime key (a mod event, a hook report, a debounced write) finds its
+ * tab through this, never by splitting the key: the key names the project the
+ * terminal started in, which a moved tab has left.
+ */
+export function placeOfRuntimeKey(
+  projects: readonly Project[],
+  key: string,
+): TabPlace | null {
+  for (const project of projects) {
+    for (const tab of project.tabs) {
+      if (runtimeKeyOf(project.id, tab) === key) {
+        return { projectId: project.id, tabId: tab.id }
+      }
+    }
+  }
+  return null
 }
 
 export function dedupeLabel(existing: string[], base = 'shell'): string {

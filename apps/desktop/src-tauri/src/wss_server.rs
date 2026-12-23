@@ -621,7 +621,7 @@ async fn connection_task(
     //   Projects frame to the outbox in response so the mobile UI's
     //   tab tree stays live-synced with the desktop's.
     let (outbox_tx, mut outbox_rx) = mpsc::unbounded_channel::<ServerFrame>();
-    let mut subscriptions: HashMap<String, SubscriberId> = HashMap::new();
+    let mut subscriptions: HashMap<String, Subscription> = HashMap::new();
     let mut changes = state.projects_cache.subscribe_changes();
     changes.mark_unchanged();
 
@@ -714,8 +714,8 @@ async fn connection_task(
         state.paired_conns.deregister(id, connection_id);
     }
     state.mobile_op_inboxes.reap_connection(connection_id);
-    for (tab_id, sub_id) in subscriptions {
-        state.hub.unsubscribe(&tab_id, sub_id);
+    for sub in subscriptions.into_values() {
+        state.hub.unsubscribe(&sub.stream, sub.id);
     }
 }
 
@@ -919,7 +919,7 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
         state.cwd_table.clone(),
         Arc::clone(&state.hub),
         Some(Arc::clone(&state.projects_cache)),
-        tab_id.to_string(),
+        tab.stream_key().to_string(),
         cwd,
         shell,
         // A phone waking a sleeping tab gets a shell. The record never
@@ -937,13 +937,64 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
     }
 }
 
+/// One terminal stream a connection follows, keyed in the connection's map
+/// by the wire id the client subscribed with.
+///
+/// The two ids differ for a tab moved to another project after its terminal
+/// started: the client asks for it by its new place, the hub knows it by the
+/// key its terminal started under. Holding the key here keeps an open stream
+/// on the same terminal however often the tab moves again.
+struct Subscription {
+    stream: String,
+    id: SubscriberId,
+}
+
+/// Where the hub sends a subscriber's frames. The hub tags every frame with
+/// the terminal's key, and a client only reads frames tagged with the id it
+/// asked for, so a stream whose two ids differ goes through a relay that
+/// retags each frame on its way out.
+fn outbox_for(
+    wire_id: &str,
+    stream: &str,
+    outbox: &mpsc::UnboundedSender<ServerFrame>,
+) -> mpsc::UnboundedSender<ServerFrame> {
+    if wire_id == stream {
+        return outbox.clone();
+    }
+    let (tx, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+    let outbox = outbox.clone();
+    let wire_id = wire_id.to_string();
+    // Ends when the hub drops the subscriber, or when the connection is gone
+    // and the next frame cannot be sent, which drops `rx` and lets the hub's
+    // own send fail and reap the subscriber.
+    tokio::spawn(async move {
+        while let Some(frame) = rx.recv().await {
+            if outbox.send(retag(frame, &wire_id)).is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+/// A stream frame addressed to `wire_id`. Other frames pass unchanged.
+fn retag(frame: ServerFrame, wire_id: &str) -> ServerFrame {
+    let tab_id = wire_id.to_string();
+    match frame {
+        ServerFrame::Snapshot { seq, payload, .. } => ServerFrame::Snapshot { tab_id, seq, payload },
+        ServerFrame::Bytes { seq, data, .. } => ServerFrame::Bytes { tab_id, seq, data },
+        ServerFrame::Resized { cols, rows, .. } => ServerFrame::Resized { tab_id, cols, rows },
+        other => other,
+    }
+}
+
 /// Route a single ClientFrame to its handler. Kept as a standalone
 /// function so the main connection_task select! stays legible.
 async fn dispatch_client_frame(
     frame: ClientFrame,
     state: &Arc<ServerState>,
     outbox_tx: &mpsc::UnboundedSender<ServerFrame>,
-    subscriptions: &mut HashMap<String, SubscriberId>,
+    subscriptions: &mut HashMap<String, Subscription>,
     connection_id: u64,
     device_id: Option<&str>,
 ) {
@@ -955,21 +1006,19 @@ async fn dispatch_client_frame(
 
         ClientFrame::Subscribe { tab_id, scrollback } => {
             ensure_tab_spawned(state, &tab_id);
+            let stream = state.projects_cache.stream_key_for(&tab_id);
 
             // Drop any prior subscription on the same tab first so we
             // don't leak SubscriberIds if a client re-subscribes.
             if let Some(prev) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, prev);
+                state.hub.unsubscribe(&prev.stream, prev.id);
             }
             // subscribe_remote returns None if the outbox closed during
             // initial Snapshot / ring replay. Nothing to track; the
             // connection is about to unwind on its own.
-            if let Some(id) = state
-                .hub
-                .subscribe_remote(&tab_id, outbox_tx.clone(), scrollback)
-                .await
-            {
-                subscriptions.insert(tab_id, id);
+            let outbox = outbox_for(&tab_id, &stream, outbox_tx);
+            if let Some(id) = state.hub.subscribe_remote(&stream, outbox, scrollback).await {
+                subscriptions.insert(tab_id, Subscription { stream, id });
             }
         }
 
@@ -985,22 +1034,24 @@ async fn dispatch_client_frame(
             // tab nothing is writing to, which looks connected, shows an
             // empty snapshot, and silently swallows everything typed.
             ensure_tab_spawned(state, &tab_id);
+            let stream = state.projects_cache.stream_key_for(&tab_id);
 
             if let Some(prev) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, prev);
+                state.hub.unsubscribe(&prev.stream, prev.id);
             }
+            let outbox = outbox_for(&tab_id, &stream, outbox_tx);
             if let Some(id) = state
                 .hub
-                .resume_remote(&tab_id, outbox_tx.clone(), last_seq, scrollback)
+                .resume_remote(&stream, outbox, last_seq, scrollback)
                 .await
             {
-                subscriptions.insert(tab_id, id);
+                subscriptions.insert(tab_id, Subscription { stream, id });
             }
         }
 
         ClientFrame::Unsubscribe { tab_id } => {
-            if let Some(id) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, id);
+            if let Some(sub) = subscriptions.remove(&tab_id) {
+                state.hub.unsubscribe(&sub.stream, sub.id);
             }
         }
 
@@ -1010,15 +1061,19 @@ async fn dispatch_client_frame(
             // silently no-op if the tab is already closed, then feed
             // the mod engine.
             let bytes = data.into_bytes();
+            let stream = match subscriptions.get(&tab_id) {
+                Some(sub) => sub.stream.clone(),
+                None => state.projects_cache.stream_key_for(&tab_id),
+            };
             {
                 let mut map = state.pty_map.lock().expect("pty_map lock poisoned");
-                if let Some(handle) = map.get_mut(&tab_id) {
+                if let Some(handle) = map.get_mut(&stream) {
                     if let Err(e) = handle.writer.write_all(&bytes) {
-                        eprintln!("[wss] write to {tab_id} failed: {e}");
+                        eprintln!("[wss] write to {stream} failed: {e}");
                     }
                 }
             }
-            state.mod_engine_handle.on_input(&tab_id, bytes);
+            state.mod_engine_handle.on_input(&stream, bytes);
         }
 
         // A remote client declares the grid it is painting into; it does
@@ -1032,10 +1087,10 @@ async fn dispatch_client_frame(
             cols,
             rows,
         } => {
-            if let Some(sub_id) = subscriptions.get(&tab_id) {
+            if let Some(sub) = subscriptions.get(&tab_id) {
                 state
                     .hub
-                    .declare_viewport(&tab_id, *sub_id, Viewport { cols, rows });
+                    .declare_viewport(&sub.stream, sub.id, Viewport { cols, rows });
             }
         }
 
@@ -1241,5 +1296,51 @@ fn first_op_name(frame: &ClientFrame) -> &'static str {
         ClientFrame::RegisterPush { .. } => "register_push",
         ClientFrame::UnregisterPush { .. } => "unregister_push",
         ClientFrame::PairingStart { .. } => "pairing_start",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_moved_tabs_frames_reach_the_client_under_the_id_it_asked_for() {
+        let (outbox, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+        let relay = outbox_for("b:shell-1a2b", "a:shell", &outbox);
+        relay
+            .send(ServerFrame::Bytes { tab_id: "a:shell".into(), seq: 7, data: "aGk=".into() })
+            .unwrap();
+        relay
+            .send(ServerFrame::Resized { tab_id: "a:shell".into(), cols: 80, rows: 24 })
+            .unwrap();
+        match rx.recv().await.unwrap() {
+            ServerFrame::Bytes { tab_id, seq, data } => {
+                assert_eq!((tab_id.as_str(), seq, data.as_str()), ("b:shell-1a2b", 7, "aGk="));
+            }
+            other => panic!("unexpected frame {other:?}"),
+        }
+        match rx.recv().await.unwrap() {
+            ServerFrame::Resized { tab_id, .. } => assert_eq!(tab_id, "b:shell-1a2b"),
+            other => panic!("unexpected frame {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unmoved_tab_streams_straight_to_the_connection() {
+        let (outbox, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+        let direct = outbox_for("a:shell", "a:shell", &outbox);
+        assert!(direct.same_channel(&outbox));
+        direct.send(ServerFrame::Pong).unwrap();
+        assert!(matches!(rx.recv().await, Some(ServerFrame::Pong)));
+    }
+
+    #[test]
+    fn only_stream_frames_are_retagged() {
+        let snapshot = retag(
+            ServerFrame::Snapshot { tab_id: "a:shell".into(), seq: 1, payload: "x".into() },
+            "b:x",
+        );
+        assert!(matches!(snapshot, ServerFrame::Snapshot { ref tab_id, .. } if tab_id == "b:x"));
+        assert!(matches!(retag(ServerFrame::Pong, "b:x"), ServerFrame::Pong));
     }
 }

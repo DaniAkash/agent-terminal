@@ -6,6 +6,7 @@ import {
   type ReportedProgram,
   type TabMeta,
 } from '@/modules/stores/$tabMeta'
+import { placeOfRuntimeKey } from '@/screens/workspace/workspace.helpers'
 import type { ResumeRecord } from '@/screens/workspace/workspace.types'
 
 const DEBOUNCE_MS = 750
@@ -194,11 +195,12 @@ function changeKey(record: ResumeRecord): string {
 
 /** The record on disk for a tab, as `$projects` holds it. */
 function storedRecord(tabKey: string): ResumeRecord | undefined {
-  const [projectId, tabId] = tabKey.split(':')
+  const place = placeOfRuntimeKey($projects.get(), tabKey)
+  if (!place) return undefined
   return $projects
     .get()
-    .find((p) => p.id === projectId)
-    ?.tabs.find((t) => t.id === tabId)?.resume
+    .find((p) => p.id === place.projectId)
+    ?.tabs.find((t) => t.id === place.tabId)?.resume
 }
 
 /**

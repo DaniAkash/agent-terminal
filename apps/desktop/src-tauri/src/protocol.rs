@@ -584,6 +584,25 @@ pub struct TabSummary {
     /// wire instead of the command it was read from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub will_resume: Option<bool>,
+    /// The key this tab's terminal runs under, when it is not `tab_id`.
+    ///
+    /// A terminal keeps the key it started with for as long as it lives: the
+    /// shell carries it in `AGENT_TERMINAL_TAB_ID`, agent hooks report back
+    /// with it and every runtime map is keyed by it. A tab moved to another
+    /// project gets a new `tab_id` from its new place while its terminal
+    /// keeps the old key. Never on the wire: the phone addresses tabs by
+    /// `tab_id` and the server looks the terminal up from it.
+    #[serde(skip)]
+    #[typeshare(skip)]
+    pub runtime_key: Option<String>,
+}
+
+impl TabSummary {
+    /// The key of the terminal behind this tab: the PTY map, the stream hub
+    /// and every mod are keyed by it.
+    pub fn stream_key(&self) -> &str {
+        self.runtime_key.as_deref().unwrap_or(&self.tab_id)
+    }
 }
 
 /// One subagent record under a tab.

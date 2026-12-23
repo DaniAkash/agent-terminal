@@ -96,6 +96,16 @@ export type Tab = {
    * ready before anyone goes looking for it.
    */
   resumeEager?: boolean
+  /**
+   * The key this tab's terminal runs under, when it is not the tab's place
+   * (`makeTabKey(projectId, id)`). Set when a tab moves to another project:
+   * the running shell carries its key in `AGENT_TERMINAL_TAB_ID` and agent
+   * hooks report back with it, and a process's environment cannot change.
+   *
+   * In memory only. Never written to `projects.json`, because every terminal
+   * starts again under its tab's place on the next launch.
+   */
+  runtimeKey?: string
 }
 
 export type Project = {

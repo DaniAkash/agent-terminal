@@ -22,14 +22,14 @@ import {
 } from '@/components/ui/tooltip'
 import { FOCUS_RING } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
-import { $activeProjectId, $activeTabId } from '@/modules/stores/$navigation'
+import { $activeTabKey } from '@/modules/stores/$activeTerminal'
 import {
   $tabMeta,
   type GitInfo,
   type ProcessInfo,
 } from '@/modules/stores/$tabMeta'
 import { $updatePill } from '@/modules/updater/$updater'
-import { cwdBasename, makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { cwdBasename } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
  * StatusBarRight: the active tab's session, then a divider and the update
@@ -188,13 +188,8 @@ function GitItem({ git }: { git: GitInfo }) {
 
 export function StatusBarRight() {
   const allTabMeta = useStore($tabMeta)
-  const activeProjectId = useStore($activeProjectId)
-  const activeTabIds = useStore($activeTabId)
-
-  const activeTabId = activeTabIds[activeProjectId] ?? ''
-  const meta = activeTabId
-    ? allTabMeta[makeTabKey(activeProjectId, activeTabId)]
-    : undefined
+  const activeTabKey = useStore($activeTabKey)
+  const meta = activeTabKey ? allTabMeta[activeTabKey] : undefined
 
   if (!meta) return <StatusBarEnd divided={false} />
 

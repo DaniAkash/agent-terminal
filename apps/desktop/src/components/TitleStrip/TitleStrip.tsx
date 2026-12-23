@@ -12,8 +12,8 @@ import { $sidebarVisible } from '@/modules/stores/$sidebarVisible'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { setTabSwitcherOpen } from '@/modules/stores/$tabSwitcher'
 import {
-  makeTabKey,
   resolveTabLabel,
+  runtimeKeyOf,
 } from '@/screens/workspace/workspace.helpers'
 
 /**
@@ -34,7 +34,7 @@ export function TitleStrip() {
 
   const project = projects.find((p) => p.id === activeProjectId)
   const tab = project?.tabs.find((t) => t.id === activeTabIds[project.id])
-  const tabKey = project && tab ? makeTabKey(project.id, tab.id) : ''
+  const tabKey = project && tab ? runtimeKeyOf(project.id, tab) : ''
 
   return (
     <div

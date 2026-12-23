@@ -7,7 +7,7 @@ import { StatusBarDivider } from '@/components/StatusBar/StatusBarDivider'
 import { ThemeToggle } from '@/components/ThemeToggle/ThemeToggle'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta, type TabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 /* ---------------------------------------------------------------------------
@@ -27,7 +27,7 @@ function computeWorkspaceCounts(
   allTabMeta: Record<string, TabMeta>,
 ): WorkspaceCounts {
   const metas = projects
-    .flatMap((p) => p.tabs.map((t) => allTabMeta[makeTabKey(p.id, t.id)]))
+    .flatMap((p) => p.tabs.map((t) => allTabMeta[runtimeKeyOf(p.id, t)]))
     .filter((m): m is TabMeta => m !== undefined)
 
   return {

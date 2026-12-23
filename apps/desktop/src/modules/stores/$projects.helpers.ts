@@ -19,7 +19,23 @@ export type StoredProject = WithLegacyPin<Omit<Project, 'tabs'>> & {
 export function projectsFromDisk(saved: readonly StoredProject[]): Project[] {
   return pinnedFirst(saved).map(({ pinned: _pinned, tabs, ...project }) => ({
     ...project,
-    tabs: pinnedFirst(tabs).map(({ pinned: _tabPinned, ...tab }) => tab),
+    tabs: pinnedFirst(tabs).map(
+      ({ pinned: _tabPinned, runtimeKey: _runtimeKey, ...tab }) => tab,
+    ),
+  }))
+}
+
+/**
+ * The tree as it is written to `projects.json`, without the runtime keys.
+ *
+ * A runtime key names a terminal that ends with this run of the app. Left on
+ * disk it would send the next launch's terminal to the key a moved tab had
+ * before the restart, which the source project may by then be using.
+ */
+export function projectsForDisk(projects: readonly Project[]): Project[] {
+  return projects.map((project) => ({
+    ...project,
+    tabs: project.tabs.map(({ runtimeKey: _runtimeKey, ...tab }) => tab),
   }))
 }
 

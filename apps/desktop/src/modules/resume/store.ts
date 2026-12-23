@@ -9,12 +9,22 @@
 
 import { IPC } from '@/modules/ipc/commands'
 import { $projects } from '@/modules/stores/$projects'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import {
+  placeOfRuntimeKey,
+  type TabPlace,
+} from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
+/** The tree with one change to the tab whose terminal runs under `tabKey`. */
 function withTab(tabKey: string, change: (tab: Tab) => Tab): Project[] | null {
-  const [projectId, tabId] = tabKey.split(':')
-  if (!projectId || !tabId) return null
+  const place = placeOfRuntimeKey($projects.get(), tabKey)
+  return place ? withPlace(place, change) : null
+}
+
+function withPlace(
+  { projectId, tabId }: TabPlace,
+  change: (tab: Tab) => Tab,
+): Project[] {
   return $projects
     .get()
     .map((p) =>
@@ -77,11 +87,9 @@ export function setTabResumeEager(
   tabId: string,
   eager: boolean,
 ): void {
-  const updated = withTab(makeTabKey(projectId, tabId), (t) => ({
-    ...t,
-    resumeEager: eager,
-  }))
-  if (updated) persist(updated)
+  persist(
+    withPlace({ projectId, tabId }, (t) => ({ ...t, resumeEager: eager })),
+  )
 }
 
 function persist(projects: Project[]): void {
