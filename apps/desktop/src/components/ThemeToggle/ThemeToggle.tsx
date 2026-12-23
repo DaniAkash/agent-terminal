@@ -87,7 +87,11 @@ export function ThemeToggle() {
           {OPTIONS.map((option) => {
             const Icon = option.icon
             return (
-              <DropdownMenuRadioItem key={option.value} value={option.value}>
+              <DropdownMenuRadioItem
+                key={option.value}
+                value={option.value}
+                closeOnClick
+              >
                 <Icon aria-hidden="true" size={14} className="shrink-0" />
                 {option.label}
               </DropdownMenuRadioItem>
