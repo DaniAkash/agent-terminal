@@ -42,14 +42,12 @@ export function TabStatusIcon({
   if (visual.dot === 'running') return <RunningDot />
 
   if (visual.dot === 'done') {
-    return (
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-400 opacity-70" />
-    )
+    return <span className="bg-status-done h-1.5 w-1.5 shrink-0 rounded-full" />
   }
 
   if (visual.dot === 'error') {
     return (
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400 opacity-70" />
+      <span className="bg-status-error h-1.5 w-1.5 shrink-0 rounded-full" />
     )
   }
 

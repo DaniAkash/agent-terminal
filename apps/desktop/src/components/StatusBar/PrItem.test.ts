@@ -135,19 +135,19 @@ describe('checksColor', () => {
     // Failing dominates — even alongside passing + pending.
     expect(
       checksColor({ passing: 5, failing: 1, pending: 2, skipped: 0, total: 8 }),
-    ).toBe('var(--terminal-red)')
+    ).toBe('var(--status-error)')
   })
 
   test('yellow when none failing but some pending', () => {
     expect(
       checksColor({ passing: 3, failing: 0, pending: 2, skipped: 0, total: 5 }),
-    ).toBe('var(--terminal-yellow)')
+    ).toBe('var(--status-warning)')
   })
 
   test('green when all passing', () => {
     expect(
       checksColor({ passing: 5, failing: 0, pending: 0, skipped: 0, total: 5 }),
-    ).toBe('var(--terminal-green)')
+    ).toBe('var(--status-done)')
   })
 
   test('green when all passing + skipped (skipped treated as success)', () => {
@@ -155,7 +155,7 @@ describe('checksColor', () => {
     // red because half the matrix was filtered out would mislead.
     expect(
       checksColor({ passing: 2, failing: 0, pending: 0, skipped: 3, total: 5 }),
-    ).toBe('var(--terminal-green)')
+    ).toBe('var(--status-done)')
   })
 
   test('green when all skipped (no passes, no failures)', () => {
@@ -163,7 +163,7 @@ describe('checksColor', () => {
     // "nothing is broken" — green, not yellow.
     expect(
       checksColor({ passing: 0, failing: 0, pending: 0, skipped: 4, total: 4 }),
-    ).toBe('var(--terminal-green)')
+    ).toBe('var(--status-done)')
   })
 
   test('red precedence: 1 failing + 99 pending still red', () => {
@@ -175,6 +175,6 @@ describe('checksColor', () => {
         skipped: 0,
         total: 100,
       }),
-    ).toBe('var(--terminal-red)')
+    ).toBe('var(--status-error)')
   })
 })

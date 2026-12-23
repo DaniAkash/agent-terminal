@@ -7,8 +7,10 @@ import type { AgentBrand } from './agent.types'
  * identically and a lookup that misses means a genuinely unknown agent
  * rather than a spelling difference.
  *
- * Colours are brand colours, so they are fixed rather than themed. The
- * state colours around them are not; those live in `STATE_COLORS`.
+ * Colours are brand colours, so they are fixed rather than themed, except
+ * that a mark too pale to read on white carries an `inkOnLight` for the
+ * light theme. The state colours around them are themed; those live in
+ * `STATE_COLORS`.
  */
 export const AGENT_BRANDS: Record<string, AgentBrand> = {
   'claude-code': {
@@ -19,18 +21,21 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   codex: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Codex CLI',
     fullPermissionFlags: ['--yolo'],
   },
   opencode: {
     color: '#ebe9e6',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(235,233,230,0.45)',
     displayName: 'opencode',
     fullPermissionFlags: [],
   },
   kilo: {
     color: '#cddc39',
+    inkOnLight: '#6b7a00',
     glow: 'rgba(205,220,57,0.45)',
     displayName: 'Kilo Code',
     fullPermissionFlags: [],
@@ -49,6 +54,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   mastracode: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Mastra',
     fullPermissionFlags: [],
@@ -61,6 +67,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   fx: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'fx',
     fullPermissionFlags: [],
@@ -73,6 +80,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   vibe: {
     color: '#ee792f',
+    inkOnLight: '#c95f1c',
     glow: 'rgba(238,121,47,0.5)',
     displayName: 'Mistral Vibe',
     fullPermissionFlags: [],
@@ -91,6 +99,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   grok: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Grok Build',
     fullPermissionFlags: [],

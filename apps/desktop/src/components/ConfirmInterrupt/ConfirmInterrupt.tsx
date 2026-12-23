@@ -86,7 +86,7 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
         <AlertDialogHeader className="flex shrink-0 flex-row items-start gap-3 space-y-0 text-left">
           <span
             aria-hidden
-            className="bg-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-amber-500"
+            className="bg-muted text-status-warning mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md"
           >
             <TriangleAlert size={17} />
           </span>
@@ -138,7 +138,9 @@ function WorkRow({ work }: { work: ActiveWork }) {
       <span
         aria-hidden
         className={`size-1.5 shrink-0 rounded-full ${
-          work.reason === 'awaiting' ? 'bg-sky-400' : 'bg-amber-400'
+          work.reason === 'awaiting'
+            ? 'bg-status-awaiting'
+            : 'bg-status-running'
         }`}
       />
       <span className="min-w-0 flex-1 overflow-hidden">

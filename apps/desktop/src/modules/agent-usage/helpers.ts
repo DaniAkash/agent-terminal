@@ -97,7 +97,7 @@ export const STATUS_LABEL: Record<UsageStatus, string> = {
 }
 
 export function usageColor(used: number) {
-  if (used >= 90) return 'var(--terminal-red)'
-  if (used >= 75) return 'var(--terminal-yellow)'
-  return 'var(--terminal-green)'
+  if (used >= 90) return 'var(--status-error-text)'
+  if (used >= 75) return 'var(--status-warning-text)'
+  return 'var(--status-running-text)'
 }

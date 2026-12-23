@@ -129,9 +129,9 @@ function StateIcon({ pr }: { pr: PrInfo }) {
  */
 export function checksColor(checks: PrChecks | undefined): string | null {
   if (!checks || checks.total === 0) return null
-  if (checks.failing > 0) return 'var(--terminal-red)'
-  if (checks.pending > 0) return 'var(--terminal-yellow)'
-  return 'var(--terminal-green)'
+  if (checks.failing > 0) return 'var(--status-error)'
+  if (checks.pending > 0) return 'var(--status-warning)'
+  return 'var(--status-done)'
 }
 
 /** Single-row check breakdown for the tooltip body. */
@@ -158,7 +158,9 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'f',
       node: (
         <span
-          className={checks.failing > 0 ? 'text-terminal-red' : 'opacity-40'}
+          className={
+            checks.failing > 0 ? 'text-status-error-text' : 'opacity-40'
+          }
         >
           ✗ {checks.failing} failing
         </span>
@@ -168,7 +170,9 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'i',
       node: (
         <span
-          className={checks.pending > 0 ? 'text-terminal-yellow' : 'opacity-40'}
+          className={
+            checks.pending > 0 ? 'text-status-warning-text' : 'opacity-40'
+          }
         >
           ◐ {checks.pending} pending
         </span>

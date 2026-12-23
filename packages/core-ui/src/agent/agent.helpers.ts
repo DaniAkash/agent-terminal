@@ -2,6 +2,7 @@ import { AGENT_MARKS } from './agent.marks'
 import { AGENT_BRANDS, FULL_PERMISSION_FLAGS } from './agent.registry'
 import {
   type AgentArt,
+  type AgentBrand,
   type AgentGlyphState,
   DONE_LINGER_MS,
   type ShellDot,
@@ -86,6 +87,16 @@ export function agentArt(agentId: string): AgentArt | null {
   const brand = AGENT_BRANDS[agentId]
   const mark = AGENT_MARKS[agentId]
   return brand && mark ? { brand, mark } : null
+}
+
+/**
+ * The colour a mark and its in-progress ring are drawn in.
+ *
+ * One decision for both apps, so a pale mark that switches to its light
+ * ink on the desktop switches on the phone too.
+ */
+export function markInk(brand: AgentBrand, scheme: 'light' | 'dark'): string {
+  return scheme === 'light' ? (brand.inkOnLight ?? brand.color) : brand.color
 }
 
 /**

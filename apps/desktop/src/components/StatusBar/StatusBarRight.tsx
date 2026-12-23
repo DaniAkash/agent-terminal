@@ -249,9 +249,9 @@ export function StatusBarRight() {
   } else if (status !== 'idle' && !meta.nestedShellIdle) {
     // ── Tab with no process data yet — show status text ───────────────────
     const statusColor: Record<string, string> = {
-      running: 'text-terminal-green',
-      done: 'text-terminal-green',
-      error: 'text-terminal-red',
+      running: 'text-status-running-text',
+      done: 'text-status-done-text',
+      error: 'text-status-error-text',
     }
     const label: Record<string, string> = {
       running: 'running',

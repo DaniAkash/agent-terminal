@@ -69,6 +69,11 @@ export interface AgentReport {
 export interface AgentBrand {
   /** Mark tint. */
   color: string
+  /**
+   * Mark tint on the light theme, for a brand colour under 3:1 against a
+   * white surface. Absent means the brand colour reads on both themes.
+   */
+  inkOnLight?: string
   /** Halo behind a mark whose turn is in flight. */
   glow: string
   /** Human-readable name, for accessibility labels and detail rows. */

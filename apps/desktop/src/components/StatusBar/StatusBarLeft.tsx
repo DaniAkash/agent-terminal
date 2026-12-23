@@ -95,7 +95,7 @@ export function StatusBarLeft() {
 
   if (tasksFailed > 0) {
     items.push(
-      <span key="failed" className="text-terminal-red font-mono">
+      <span key="failed" className="text-status-error-text font-mono">
         {tasksFailed} failed {tasksFailed === 1 ? 'task' : 'tasks'}
       </span>,
     )

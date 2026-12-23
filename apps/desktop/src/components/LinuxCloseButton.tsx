@@ -10,7 +10,7 @@ export function LinuxCloseButton() {
       type="button"
       aria-label="Close Agent Terminal"
       title="Close Agent Terminal"
-      className="text-tab-fg focus-visible:ring-ring absolute top-1 right-2 z-20 flex h-7 w-8 items-center justify-center rounded transition-colors hover:bg-red-600 hover:text-white focus-visible:ring-2 focus-visible:outline-none"
+      className="text-tab-fg focus-visible:ring-ring hover:bg-status-error hover:text-background absolute top-1 right-2 z-20 flex h-7 w-8 items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
       onClick={() => void getCurrentWindow().close()}
     >
       <X aria-hidden="true" size={16} strokeWidth={1.5} />

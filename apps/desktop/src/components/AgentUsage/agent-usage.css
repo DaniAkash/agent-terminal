@@ -65,17 +65,17 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--terminal-yellow) 25%, transparent);
+  border: 1px solid color-mix(in srgb, var(--status-warning) 25%, transparent);
   border-radius: 6px;
   color: var(--foreground);
-  background: color-mix(in srgb, var(--terminal-yellow) 5%, var(--popover));
+  background: color-mix(in srgb, var(--status-warning) 5%, var(--popover));
   font-size: 12px;
   line-height: 1.5;
 }
 
 .agent-usage-quota-notice > svg {
   flex-shrink: 0;
-  color: var(--terminal-yellow);
+  color: var(--status-warning);
 }
 
 .agent-usage-provider {
@@ -87,16 +87,16 @@
 }
 
 .agent-usage-provider[data-status="available"] {
-  --agent-usage-status-color: var(--terminal-green);
+  --agent-usage-status-color: var(--status-running);
 }
 
 .agent-usage-provider[data-status="not_configured"],
 .agent-usage-provider[data-status="stale"] {
-  --agent-usage-status-color: var(--terminal-yellow);
+  --agent-usage-status-color: var(--status-warning);
 }
 
 .agent-usage-provider[data-status="error"] {
-  --agent-usage-status-color: var(--terminal-red);
+  --agent-usage-status-color: var(--status-error);
 }
 
 .agent-usage-provider-header {
