@@ -14,9 +14,10 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { ChevronRight, Folder } from 'lucide-react'
+import { ChevronRight, Folder, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
+import { Hint } from '@/components/Hint'
 import { RunningDot } from '@/components/RunningDot'
 import { SidebarTabItem } from '@/components/Sidebar/SidebarTabItem'
 import {
@@ -196,36 +197,24 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               {anyDanger && !isOpen && !renaming && <DangerBadge />}
             </button>
 
-            {/* Add-tab — proper sibling button; only fires on primary click */}
             {isOpen && !renaming && (
-              <button
-                type="button"
-                title="New terminal"
-                className={cn(
-                  'ml-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-sm opacity-50 hover:opacity-100',
-                  FOCUS_RING,
-                )}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleAddTab()
-                }}
-              >
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 11 11"
-                  role="img"
+              <Hint label="New terminal">
+                <button
+                  type="button"
                   aria-label="New terminal"
+                  className={cn(
+                    'text-fg-3 hover:bg-hover hover:text-fg-1 active:bg-pressed ml-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm',
+                    FOCUS_RING,
+                  )}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleAddTab()
+                  }}
                 >
-                  <path
-                    d="M5.5 1.5 V9.5 M1.5 5.5 H9.5"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              </Hint>
             )}
           </div>
         </ContextMenuTrigger>

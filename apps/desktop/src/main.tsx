@@ -1,3 +1,4 @@
+import { LucideProvider } from 'lucide-react'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { startAgentUsage } from '@/modules/agent-usage/store'
@@ -98,7 +99,9 @@ async function bootstrap() {
 
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
-      <WorkspaceLayout />
+      <LucideProvider strokeWidth={1.5}>
+        <WorkspaceLayout />
+      </LucideProvider>
     </React.StrictMode>,
   )
 }

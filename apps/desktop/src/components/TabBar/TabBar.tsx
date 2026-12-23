@@ -13,7 +13,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { SidebarRevealButton } from '@/components/Sidebar/SidebarRevealButton'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
@@ -114,8 +114,9 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
             {/* Close action, a sibling of the nav button rather than nested */}
             <button
               type="button"
+              aria-label="Close tab"
               className={cn(
-                'hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs opacity-40 hover:opacity-100',
+                'text-fg-3 hover:bg-hover hover:text-fg-1 active:bg-pressed mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-xs',
                 FOCUS_RING,
               )}
               onPointerDown={(e) => e.stopPropagation()}
@@ -124,7 +125,7 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
                 handleClose()
               }}
             >
-              <X size={9} />
+              <X size={12} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -235,21 +236,9 @@ export function TabBar({ project }: { project: Project }) {
           FOCUS_RING,
         )}
         onClick={handleAddTab}
+        aria-label="New tab"
       >
-        <svg
-          width="11"
-          height="11"
-          viewBox="0 0 11 11"
-          role="img"
-          aria-label="New tab"
-        >
-          <path
-            d="M5.5 1.5 V9.5 M1.5 5.5 H9.5"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-          />
-        </svg>
+        <Plus size={14} aria-hidden="true" />
       </button>
 
       {/* Remaining space is drag region — filled by the outer data-tauri-drag-region */}

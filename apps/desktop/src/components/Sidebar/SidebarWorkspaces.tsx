@@ -13,6 +13,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
+import { Plus } from 'lucide-react'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
@@ -91,11 +92,11 @@ export function SidebarWorkspaces() {
         type="button"
         onClick={handleAddProject}
         className={cn(
-          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-sm px-3 opacity-70 hover:opacity-100',
+          'text-fg-2 hover:bg-sidebar-hover hover:text-fg-1 active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-sm px-3',
           FOCUS_RING_INSET,
         )}
       >
-        <span className="text-body leading-none">+</span>
+        <Plus size={12} aria-hidden="true" className="shrink-0" />
         <span>New project</span>
       </button>
     </>

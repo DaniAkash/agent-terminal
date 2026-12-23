@@ -140,12 +140,9 @@ function buildProcItems(
  * Renders the git branch item with individual icons for each sync signal.
  *
  *   GitBranch icon + branch name
- *   ● (dim dot) if there are uncommitted local changes
+ *   a 5px dot if there are uncommitted local changes
  *   Upload icon + N if N commits ahead of remote (push needed)
  *   Download icon + N if N commits behind remote (pull needed)
- *
- * All signals are grouped inside a single flex span so they separate from
- * adjacent items with one dot, not multiple dots.
  */
 function GitItem({ git }: { git: GitInfo }) {
   return (
@@ -158,13 +155,12 @@ function GitItem({ git }: { git: GitInfo }) {
       />
       {git.branch}
       {git.isDirty && (
-        // Decorative dot signals uncommitted changes — replaces the old "*" suffix.
-        <span aria-hidden="true" className="opacity-70">
-          ●
-        </span>
+        <span
+          aria-hidden="true"
+          className="size-[5px] rounded-full bg-current"
+        />
       )}
       {git.aheadBy > 0 && (
-        // Upload icon: commits ahead of remote — a push is needed.
         <span className="flex items-center gap-0.5">
           <Upload
             aria-hidden="true"
@@ -176,7 +172,6 @@ function GitItem({ git }: { git: GitInfo }) {
         </span>
       )}
       {git.behindBy > 0 && (
-        // Download icon: commits behind remote — a pull is needed.
         <span className="flex items-center gap-0.5">
           <Download
             aria-hidden="true"

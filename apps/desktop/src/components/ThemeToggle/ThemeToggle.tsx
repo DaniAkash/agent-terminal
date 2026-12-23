@@ -5,8 +5,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -75,32 +76,24 @@ export function ThemeToggle() {
             Theme
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+        </DropdownMenuGroup>
+        <DropdownMenuRadioGroup
+          value={theme}
+          onValueChange={(value) => {
+            const next = OPTIONS.find((option) => option.value === value)
+            if (next) setTheme(next.value)
+          }}
+        >
           {OPTIONS.map((option) => {
             const Icon = option.icon
-            const checked = theme === option.value
             return (
-              <DropdownMenuItem
-                key={option.value}
-                onClick={() => setTheme(option.value)}
-                className="w-full justify-between gap-2 pr-1.5"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Icon aria-hidden="true" size={12} className="shrink-0" />
-                  {option.label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'text-foreground/70 transition-opacity',
-                    checked ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  ✓
-                </span>
-              </DropdownMenuItem>
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                <Icon aria-hidden="true" size={14} className="shrink-0" />
+                {option.label}
+              </DropdownMenuRadioItem>
             )
           })}
-        </DropdownMenuGroup>
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

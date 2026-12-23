@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { Clock3 } from 'lucide-react'
 import { AgentGlyph } from '@/components/AgentGlyph'
 import { agentBrandVisual } from '@/components/agent.helpers'
+import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import {
   capturedLabel,
@@ -77,9 +78,11 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
           </Button>
         )}
       {provider.source && (
-        <p className="agent-usage-provider-updated" title={provider.source}>
-          {capturedLabel(provider.updatedAt)}
-        </p>
+        <Hint label={provider.source}>
+          <p className="agent-usage-provider-updated">
+            {capturedLabel(provider.updatedAt)}
+          </p>
+        </Hint>
       )}
     </section>
   )
@@ -136,15 +139,13 @@ function WindowMeter({
       </div>
       <p className="text-muted-foreground text-caption mt-2 flex items-center gap-1.5">
         <Clock3 size={11} aria-hidden="true" />
-        <span
-          title={
-            window.resetsAt
-              ? new Date(window.resetsAt * 1000).toLocaleString()
-              : undefined
-          }
-        >
-          {resetLabel(window.resetsAt)}
-        </span>
+        {window.resetsAt ? (
+          <Hint label={new Date(window.resetsAt * 1000).toLocaleString()}>
+            <span>{resetLabel(window.resetsAt)}</span>
+          </Hint>
+        ) : (
+          <span>{resetLabel(window.resetsAt)}</span>
+        )}
       </p>
     </div>
   )

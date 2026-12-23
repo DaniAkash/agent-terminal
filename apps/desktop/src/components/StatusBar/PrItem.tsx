@@ -1,5 +1,9 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  CircleX,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -119,6 +123,12 @@ export function checksColor(checks: PrChecks | undefined): string | null {
   return 'var(--status-done)'
 }
 
+const CHECK_ICON = {
+  size: 10,
+  'aria-hidden': true,
+  className: 'shrink-0',
+} as const
+
 /** Single-row check breakdown for the tooltip body. */
 function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
   if (!checks || checks.total === 0) {
@@ -134,8 +144,14 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
     {
       key: 'p',
       node: (
-        <span className={checks.passing > 0 ? '' : 'opacity-40'}>
-          ✓ {checks.passing} passing
+        <span
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.passing > 0 ? 'text-status-done-text' : 'opacity-40',
+          )}
+        >
+          <CircleCheck {...CHECK_ICON} />
+          {checks.passing} passing
         </span>
       ),
     },
@@ -143,11 +159,13 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'f',
       node: (
         <span
-          className={
-            checks.failing > 0 ? 'text-status-error-text' : 'opacity-40'
-          }
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.failing > 0 ? 'text-status-error-text' : 'opacity-40',
+          )}
         >
-          ✗ {checks.failing} failing
+          <CircleX {...CHECK_ICON} />
+          {checks.failing} failing
         </span>
       ),
     },
@@ -155,11 +173,13 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'i',
       node: (
         <span
-          className={
-            checks.pending > 0 ? 'text-status-warning-text' : 'opacity-40'
-          }
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.pending > 0 ? 'text-status-warning-text' : 'opacity-40',
+          )}
         >
-          ◐ {checks.pending} pending
+          <CircleDashed {...CHECK_ICON} />
+          {checks.pending} pending
         </span>
       ),
     },
@@ -167,7 +187,12 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
   if (checks.skipped > 0) {
     parts.push({
       key: 's',
-      node: <span className="opacity-60">⊘ {checks.skipped} skipped</span>,
+      node: (
+        <span className="inline-flex items-center gap-1 opacity-60">
+          <CircleSlash {...CHECK_ICON} />
+          {checks.skipped} skipped
+        </span>
+      ),
     })
   }
   return (

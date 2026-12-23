@@ -16,7 +16,7 @@ import { RunningDot } from '@/components/RunningDot'
  *   done ────► static green dot, for ten seconds from the transition
  *   error ───► static red dot, which does not expire, because a failure
  *              stays actionable until something else happens
- *   idle ────► dim static dot
+ *   idle ────► static grey dot, quieter than every colour above
  *
  * ── Agent ────────────────────────────────────────────────────────────────
  *
@@ -51,7 +51,5 @@ export function TabStatusIcon({
     )
   }
 
-  return (
-    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-35" />
-  )
+  return <span className="bg-fg-3 h-1.5 w-1.5 shrink-0 rounded-full" />
 }
