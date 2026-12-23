@@ -84,7 +84,7 @@ pub async fn collect(provider: &'static Provider, client: &Client) -> Outcome {
             return Outcome {
                 owner: None,
                 result: Err(CollectionError::temporary(
-                    "Could not read the provider session.",
+                    "Couldn't read the provider session.",
                 )),
             }
         }

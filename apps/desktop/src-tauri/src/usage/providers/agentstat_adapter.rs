@@ -17,7 +17,7 @@ fn client() -> Result<&'static agentstat::Client, CollectionError> {
                 .timeout(Duration::from_secs(15))
                 .max_response_bytes(super::super::http::MAX_BODY)
                 .build()
-                .map_err(|_| "Agent Usage limits could not initialize its usage client.".to_string())
+                .map_err(|_| "Couldn't start the usage client.".to_string())
         })
         .as_ref()
         .map_err(|message| CollectionError::temporary(message.clone()))
@@ -74,7 +74,7 @@ fn map_error(error: AgentStatError) -> CollectionError {
         | AgentStatError::PermissionDenied
         | AgentStatError::InvalidCredentials(_) => CollectionError::new(
             UsageStatus::NotConfigured,
-            "Usage access was rejected. Sign in again with the provider CLI, then refresh Agent Usage limits.",
+            "Usage access was rejected. Sign in again with the provider CLI, then refresh usage limits.",
         ),
         AgentStatError::RateLimited { .. } => {
             CollectionError::temporary("The provider is rate limiting usage requests. Retry later.")
@@ -82,7 +82,7 @@ fn map_error(error: AgentStatError) -> CollectionError {
         AgentStatError::Transport
         | AgentStatError::Timeout
         | AgentStatError::Http { status: 500..=599 } => CollectionError::temporary(
-            "Could not reach the provider. Check your connection and retry.",
+            "Couldn't reach the provider. Check your connection and retry.",
         ),
         AgentStatError::Unsupported { .. }
         | AgentStatError::UnsupportedSource(_)

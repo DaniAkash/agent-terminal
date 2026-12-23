@@ -370,7 +370,7 @@ mod tests {
         )
         .expect_err("fish does not resume");
         assert_eq!(refusal, Refusal::Shell("fish".to_string()));
-        assert_eq!(refusal.reason(), "`fish` does not start a recorded program");
+        assert_eq!(refusal.reason(), "fish doesn't start a recorded program");
     }
 
     /// The point of keeping a record for every program: a tab that ran
@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(refusal, Refusal::NoRule("npm".to_string()));
         assert_eq!(
             refusal.reason(),
-            "`npm` is not a program this can start again",
+            "npm can't be restarted automatically",
         );
     }
 
@@ -931,7 +931,7 @@ mod tests {
         let rules = crate::agents::rules::parse(r#"{ "defaults": false }"#);
         let refusal = plan_in("p:a", &[entry("p:a", rec)], ZSH, &rules, &at(&store.root)).unwrap_err();
         assert_eq!(refusal, Refusal::Disabled("claude-code".to_string()));
-        assert_eq!(refusal.reason(), "`claude-code` is turned off in resume-rules.json");
+        assert_eq!(refusal.reason(), "resuming claude-code is turned off in resume-rules.json");
     }
 
     /// A user rule could start a server or a build, so it asks first unless
