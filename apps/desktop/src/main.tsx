@@ -24,6 +24,7 @@ import {
 } from '@/modules/stores/$sidebarWidth'
 import { initTabRecencySubscriber } from '@/modules/stores/$tabRecency.init'
 import { initThemeFromStorage } from '@/modules/stores/$theme'
+import { installWindowDrag } from '@/modules/window-drag/window-drag'
 import { installMobileOpsListener } from '@/modules/wss-bridge/mobile-ops'
 import { initProjectsSync } from '@/modules/wss-bridge/projects-sync.init'
 import { WorkspaceLayout } from '@/screens/workspace/WorkspaceLayout'
@@ -35,9 +36,11 @@ import '@/components/AgentUsage/agent-usage.css'
 // propagate so the app's own project and tab context menus still work.
 const preventBrowserContextMenu = (event: MouseEvent) => event.preventDefault()
 document.addEventListener('contextmenu', preventBrowserContextMenu)
+const uninstallWindowDrag = installWindowDrag()
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     document.removeEventListener('contextmenu', preventBrowserContextMenu)
+    uninstallWindowDrag()
   })
 }
 

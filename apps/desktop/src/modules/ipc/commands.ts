@@ -122,4 +122,7 @@ export const IPC = {
     invoke<void>('report_mobile_op_ok', { connectionId, opId }),
 
   listProjects: () => invoke<unknown[]>('list_projects'),
+
+  /** Moves the window with the mouse for the press just made on a drag region. */
+  armWindowDrag: () => invoke<void>('arm_window_drag'),
 }

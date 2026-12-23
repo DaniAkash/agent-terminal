@@ -149,6 +149,12 @@ security-framework = "3.7"
 # `sysctl(KERN_PROCARGS2)`, to read the variables a recorded program was
 # started with. Already in the tree through core-foundation.
 libc = "0.2"
+# A hand-rolled window drag: AppKit refuses the native one since macOS 27.2.
+# All four are already in the tree through tao and wry, at these versions.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSEvent", "NSResponder", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
 
 [dev-dependencies]
 # Isolated temp directories for auth_stub round-trip tests.
