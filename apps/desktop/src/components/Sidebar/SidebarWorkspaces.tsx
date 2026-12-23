@@ -19,23 +19,27 @@ import { useStore } from '@nanostores/react'
 import { Plus } from 'lucide-react'
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { PROJECT_ANNOUNCEMENTS } from '@/components/Sidebar/sidebar-dnd.announcements'
 import {
   dragItemOf,
+  focusTabRow,
   projectDndId,
   sidebarCollisions,
 } from '@/components/Sidebar/sidebar-dnd.helpers'
 import { TabDragGhost } from '@/components/Sidebar/TabDragGhost'
+import { TabMoveAnnouncer } from '@/components/Sidebar/TabMoveAnnouncer'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
-import { moveTabToProject, openNewProject } from '@/modules/stores/$navigation'
+import { openNewProject } from '@/modules/stores/$navigation'
 import { $openingTabs } from '@/modules/stores/$openingTabs'
 import {
   $projects,
   reorderProjects,
-  reorderTabs,
   toggleExpanded,
 } from '@/modules/stores/$projects'
 import { $sidebarDrag, type SidebarDrag } from '@/modules/stores/$sidebarDrag'
+import { $tabMeta } from '@/modules/stores/$tabMeta'
+import { announce } from '@/modules/stores/$tabMoveAnnouncement'
 import {
   type DragItem,
   type DropTarget,
@@ -43,6 +47,17 @@ import {
   edgeOf,
   landingFor,
 } from '@/modules/tab-move/drop-target.helpers'
+import {
+  moveTabAndAnnounce,
+  tabLabelOf,
+  targetAnnouncement,
+} from '@/modules/tab-move/move-announce'
+import {
+  DRAG_INSTRUCTIONS,
+  notMovedCopy,
+  pickedUpCopy,
+  STILL_STARTING_HINT,
+} from '@/modules/tab-move/tab-move.copy'
 import { runtimeKeyFor } from '@/screens/workspace/workspace.helpers'
 import { SidebarProjectRow } from './SidebarProjectRow'
 
@@ -96,13 +111,15 @@ export function SidebarWorkspaces() {
     }
     if (item?.type === 'tab') {
       const key = runtimeKeyFor($projects.get(), item.projectId, item.tabId)
+      const blocked = $openingTabs.get().has(key)
       $sidebarDrag.set({
         kind: 'tab',
         projectId: item.projectId,
         tabId: item.tabId,
-        blocked: $openingTabs.get().has(key),
+        blocked,
         target: { kind: 'stay' },
       })
+      announce(blocked ? STILL_STARTING_HINT : pickedUpCopy(labelOf(item)))
     }
   }
 
@@ -121,21 +138,31 @@ export function SidebarWorkspaces() {
       : dropTargetFor($projects.get(), current, overItem, edge)
     if (!sameTarget(current.target, target)) {
       $sidebarDrag.set({ ...current, target })
+      if (!current.blocked) {
+        const projects = $projects.get()
+        announce(
+          targetAnnouncement(projects, current, target, labelOf(current)),
+        )
+      }
     }
     springOpen(overItem)
   }
 
-  function handleDragEnd({ active, over }: DragEndEvent) {
+  function handleDragEnd({ active, over, activatorEvent }: DragEndEvent) {
     stopSpring()
     const finished = $sidebarDrag.get()
     $sidebarDrag.set(null)
     if (finished?.kind === 'project') finishProjectDrag(finished, active, over)
-    if (finished?.kind === 'tab') finishTabDrag(finished)
+    if (finished?.kind === 'tab') {
+      finishTabDrag(finished, activatorEvent instanceof KeyboardEvent)
+    }
   }
 
   function handleDragCancel() {
     stopSpring()
+    const cancelled = $sidebarDrag.get()
     $sidebarDrag.set(null)
+    if (cancelled?.kind === 'tab') announce(notMovedCopy(labelOf(cancelled)))
   }
 
   const draggedTab =
@@ -165,6 +192,10 @@ export function SidebarWorkspaces() {
         <DndContext
           sensors={sensors}
           collisionDetection={sidebarCollisions}
+          accessibility={{
+            announcements: PROJECT_ANNOUNCEMENTS,
+            screenReaderInstructions: { draggable: DRAG_INSTRUCTIONS },
+          }}
           measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
           onDragStart={handleDragStart}
           onDragMove={handleDragMove}
@@ -208,6 +239,7 @@ export function SidebarWorkspaces() {
         <Plus size={12} aria-hidden="true" className="shrink-0" />
         <span>New project</span>
       </button>
+      <TabMoveAnnouncer />
     </>
   )
 }
@@ -229,25 +261,20 @@ function finishProjectDrag(
   )
 }
 
-function finishTabDrag(finished: TabDrag) {
-  const projects = $projects.get()
-  const landing = landingFor(projects, finished, finished.target)
-  if (!landing) return
-  if (landing.toProjectId !== finished.projectId) {
-    moveTabToProject(
-      finished.projectId,
-      finished.tabId,
-      landing.toProjectId,
-      landing.toIndex,
-    )
+function finishTabDrag(finished: TabDrag, byKeyboard: boolean) {
+  const landing = landingFor($projects.get(), finished, finished.target)
+  const key = landing
+    ? moveTabAndAnnounce(finished, landing.toProjectId, landing.toIndex)
+    : null
+  if (!key) {
+    announce(notMovedCopy(labelOf(finished)))
     return
   }
-  const from = projects
-    .find((p) => p.id === finished.projectId)
-    ?.tabs.findIndex((t) => t.id === finished.tabId)
-  if (from !== undefined && from >= 0) {
-    reorderTabs(finished.projectId, from, landing.toIndex)
-  }
+  if (byKeyboard) focusTabRow(key)
+}
+
+function labelOf(tab: { projectId: string; tabId: string }): string {
+  return tabLabelOf($projects.get(), $tabMeta.get(), tab)
 }
 
 /**

@@ -38,3 +38,19 @@ export function notOverCopy(tab: string): string {
 export function notMovedCopy(name: string): string {
   return `${name} was not moved`
 }
+
+export function projectPositionCopy(
+  project: string,
+  position: number,
+  total: number,
+): string {
+  return `${project} is at position ${position} of ${total}`
+}
+
+export function projectMovedCopy(
+  project: string,
+  position: number,
+  total: number,
+): string {
+  return `Moved ${project} to position ${position} of ${total}`
+}

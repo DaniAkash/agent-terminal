@@ -9,6 +9,7 @@ import {
   sessionNode,
 } from '@/components/Sidebar/sidebar.helpers'
 import { tabDndId } from '@/components/Sidebar/sidebar-dnd.helpers'
+import { TabMoveSubmenu } from '@/components/Sidebar/TabMoveSubmenu'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
   ContextMenu,
@@ -117,6 +118,7 @@ export function SidebarTabItem({
           {line && <InsertionLine edge={line} />}
           <div
             ref={setActivatorNodeRef}
+            data-tab-key={tabKey}
             {...safeAttributes}
             {...listeners}
             className={cn(
@@ -189,6 +191,7 @@ export function SidebarTabItem({
             {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
           </ContextMenuItem>
         )}
+        <TabMoveSubmenu projectId={projectId} tab={tab} />
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onClick={handleClose}>
           Close tab

@@ -32,3 +32,19 @@ export const sidebarCollisions: CollisionDetection = (args) => {
   }
   return closestCenter(args)
 }
+
+/**
+ * Put keyboard focus back on a tab's row after a keyboard move. The row is
+ * drawn again in its new project, as a new element, on the next frames.
+ */
+export function focusTabRow(runtimeKey: string): void {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[data-tab-key="${CSS.escape(runtimeKey)}"]`,
+        )
+        ?.focus()
+    }),
+  )
+}
