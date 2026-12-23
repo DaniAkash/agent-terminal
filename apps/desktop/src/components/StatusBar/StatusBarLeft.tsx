@@ -6,7 +6,7 @@ import { RunningDot } from '@/components/RunningDot'
 import { ThemeToggle } from '@/components/ThemeToggle/ThemeToggle'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta, type TabMeta } from '@/modules/stores/$tabMeta'
-import { MONO_FONT, makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { makeTabKey } from '@/screens/workspace/workspace.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 /* ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ export function StatusBarLeft() {
     items.push(
       <span key="agents" className="flex items-center gap-1">
         <RunningDot />
-        <span style={{ fontFamily: MONO_FONT }}>
+        <span className="font-mono">
           {agentsRunning} active {agentsRunning === 1 ? 'agent' : 'agents'}
         </span>
       </span>,
@@ -86,7 +86,7 @@ export function StatusBarLeft() {
     items.push(
       <span key="tasks" className="flex items-center gap-1">
         <RunningDot />
-        <span style={{ fontFamily: MONO_FONT }}>
+        <span className="font-mono">
           {tasksRunning} active {tasksRunning === 1 ? 'task' : 'tasks'}
         </span>
       </span>,
@@ -95,10 +95,7 @@ export function StatusBarLeft() {
 
   if (tasksFailed > 0) {
     items.push(
-      <span
-        key="failed"
-        style={{ fontFamily: MONO_FONT, color: 'var(--terminal-red)' }}
-      >
+      <span key="failed" className="text-terminal-red font-mono">
         {tasksFailed} failed {tasksFailed === 1 ? 'task' : 'tasks'}
       </span>,
     )

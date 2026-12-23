@@ -13,7 +13,6 @@ import {
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
 import { toSessionNodes } from './sidebar.helpers'
 
 /* ---------------------------------------------------------------------------
@@ -80,7 +79,7 @@ export function SidebarRecent() {
                 if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
               }}
               className={cn(
-                'mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
+                'mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
                 row.isCurrent
                   ? 'bg-sidebar-active text-sidebar-fg-strong'
                   : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -89,8 +88,11 @@ export function SidebarRecent() {
           }
         >
           <span
-            className={cn('flex-1 truncate', row.isCurrent && 'font-medium')}
-            style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
+            className={cn(
+              'flex-1 truncate font-mono',
+              row.isCurrent && 'font-medium',
+            )}
+            style={{ fontSize: 11.5 }}
           >
             {row.label}
           </span>

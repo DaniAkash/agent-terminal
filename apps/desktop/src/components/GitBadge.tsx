@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
 
 type Props = {
   tabId: string
@@ -29,8 +28,8 @@ export function GitBadge({ tabId }: Props) {
 
   return (
     <span
-      className="text-accent pointer-events-none opacity-80"
-      style={{ fontFamily: MONO_FONT, fontSize: 10.5 }}
+      className="text-primary pointer-events-none font-mono opacity-80"
+      style={{ fontSize: 10.5 }}
     >
       {label}
     </span>

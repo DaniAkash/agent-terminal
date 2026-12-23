@@ -26,7 +26,6 @@ import {
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
  * TabSwitcher — Cmd+P quick-switch palette.
@@ -151,13 +150,13 @@ export function TabSwitcher() {
                 // Layout: comfortably padded row, fixed-rhythm gap.
                 'group/row relative my-0.5 flex items-center gap-3 px-3 py-2.5',
                 // Visible selected/hover state (cmdk sets data-selected
-                // on both keyboard nav and mouseover) — accent-soft is the
-                // colored 10-14% wash that pairs with the accent rail.
-                'data-[selected=true]:bg-[var(--accent-soft)]',
+                // on both keyboard nav and mouseover): primary-soft is the
+                // colored 10-14% wash that pairs with the primary rail.
+                'data-[selected=true]:bg-primary-soft',
                 'data-[selected=true]:text-foreground',
-                // Left accent bar — invisible by default, accent when selected.
+                // Left bar, invisible by default, primary when selected.
                 "before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded-r before:bg-transparent before:content-['']",
-                'data-[selected=true]:before:bg-accent',
+                'data-[selected=true]:before:bg-primary',
                 'before:transition-colors',
                 row.isCurrent && 'opacity-55',
               )}
@@ -165,8 +164,8 @@ export function TabSwitcher() {
               {/* Rank — fixed-width column so digits line up across rows. */}
               <span
                 aria-hidden="true"
-                className="w-5 shrink-0 text-right tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
-                style={{ fontFamily: MONO_FONT, fontSize: 10.5 }}
+                className="w-5 shrink-0 text-right font-mono tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
+                style={{ fontSize: 10.5 }}
               >
                 {row.rank > 0 ? row.rank : ''}
               </span>
@@ -195,10 +194,7 @@ export function TabSwitcher() {
                     </span>
                   )}
                 </div>
-                <div
-                  className="mt-1 truncate text-[11px] leading-snug opacity-55"
-                  style={{ fontFamily: MONO_FONT }}
-                >
+                <div className="mt-1 truncate font-mono text-[11px] leading-snug opacity-55">
                   <span className="opacity-90">{row.projectName}</span>
                   {tabMeta[row.key]?.cwd && (
                     <>

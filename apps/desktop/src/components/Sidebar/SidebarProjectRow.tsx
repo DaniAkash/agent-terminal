@@ -25,6 +25,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { ROW_HEIGHT } from '@/constants/layout'
 import { cn } from '@/lib/utils'
 import { setProjectResumeEnabled } from '@/modules/resume/store'
 import { $metaHeld } from '@/modules/stores/$keyboard'
@@ -129,7 +130,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
            */}
           <div
             className={cn(
-              'mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center rounded-md',
+              'mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-md',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -153,11 +154,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   isOpen && 'rotate-90',
                 )}
               >
-                <ChevronRight
-                  size={10}
-                  className="shrink-0"
-                  style={{ color: 'var(--sidebar-foreground)' }}
-                />
+                <ChevronRight size={10} className="text-sidebar-fg shrink-0" />
               </span>
             </button>
 
@@ -176,11 +173,9 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               <span className="relative flex shrink-0 items-center justify-center">
                 <Folder
                   size={13}
-                  style={{
-                    color: isActive
-                      ? 'var(--sidebar-foreground-strong)'
-                      : 'var(--sidebar-foreground)',
-                  }}
+                  className={
+                    isActive ? 'text-sidebar-fg-strong' : 'text-sidebar-fg'
+                  }
                 />
                 {metaHeld && projectNumber >= 1 && projectNumber <= 9 && (
                   <span className="bg-primary text-primary-foreground absolute -top-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] leading-none font-bold">
@@ -277,7 +272,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
 
       <div
         className="overflow-hidden transition-[max-height] duration-[220ms] ease-[cubic-bezier(.4,.1,.2,1)]"
-        style={{ maxHeight: isOpen ? orderedTabs.length * 26 + 8 : 0 }}
+        style={{ maxHeight: isOpen ? orderedTabs.length * ROW_HEIGHT + 8 : 0 }}
       >
         <DndContext
           sensors={tabSensors}

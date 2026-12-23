@@ -6,6 +6,7 @@
 import { useStore } from '@nanostores/react'
 import type React from 'react'
 import { useEffect, useRef } from 'react'
+import { HEADER_HEIGHT } from '@/constants/layout'
 import {
   $sidebarMaxWidth,
   $sidebarWidth,
@@ -44,7 +45,6 @@ function releaseDragStyles() {
   document.body.style.userSelect = ''
 }
 
-const HEADER_HEIGHT = 38
 const ARROW_STEP = 8
 const ARROW_STEP_LARGE = 32
 

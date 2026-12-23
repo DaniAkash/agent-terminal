@@ -13,7 +13,6 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import type { GitInfo, PrChecks, PrInfo } from '@/modules/stores/$tabMeta'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
  * PrItem — status bar pill for the PR linked to the active tab's branch.
@@ -157,9 +156,7 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'f',
       node: (
         <span
-          className={
-            checks.failing > 0 ? 'text-[var(--terminal-red)]' : 'opacity-40'
-          }
+          className={checks.failing > 0 ? 'text-terminal-red' : 'opacity-40'}
         >
           ✗ {checks.failing} failing
         </span>
@@ -169,9 +166,7 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'i',
       node: (
         <span
-          className={
-            checks.pending > 0 ? 'text-[var(--terminal-yellow)]' : 'opacity-40'
-          }
+          className={checks.pending > 0 ? 'text-terminal-yellow' : 'opacity-40'}
         >
           ◐ {checks.pending} pending
         </span>
@@ -215,8 +210,8 @@ export function PrItem({ git }: { git: GitInfo }) {
             e.preventDefault()
             openUrl(pr.url).catch(() => {})
           }}
-          className="flex cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-inherit hover:opacity-100"
-          style={{ fontFamily: MONO_FONT, opacity: 0.85 }}
+          className="flex cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] text-inherit hover:opacity-100"
+          style={{ opacity: 0.85 }}
           aria-label={`Pull request #${pr.number}: ${pr.title}`}
           data-testid="pr-pill"
         >
@@ -235,10 +230,7 @@ export function PrItem({ git }: { git: GitInfo }) {
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[28rem]">
-          <div
-            className="flex flex-col gap-1 text-[11px]"
-            style={{ fontFamily: MONO_FONT }}
-          >
+          <div className="flex flex-col gap-1 font-mono text-[11px]">
             <div className="font-medium">{pr.title}</div>
             <div className="opacity-70">
               #{pr.number} · {stateLabel(pr)}

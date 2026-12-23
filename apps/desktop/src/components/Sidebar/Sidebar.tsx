@@ -34,8 +34,10 @@ export function Sidebar() {
       <div
         data-tauri-drag-region
         className={cn(
-          'border-sidebar-border flex h-[38px] shrink-0 items-center border-b',
-          isLinux ? 'justify-center px-3' : 'justify-end pr-3 pl-[80px]',
+          'border-sidebar-border flex h-(--h-header) shrink-0 items-center border-b',
+          isLinux
+            ? 'justify-center px-3'
+            : 'justify-end pr-3 pl-(--w-traffic-lights)',
         )}
       >
         <SidebarViewToggle />

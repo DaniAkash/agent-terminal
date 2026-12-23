@@ -18,17 +18,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 import { $activeProjectId, $activeTabId } from '@/modules/stores/$navigation'
 import {
   $tabMeta,
   type GitInfo,
   type ProcessInfo,
 } from '@/modules/stores/$tabMeta'
-import {
-  cwdBasename,
-  MONO_FONT,
-  makeTabKey,
-} from '@/screens/workspace/workspace.helpers'
+import { cwdBasename, makeTabKey } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
  * StatusBarRight — active session state
@@ -102,18 +99,14 @@ function buildProcItems(
 ): React.ReactNode[] {
   const items: React.ReactNode[] = [
     // Process name + PID: no icons — both are already self-describing labels.
-    <span key="name" style={{ fontFamily: MONO_FONT }}>
+    <span key="name" className="font-mono">
       {proc.name}
     </span>,
-    <span key="pid" style={{ fontFamily: MONO_FONT, opacity: 0.6 }}>
+    <span key="pid" className="font-mono" style={{ opacity: 0.6 }}>
       {proc.pid}
     </span>,
     // Timer icon: elapsed wall-clock time since process started.
-    <span
-      key="elapsed"
-      className="flex items-center gap-1"
-      style={{ fontFamily: MONO_FONT }}
-    >
+    <span key="elapsed" className="flex items-center gap-1 font-mono">
       <Timer
         aria-hidden="true"
         size={10}
@@ -123,11 +116,7 @@ function buildProcItems(
       {proc.elapsedTime}
     </span>,
     // MemoryStick icon: RSS memory usage.
-    <span
-      key="mem"
-      className="flex items-center gap-1"
-      style={{ fontFamily: MONO_FONT }}
-    >
+    <span key="mem" className="flex items-center gap-1 font-mono">
       <MemoryStick
         aria-hidden="true"
         size={10}
@@ -143,8 +132,7 @@ function buildProcItems(
     items.push(
       <span
         key="ports"
-        className="text-accent flex items-center gap-1 opacity-80"
-        style={{ fontFamily: MONO_FONT }}
+        className="text-primary flex items-center gap-1 font-mono opacity-80"
       >
         <Plug
           aria-hidden="true"
@@ -162,8 +150,7 @@ function buildProcItems(
     items.push(
       <span
         key="model"
-        className="flex items-center gap-1 opacity-60"
-        style={{ fontFamily: MONO_FONT }}
+        className="flex items-center gap-1 font-mono opacity-60"
       >
         <Sparkles
           aria-hidden="true"
@@ -192,10 +179,7 @@ function buildProcItems(
  */
 function GitItem({ git }: { git: GitInfo }) {
   return (
-    <span
-      className="text-accent flex items-center gap-1 opacity-80"
-      style={{ fontFamily: MONO_FONT }}
-    >
+    <span className="text-primary flex items-center gap-1 font-mono opacity-80">
       <GitBranch
         aria-hidden="true"
         size={10}
@@ -264,9 +248,9 @@ export function StatusBarRight() {
   } else if (status !== 'idle' && !meta.nestedShellIdle) {
     // ── Tab with no process data yet — show status text ───────────────────
     const statusColor: Record<string, string> = {
-      running: 'var(--terminal-green)',
-      done: 'var(--terminal-green)',
-      error: 'var(--terminal-red)',
+      running: 'text-terminal-green',
+      done: 'text-terminal-green',
+      error: 'text-terminal-red',
     }
     const label: Record<string, string> = {
       running: 'running',
@@ -275,10 +259,7 @@ export function StatusBarRight() {
     }
     if (label[status]) {
       items.push(
-        <span
-          key="status"
-          style={{ fontFamily: MONO_FONT, color: statusColor[status] }}
-        >
+        <span key="status" className={cn('font-mono', statusColor[status])}>
           {label[status]}
         </span>,
       )
@@ -303,10 +284,7 @@ export function StatusBarRight() {
     items.push(
       <TooltipProvider key="cwd">
         <Tooltip>
-          <TooltipTrigger
-            className="flex cursor-default appearance-none items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-inherit"
-            style={{ fontFamily: MONO_FONT }}
-          >
+          <TooltipTrigger className="flex cursor-default appearance-none items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] text-inherit">
             <FolderOpen
               aria-hidden="true"
               size={10}

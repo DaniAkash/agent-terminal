@@ -28,7 +28,6 @@ import { renameTab, toggleTabPin } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
-  MONO_FONT,
   makeTabKey,
   resolveTabLabel,
 } from '@/screens/workspace/workspace.helpers'
@@ -105,7 +104,7 @@ export function SidebarTabItem({
           <button
             type="button"
             className={cn(
-              'relative mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
+              'relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -116,7 +115,7 @@ export function SidebarTabItem({
             }}
           >
             {isActive && (
-              <span className="bg-accent absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-sm" />
+              <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-sm" />
             )}
 
             {/*
@@ -149,13 +148,16 @@ export function SidebarTabItem({
                 value={tab.label}
                 onSave={handleRename}
                 onCancel={() => setRenaming(false)}
-                className="flex-1 bg-transparent outline-none"
-                style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
+                className="flex-1 bg-transparent font-mono outline-none"
+                style={{ fontSize: 11.5 }}
               />
             ) : (
               <span
-                className={cn('flex-1 truncate', isActive && 'font-medium')}
-                style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
+                className={cn(
+                  'flex-1 truncate font-mono',
+                  isActive && 'font-medium',
+                )}
+                style={{ fontSize: 11.5 }}
               >
                 {resolveTabLabel(tab, tabMeta?.cwd)}
               </span>

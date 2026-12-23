@@ -22,15 +22,7 @@ import { StatusBarRight } from '@/components/StatusBar/StatusBarRight'
  */
 export function StatusBar() {
   return (
-    <div
-      className="flex h-6 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-[11px]"
-      style={{
-        background: 'var(--status-bar-background)',
-        borderColor: 'var(--status-bar-border)',
-        color: 'var(--status-bar-foreground)',
-        fontFamily: 'var(--font-ui)',
-      }}
-    >
+    <div className="bg-status-bar text-status-fg border-status-bar-border font-ui flex h-(--h-statusbar) shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-[11px]">
       <StatusBarLeft />
       <StatusBarRight />
     </div>

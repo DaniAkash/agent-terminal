@@ -94,7 +94,7 @@ export function SidebarWorkspaces() {
       <button
         type="button"
         onClick={handleAddProject}
-        className="text-sidebar-fg hover:bg-sidebar-hover mx-1.5 mt-1 flex h-[26px] w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 text-[12px] opacity-70 hover:opacity-100"
+        className="text-sidebar-fg hover:bg-sidebar-hover mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 text-[12px] opacity-70 hover:opacity-100"
       >
         <span className="text-[13px] leading-none">+</span>
         <span>New project</span>

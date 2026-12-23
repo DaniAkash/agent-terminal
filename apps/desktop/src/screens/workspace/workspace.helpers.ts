@@ -1,5 +1,3 @@
-export const MONO_FONT = '"JetBrains Mono", ui-monospace, Menlo, monospace'
-
 /**
  * Compose the PTY tab_id key from a project id + the raw per-project
  * tab id. The desktop uses this when opening a tab via `IPC.openTab`.

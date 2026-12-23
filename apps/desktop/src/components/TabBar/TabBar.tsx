@@ -34,7 +34,6 @@ import { $sidebarVisible } from '@/modules/stores/$sidebarVisible'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
-  MONO_FONT,
   makeTabKey,
   resolveTabLabel,
 } from '@/screens/workspace/workspace.helpers'
@@ -84,7 +83,7 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
             className={cn(
               'relative -mb-px flex h-7 min-w-[90px] items-center rounded-t-[7px] text-[11.5px] transition-colors',
               isActive
-                ? 'bg-tab-active text-tab-fg-active border-t border-r border-l border-[var(--tab-border)]'
+                ? 'bg-tab-active text-tab-fg-active border-tab-border border-t border-r border-l'
                 : 'text-tab-fg hover:text-tab-fg-active bg-transparent',
             )}
           >
@@ -103,7 +102,7 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
                 density="medium"
                 active={isActive}
               />
-              <span className="truncate" style={{ fontFamily: MONO_FONT }}>
+              <span className="truncate font-mono">
                 {resolveTabLabel(tab, tabMeta?.cwd)}
               </span>
             </button>
@@ -192,13 +191,13 @@ export function TabBar({ project }: { project: Project }) {
     <div
       data-tauri-drag-region
       className={cn(
-        'bg-tab-bar flex h-[38px] shrink-0 items-end border-b border-[var(--tab-border)] pr-2',
+        'bg-tab-bar border-tab-border flex h-(--h-header) shrink-0 items-end border-b pr-2',
         isLinux && 'pr-12',
-        // Reserve the ~78px macOS traffic-light row when the TabBar is
-        // the window's top-left component (sidebar hidden). When the
-        // sidebar is visible, the sidebar owns that reservation via its
-        // own pl-[78px], so the TabBar starts at its natural left edge.
-        sidebarVisible ? 'pl-2' : 'pl-[80px]',
+        // Reserve the macOS traffic-light row when the TabBar is the
+        // window's top-left component (sidebar hidden). When the sidebar
+        // is visible, the sidebar owns that reservation, so the TabBar
+        // starts at its natural left edge.
+        sidebarVisible ? 'pl-2' : 'pl-(--w-traffic-lights)',
       )}
       style={{ gap: 2 }}
     >
