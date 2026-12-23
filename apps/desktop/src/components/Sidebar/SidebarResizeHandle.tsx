@@ -7,6 +7,8 @@ import { useStore } from '@nanostores/react'
 import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { HEADER_HEIGHT } from '@/constants/layout'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import {
   $sidebarMaxWidth,
   $sidebarWidth,
@@ -120,7 +122,10 @@ export function SidebarResizeHandle() {
       onDoubleClick={resetSidebarWidth}
       onKeyDown={onKeyDown}
       style={{ top: HEADER_HEIGHT }}
-      className="hover:bg-sidebar-border focus-visible:bg-sidebar-border absolute right-0 bottom-0 z-10 w-2 translate-x-1/2 cursor-col-resize bg-transparent transition-colors focus-visible:outline-none"
+      className={cn(
+        'hover:bg-sidebar-border focus-visible:bg-sidebar-border absolute right-0 bottom-0 z-10 w-2 translate-x-1/2 cursor-col-resize bg-transparent transition-colors',
+        FOCUS_RING_INSET,
+      )}
     />
   )
 }

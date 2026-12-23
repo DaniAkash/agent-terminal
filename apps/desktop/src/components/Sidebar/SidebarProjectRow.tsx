@@ -23,9 +23,11 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { ROW_HEIGHT } from '@/constants/layout'
+import { FOCUS_RING, FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import { setProjectResumeEnabled } from '@/modules/resume/store'
 import { $metaHeld } from '@/modules/stores/$keyboard'
@@ -119,7 +121,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
            */}
           <div
             className={cn(
-              'mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-md',
+              'active:bg-pressed mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-md',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -131,7 +133,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               type="button"
               aria-label={isOpen ? 'Collapse project' : 'Expand project'}
               aria-expanded={isOpen}
-              className="flex h-full w-6 shrink-0 items-center justify-center"
+              className={cn(
+                'flex h-full w-6 shrink-0 items-center justify-center rounded-md',
+                FOCUS_RING_INSET,
+              )}
               onClick={(e) => {
                 e.stopPropagation()
                 if (!renaming) toggleExpanded(project.id)
@@ -149,7 +154,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
 
             <button
               type="button"
-              className="flex h-full flex-1 cursor-grab items-center gap-1.5 pr-1.5 text-left text-[12.5px] select-none"
+              className={cn(
+                'flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-md pr-1.5 text-left text-[12.5px] select-none',
+                FOCUS_RING_INSET,
+              )}
               onClick={() => {
                 if (renaming) return
                 navigateToProject(project.id)
@@ -177,7 +185,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   value={project.name}
                   onSave={handleRename}
                   onCancel={() => setRenaming(false)}
-                  className="flex-1 bg-transparent text-[12.5px] outline-none"
+                  className="bg-surface-0 ring-ring -mx-1 h-5 flex-1 rounded-xs px-1 text-[12.5px] ring-[1.5px] outline-none"
                 />
               ) : (
                 <span className="flex-1 truncate font-medium">
@@ -193,7 +201,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               <button
                 type="button"
                 title="New terminal"
-                className="ml-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded opacity-50 hover:opacity-100"
+                className={cn(
+                  'ml-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded opacity-50 hover:opacity-100',
+                  FOCUS_RING,
+                )}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -234,9 +245,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               ? 'Resume programs'
               : "Don't resume programs"}
           </ContextMenuItem>
+          <ContextMenuSeparator />
           <ContextMenuItem
+            variant="destructive"
             onClick={() => removeProject(project.id)}
-            className="text-destructive"
           >
             Remove project
           </ContextMenuItem>

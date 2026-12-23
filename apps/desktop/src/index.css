@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* `dark:` follows the app's theme choice, not the OS setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* ─── Keyframes ────────────────────────────────────────────── */
 @keyframes blink {
   0%,
@@ -132,7 +135,6 @@
   --color-status-bar: var(--status-bar-background);
   --color-status-bar-border: var(--status-bar-border);
   --color-status-fg: var(--status-bar-foreground);
-  --color-accent-soft: var(--accent-soft);
 
   /* Fonts */
   --font-ui:
@@ -164,12 +166,12 @@
   --fg-2: rgba(0, 0, 0, 0.55);
   --fg-3: rgba(0, 0, 0, 0.4);
   --fg-disabled: rgba(20, 22, 25, 0.38);
-  --hover: rgba(0, 0, 0, 0.03);
-  --selected: rgba(0, 0, 0, 0.05);
+  --hover: rgba(20, 22, 25, 0.04);
+  --selected: rgba(20, 22, 25, 0.075);
   --pressed: rgba(20, 22, 25, 0.1);
-  --primary: oklch(0.55 0.18 225);
+  --primary: oklch(0.5 0.16 228);
   --primary-foreground: #ffffff;
-  --primary-soft: oklch(0.55 0.18 225 / 0.1);
+  --primary-soft: oklch(0.5 0.16 228 / 0.1);
   --destructive: #c23648;
 
   /* Status: graphic values match STATE_COLORS in packages/core-ui; the
@@ -233,10 +235,10 @@
   --status-bar-border: rgba(0, 0, 0, 0.06);
   --status-bar-foreground: rgba(0, 0, 0, 0.45);
 
-  /* Accent */
-  --accent: var(--primary);
-  --accent-foreground: var(--primary-foreground);
-  --accent-soft: var(--primary-soft);
+  /* shadcn's accent is the neutral highlight (menus, lists); the brand
+     blue lives in --primary and --ring only. */
+  --accent: var(--selected);
+  --accent-foreground: var(--fg-1);
   --terminal-prompt: var(--primary);
   --running-dot: var(--status-running);
 
@@ -271,8 +273,8 @@
   --fg-2: rgba(255, 255, 255, 0.55);
   --fg-3: rgba(255, 255, 255, 0.35);
   --fg-disabled: rgba(230, 232, 235, 0.34);
-  --hover: rgba(255, 255, 255, 0.04);
-  --selected: rgba(255, 255, 255, 0.07);
+  --hover: rgba(230, 232, 235, 0.05);
+  --selected: rgba(230, 232, 235, 0.09);
   --pressed: rgba(230, 232, 235, 0.12);
   --primary: oklch(0.68 0.15 225);
   --primary-foreground: #000000;
@@ -329,16 +331,16 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --background: #0e0f10;
-    --foreground: rgba(230, 232, 235, 0.92);
-    --sidebar-background: #141517;
+    --surface-0: #0e0f10;
+    --surface-1: #141517;
     --surface-raised: #141517;
-    --sidebar-foreground: rgba(255, 255, 255, 0.55);
+    --fg-1: rgba(230, 232, 235, 0.92);
+    --fg-2: rgba(255, 255, 255, 0.55);
+    --fg-3: rgba(255, 255, 255, 0.35);
     --sidebar-foreground-strong: rgba(255, 255, 255, 0.9);
-    --sidebar-hover: rgba(255, 255, 255, 0.04);
-    --sidebar-active: rgba(255, 255, 255, 0.07);
-    --terminal-background: #0e0f10;
-    --terminal-foreground: rgba(230, 232, 235, 0.92);
+    --hover: rgba(230, 232, 235, 0.05);
+    --selected: rgba(230, 232, 235, 0.09);
+    --pressed: rgba(230, 232, 235, 0.12);
   }
 }
 

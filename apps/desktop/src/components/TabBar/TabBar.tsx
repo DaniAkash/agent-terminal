@@ -22,6 +22,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { FOCUS_RING, FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import { isLinux } from '@/modules/platform'
 import {
@@ -90,7 +91,10 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
             {/* Navigation area — fills the pill, triggers tab switch */}
             <button
               type="button"
-              className="flex flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pr-1 pl-3"
+              className={cn(
+                'flex flex-1 cursor-pointer items-center gap-1.5 overflow-hidden rounded-t-[7px] pr-1 pl-3',
+                FOCUS_RING_INSET,
+              )}
               onClick={() => navigateToTab(projectId, tab.id)}
             >
               {/* Danger indicator (DangerBadge) intentionally omitted here.
@@ -110,7 +114,10 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
             {/* Close action, a sibling of the nav button rather than nested */}
             <button
               type="button"
-              className="hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100"
+              className={cn(
+                'hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100',
+                FOCUS_RING,
+              )}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
@@ -123,7 +130,7 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-40 text-[12px]">
-        <ContextMenuItem onClick={handleClose} className="text-destructive">
+        <ContextMenuItem variant="destructive" onClick={handleClose}>
           Close tab
         </ContextMenuItem>
       </ContextMenuContent>
@@ -223,7 +230,10 @@ export function TabBar({ project }: { project: Project }) {
       <button
         type="button"
         data-tauri-drag-region={undefined}
-        className="text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active -mb-px flex h-7 w-6 shrink-0 items-center justify-center rounded"
+        className={cn(
+          'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active -mb-px flex h-7 w-6 shrink-0 items-center justify-center rounded',
+          FOCUS_RING,
+        )}
         onClick={handleAddTab}
       >
         <svg

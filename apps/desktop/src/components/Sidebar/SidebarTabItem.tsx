@@ -13,9 +13,11 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { PreviewCard } from '@/components/ui/preview-card'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import { setTabResumeEager } from '@/modules/resume/store'
 import {
@@ -103,10 +105,11 @@ export function SidebarTabItem({
           <button
             type="button"
             className={cn(
-              'relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
+              'active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
+              FOCUS_RING_INSET,
             )}
             onClick={() => navigateToTab(projectId, tab.id)}
             onDoubleClick={() => {
@@ -127,7 +130,7 @@ export function SidebarTabItem({
                 value={tab.label}
                 onSave={handleRename}
                 onCancel={() => setRenaming(false)}
-                className="flex-1 bg-transparent font-mono outline-none"
+                className="bg-surface-0 ring-ring -mx-1 h-5 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
                 style={{ fontSize: 11.5 }}
               />
             ) : (
@@ -181,7 +184,8 @@ export function SidebarTabItem({
             {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
           </ContextMenuItem>
         )}
-        <ContextMenuItem onClick={handleClose} className="text-destructive">
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onClick={handleClose}>
           Close tab
         </ContextMenuItem>
       </ContextMenuContent>

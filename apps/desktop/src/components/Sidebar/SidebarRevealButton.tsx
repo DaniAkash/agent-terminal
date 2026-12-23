@@ -6,6 +6,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import {
   $sidebarVisible,
   toggleSidebarVisible,
@@ -40,7 +42,10 @@ export function SidebarRevealButton() {
               // Opt this button out of the parent TabBar's tauri drag region
               // so clicks toggle instead of moving the window.
               data-tauri-drag-region={undefined}
-              className="text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active -mb-px flex h-7 w-7 shrink-0 items-center justify-center rounded"
+              className={cn(
+                'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active active:bg-pressed -mb-px flex h-7 w-7 shrink-0 items-center justify-center rounded',
+                FOCUS_RING,
+              )}
             >
               <Icon size={14} />
             </button>

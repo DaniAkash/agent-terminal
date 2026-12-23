@@ -18,6 +18,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { FOCUS_RING } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import { $activeProjectId, $activeTabId } from '@/modules/stores/$navigation'
 import {
@@ -284,7 +285,12 @@ export function StatusBarRight() {
     items.push(
       <TooltipProvider key="cwd">
         <Tooltip>
-          <TooltipTrigger className="flex cursor-default appearance-none items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] text-inherit">
+          <TooltipTrigger
+            className={cn(
+              'flex cursor-default appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-[11px] text-inherit',
+              FOCUS_RING,
+            )}
+          >
             <FolderOpen
               aria-hidden="true"
               size={10}

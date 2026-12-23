@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
   $sidebarView,
@@ -45,6 +46,7 @@ export function SidebarViewToggle() {
               active
                 ? 'bg-background text-sidebar-fg-strong shadow-sm'
                 : 'text-sidebar-fg hover:text-sidebar-fg-strong',
+              FOCUS_RING_INSET,
             )}
           >
             {opt.label}

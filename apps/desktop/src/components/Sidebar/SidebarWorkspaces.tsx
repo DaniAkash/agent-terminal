@@ -13,6 +13,8 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import {
   $activeProjectId,
   $activeTabId,
@@ -88,7 +90,10 @@ export function SidebarWorkspaces() {
       <button
         type="button"
         onClick={handleAddProject}
-        className="text-sidebar-fg hover:bg-sidebar-hover mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 text-[12px] opacity-70 hover:opacity-100"
+        className={cn(
+          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 text-[12px] opacity-70 hover:opacity-100',
+          FOCUS_RING_INSET,
+        )}
       >
         <span className="text-[13px] leading-none">+</span>
         <span>New project</span>

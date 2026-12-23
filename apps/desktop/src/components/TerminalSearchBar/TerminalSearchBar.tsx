@@ -1,6 +1,8 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import { Keys } from '@/modules/keymap/keys'
 import {
   $activeSearch,
@@ -63,7 +65,10 @@ export function TerminalSearchBar() {
       <button
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchPrevious()}
-        className="hover:bg-accent rounded px-1 text-xs"
+        className={cn(
+          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          FOCUS_RING,
+        )}
         title="Previous (⇧⏎)"
         aria-label="Previous match"
       >
@@ -72,7 +77,10 @@ export function TerminalSearchBar() {
       <button
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchNext()}
-        className="hover:bg-accent rounded px-1 text-xs"
+        className={cn(
+          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          FOCUS_RING,
+        )}
         title="Next (⏎)"
         aria-label="Next match"
       >
@@ -84,7 +92,10 @@ export function TerminalSearchBar() {
           closeSearch()
           getActiveTerminalHandle()?.focus()
         }}
-        className="hover:bg-accent rounded px-1 text-xs"
+        className={cn(
+          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          FOCUS_RING,
+        )}
         title="Close (Esc)"
         aria-label="Close find"
       >

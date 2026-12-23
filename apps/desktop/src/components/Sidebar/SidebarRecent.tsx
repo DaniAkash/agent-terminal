@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import { TabChip } from '@/components/TabChip/TabChip'
 import { PreviewCard } from '@/components/ui/preview-card'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
   $activeProjectId,
@@ -79,10 +80,11 @@ export function SidebarRecent() {
                 if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
               }}
               className={cn(
-                'mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
+                'active:bg-pressed mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
                 row.isCurrent
                   ? 'bg-sidebar-active text-sidebar-fg-strong'
                   : 'text-sidebar-fg hover:bg-sidebar-hover',
+                FOCUS_RING_INSET,
               )}
             />
           }

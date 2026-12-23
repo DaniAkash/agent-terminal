@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { FOCUS_RING } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
   $agentUsage,
@@ -99,7 +100,7 @@ export function AgentUsageDialog({
             {!snapshot && (
               <button
                 type="button"
-                className="ml-2 underline"
+                className={cn('ml-2 rounded-xs underline', FOCUS_RING)}
                 onClick={() => void startAgentUsage()}
               >
                 Retry

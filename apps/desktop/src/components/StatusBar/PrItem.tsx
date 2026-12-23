@@ -12,6 +12,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import type { GitInfo, PrChecks, PrInfo } from '@/modules/stores/$tabMeta'
 
 /* ---------------------------------------------------------------------------
@@ -210,7 +212,10 @@ export function PrItem({ git }: { git: GitInfo }) {
             e.preventDefault()
             openUrl(pr.url).catch(() => {})
           }}
-          className="flex cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] text-inherit hover:opacity-100"
+          className={cn(
+            'flex cursor-pointer appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-[11px] text-inherit hover:opacity-100',
+            FOCUS_RING,
+          )}
           style={{ opacity: 0.85 }}
           aria-label={`Pull request #${pr.number}: ${pr.title}`}
           data-testid="pr-pill"

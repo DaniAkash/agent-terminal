@@ -1,5 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { X } from 'lucide-react'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import {
   $deferredUpdate,
   $updater,
@@ -41,7 +43,10 @@ export function UpdateBanner() {
         <button
           type="button"
           onClick={resumeDeferredUpdate}
-          className="flex items-center gap-2 rounded hover:underline"
+          className={cn(
+            'flex items-center gap-2 rounded hover:underline',
+            FOCUS_RING,
+          )}
         >
           <span aria-hidden className="bg-primary size-1.5 rounded-full" />
           {deferred.staged
@@ -78,7 +83,10 @@ export function UpdateBanner() {
           <button
             type="button"
             onClick={() => $updater.set({ kind: 'idle' })}
-            className="hover:bg-accent -mr-1 rounded p-1"
+            className={cn(
+              'hover:bg-hover active:bg-pressed -mr-1 rounded p-1',
+              FOCUS_RING,
+            )}
             aria-label="Dismiss"
           >
             <X size={12} />
@@ -99,7 +107,10 @@ export function UpdateBanner() {
           <button
             type="button"
             onClick={() => $updater.set({ kind: 'idle' })}
-            className="hover:bg-accent -mr-1 rounded p-1"
+            className={cn(
+              'hover:bg-hover active:bg-pressed -mr-1 rounded p-1',
+              FOCUS_RING,
+            )}
             aria-label="Dismiss"
           >
             <X size={12} />
