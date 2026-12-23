@@ -14,6 +14,7 @@ export function DangerBadge() {
       <span
         role="img"
         aria-label="Started with all permissions"
+        data-preview-quiet
         className="text-caption inline-flex shrink-0 items-center justify-center leading-none"
       >
         🤘

@@ -1,6 +1,7 @@
 import {
   type CollisionDetection,
   closestCenter,
+  type Modifier,
   pointerWithin,
 } from '@dnd-kit/core'
 import type { DragItem } from '@/modules/tab-move/drop-target.helpers'
@@ -31,6 +32,30 @@ export const sidebarCollisions: CollisionDetection = (args) => {
     return pointerWithin(args)
   }
   return closestCenter(args)
+}
+
+/** Clears the 8px insertion ring on a row's lower edge. */
+const BELOW_POINTER_PX = 12
+const BELOW_ROW_PX = 4
+
+/**
+ * The drag ghost hangs just below the pointer, or below the row a keyboard
+ * drag is on, so the insertion line and "Move here" on the row under it stay
+ * visible. Only the drawing moves; drop targets still follow the pointer.
+ */
+export const ghostBelowTarget: Modifier = ({
+  activatorEvent,
+  draggingNodeRect,
+  transform,
+}) => {
+  if (!draggingNodeRect) return transform
+  const shift =
+    activatorEvent && 'clientY' in activatorEvent
+      ? (activatorEvent as PointerEvent).clientY -
+        draggingNodeRect.top +
+        BELOW_POINTER_PX
+      : draggingNodeRect.height + BELOW_ROW_PX
+  return { ...transform, y: transform.y + shift }
 }
 
 /**

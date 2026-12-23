@@ -1,5 +1,5 @@
 import { PreviewCard as BasePreviewCard } from '@base-ui/react/preview-card'
-import type { ReactElement, ReactNode } from 'react'
+import { type ReactElement, type ReactNode, useRef, useState } from 'react'
 
 /**
  * A hover card, with the parameters the agent-usage button proved.
@@ -13,6 +13,9 @@ import type { ReactElement, ReactNode } from 'react'
  * dragging the pointer down a list of twenty sessions does not flash
  * twenty cards, and closing slowly enough that the pointer can cross the
  * gap between the row and the card it opened.
+ *
+ * A part of the trigger marked `data-preview-quiet` has a hint of its own,
+ * so the card stays shut while the pointer is over it.
  */
 export function PreviewCard({
   render,
@@ -26,9 +29,25 @@ export function PreviewCard({
   /** What the card shows. */
   content: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
+  const overQuiet = useRef(false)
+
   return (
-    <BasePreviewCard.Root>
-      <BasePreviewCard.Trigger render={render} delay={200} closeDelay={200}>
+    <BasePreviewCard.Root
+      open={open}
+      onOpenChange={(next) => setOpen(next && !overQuiet.current)}
+    >
+      <BasePreviewCard.Trigger
+        render={render}
+        delay={200}
+        closeDelay={200}
+        onPointerOver={(e) => {
+          overQuiet.current =
+            e.target instanceof Element &&
+            e.target.closest('[data-preview-quiet]') !== null
+          if (overQuiet.current) setOpen(false)
+        }}
+      >
         {children}
       </BasePreviewCard.Trigger>
       <BasePreviewCard.Portal>

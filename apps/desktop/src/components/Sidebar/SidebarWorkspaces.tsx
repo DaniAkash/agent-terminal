@@ -23,6 +23,7 @@ import { PROJECT_ANNOUNCEMENTS } from '@/components/Sidebar/sidebar-dnd.announce
 import {
   dragItemOf,
   focusTabRow,
+  ghostBelowTarget,
   projectDndId,
   sidebarCollisions,
 } from '@/components/Sidebar/sidebar-dnd.helpers'
@@ -212,6 +213,7 @@ export function SidebarWorkspaces() {
           </SortableContext>
           {createPortal(
             <DragOverlay
+              modifiers={[ghostBelowTarget]}
               dropAnimation={settlesBack && !reducedMotion ? SETTLE_BACK : null}
             >
               {drag?.kind === 'tab' && draggedTab ? (
