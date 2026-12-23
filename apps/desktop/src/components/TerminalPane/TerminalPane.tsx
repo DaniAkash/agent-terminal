@@ -9,12 +9,12 @@ import {
   registerTerminalHandle,
   unregisterTerminalHandle,
 } from '@/modules/stores/$activeTerminal'
+import {
+  $openingTabs,
+  markOpened,
+  markOpening,
+} from '@/modules/stores/$openingTabs'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
-
-// Tracks in-flight openTab calls per tabKey. Prevents concurrent calls
-// (e.g. React StrictMode firing onReady twice when WASM is cached) from
-// spawning two ptys and showing a double prompt.
-const pendingOpens = new Set<string>()
 
 /**
  * The line a tab shows when it had a record and came back as a shell anyway.
@@ -108,8 +108,12 @@ export const TerminalPane = React.memo(function TerminalPane({
       handleRef.current = handle
       registerTerminalHandle(tabKey, handle)
 
-      if (pendingOpens.has(tabKey)) return
-      pendingOpens.add(tabKey)
+      // In-flight opens are tracked per tab so a second call (React
+      // StrictMode firing onReady twice when WASM is cached) cannot spawn
+      // two ptys and show a double prompt, and so the tab cannot be moved
+      // while its open is still working from the place it had.
+      if ($openingTabs.get().has(tabKey)) return
+      markOpening(tabKey)
 
       const open = async () => {
         // Spends the tab's one resume attempt and writes it down before
@@ -143,7 +147,7 @@ export const TerminalPane = React.memo(function TerminalPane({
       open()
         .catch(() => {})
         .finally(() => {
-          pendingOpens.delete(tabKey)
+          markOpened(tabKey)
         })
     },
     [tabKey, projectId, tabId, cwd, projectPath],

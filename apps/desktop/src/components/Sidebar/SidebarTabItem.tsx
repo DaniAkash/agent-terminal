@@ -1,5 +1,4 @@
 import { useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
@@ -9,6 +8,7 @@ import {
   type SessionProject,
   sessionNode,
 } from '@/components/Sidebar/sidebar.helpers'
+import { tabDndId } from '@/components/Sidebar/sidebar-dnd.helpers'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
   ContextMenu,
@@ -28,6 +28,7 @@ import {
   navigateToTab,
 } from '@/modules/stores/$navigation'
 import { renameTab } from '@/modules/stores/$projects'
+import { $sidebarDrag } from '@/modules/stores/$sidebarDrag'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
@@ -39,8 +40,11 @@ import type { Tab } from '@/screens/workspace/workspace.types'
 export function SidebarTabItem({
   tab,
   project,
+  listed,
 }: {
   tab: Tab
+  /** Its project is expanded, so the row is on screen and can take a drop. */
+  listed: boolean
   /**
    * The whole project, not just its id: the hover card names the
    * workspace a session belongs to, and the session it describes is built
@@ -65,14 +69,24 @@ export function SidebarTabItem({
     now: Date.now(),
   })
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: tab.id })
+  const drag = useStore($sidebarDrag)
+  const line =
+    drag?.kind === 'tab' &&
+    drag.target?.kind === 'line' &&
+    drag.target.projectId === projectId &&
+    drag.target.tabId === tab.id
+      ? drag.target.edge
+      : null
+
+  // Rows do not shift aside while a tab is dragged: the dragged row leaves a
+  // placeholder and the drop point is an insertion line, so the sortable
+  // transform is never applied.
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } =
+    useSortable({
+      id: tabDndId(projectId, tab.id),
+      data: { type: 'tab', projectId, tabId: tab.id },
+      disabled: { droppable: drag?.kind !== 'tab' || !listed },
+    })
 
   // Strip role so Biome doesn't see a static role="button" on a div
   const { role: _role, ...safeAttributes } = attributes
@@ -98,25 +112,22 @@ export function SidebarTabItem({
       <ContextMenuTrigger className="block">
         <PreviewCard
           content={<SessionPreviewCard node={node} />}
-          render={
-            <div
-              ref={setNodeRef}
-              style={{
-                transform: CSS.Transform.toString(transform),
-                transition,
-                opacity: isDragging ? 0.5 : 1,
-              }}
-              {...safeAttributes}
-              {...listeners}
-            />
-          }
+          render={<div ref={setNodeRef} className="relative" />}
         >
+          {line && <InsertionLine edge={line} />}
           <div
+            ref={setActivatorNodeRef}
+            {...safeAttributes}
+            {...listeners}
             className={cn(
               'group active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
+              FOCUS_RING_INSET,
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
+              // The slot the row was lifted from keeps its place, empty.
+              isDragging &&
+                'border-border border border-dashed bg-transparent *:invisible hover:bg-transparent',
             )}
           >
             {isActive && (
@@ -186,6 +197,28 @@ export function SidebarTabItem({
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+/* ---------------------------------------------------------------------------
+ * InsertionLine: where a dragged tab would land, on one edge of this row,
+ * inset to the label column, with a ring at its start.
+ * -------------------------------------------------------------------------*/
+
+function InsertionLine({ edge }: { edge: 'before' | 'after' }) {
+  // Drawn inside the row so the list's collapse clipping never cuts it off
+  // at the first or last row.
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute right-2 left-[25px] z-10 h-2',
+        edge === 'before' ? 'top-0' : 'bottom-0',
+      )}
+    >
+      <span className="bg-primary absolute inset-x-0 top-[3px] left-[5px] h-0.5 rounded-xs" />
+      <span className="border-primary bg-sidebar absolute top-0 left-0 size-2 rounded-full border-2" />
+    </span>
   )
 }
 
