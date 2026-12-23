@@ -213,17 +213,12 @@ function Toggle({
           {description}
         </span>
       </span>
-      {/* Base UI gives the switch's hidden input position: fixed, which in
-          the translated dialog anchors it to the dialog, not the switch.
-          Layout containment anchors it to the switch's own box. */}
-      <span className="relative inline-flex shrink-0 contain-layout">
-        <Switch
-          id={id}
-          checked={checked}
-          disabled={disabled}
-          onCheckedChange={(next) => onChange(next)}
-        />
-      </span>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+      />
     </label>
   )
 }
