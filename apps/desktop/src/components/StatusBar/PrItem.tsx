@@ -20,7 +20,7 @@ import type { GitInfo, PrChecks, PrInfo } from '@/modules/stores/$tabMeta'
  * PrItem — status bar pill for the PR linked to the active tab's branch.
  *
  * Layout (left to right inside the pill):
- *   [checks dot]  [state icon]  #<num>  <truncated title>
+ *   [checks dot]  [state icon]  #<num>  <title, truncated by width>
  *
  * The whole pill is a single button — click opens the PR in the OS default
  * browser. Hover surfaces a tooltip with the full title, state label,
@@ -32,21 +32,6 @@ import type { GitInfo, PrChecks, PrInfo } from '@/modules/stores/$tabMeta'
  * sub-second after any shell command that could change PR state (push,
  * commit, force-push, gh pr ready, etc.).
  * -------------------------------------------------------------------------*/
-
-/** Max chars for the inline title before truncating with an ellipsis. */
-export const TITLE_MAX = 40
-
-/**
- * Truncate by Unicode code points (not UTF-16 code units) so a title ending
- * with an emoji or other astral character at the boundary doesn't get cut
- * mid surrogate-pair and render as a replacement glyph. Realistic for PR
- * titles that follow gitmoji or similar conventions.
- */
-export function truncate(s: string, n: number): string {
-  const codePoints = Array.from(s)
-  if (codePoints.length <= n) return s
-  return `${codePoints.slice(0, n - 1).join('')}…`
-}
 
 export function stateLabel(pr: PrInfo): string {
   if (pr.state === 'MERGED') return 'merged'
@@ -217,7 +202,7 @@ export function PrItem({ git }: { git: GitInfo }) {
             openUrl(pr.url).catch(() => {})
           }}
           className={cn(
-            'text-mono-caption flex cursor-pointer appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-inherit hover:opacity-100',
+            'text-mono-caption flex min-w-0 shrink-1000 cursor-pointer appearance-none items-center gap-1 overflow-hidden rounded-xs border-0 bg-transparent p-0 font-mono text-inherit hover:opacity-100',
             FOCUS_RING,
           )}
           style={{ opacity: 0.85 }}
@@ -233,10 +218,10 @@ export function PrItem({ git }: { git: GitInfo }) {
             />
           )}
           <StateIcon pr={pr} />
-          <span style={{ color: stateColor(pr) }}>#{pr.number}</span>
-          <span className="truncate opacity-80">
-            {truncate(pr.title, TITLE_MAX)}
+          <span className="shrink-0" style={{ color: stateColor(pr) }}>
+            #{pr.number}
           </span>
+          <span className="min-w-0 truncate opacity-80">{pr.title}</span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[28rem]">
           <div className="text-mono-caption flex flex-col gap-1 font-mono">

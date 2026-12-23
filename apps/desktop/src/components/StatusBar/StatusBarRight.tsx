@@ -12,6 +12,8 @@ import {
 import type React from 'react'
 import { parseModelFlag } from '@/components/agent.helpers'
 import { PrItem } from '@/components/StatusBar/PrItem'
+import { StatusBarDivider } from '@/components/StatusBar/StatusBarDivider'
+import { UpdatePill } from '@/components/StatusBar/UpdatePill'
 import {
   Tooltip,
   TooltipContent,
@@ -26,52 +28,21 @@ import {
   type GitInfo,
   type ProcessInfo,
 } from '@/modules/stores/$tabMeta'
+import { $updatePill } from '@/modules/updater/$updater'
 import { cwdBasename, makeTabKey } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
- * StatusBarRight — active session state
+ * StatusBarRight: the active tab's session, then a divider and the update
+ * pill and folder.
  *
- * Shows runtime metadata for the currently focused tab. The rich view fires
- * for ANY tab type that has live process data — the gate is `proc != null`,
- * not `type === 'agent'`. Today only agent tabs populate `processes` via
- * ProcessInspectorMod, but the component stays type-agnostic so it will
- * automatically work for any future tab type that provides process data.
+ * Process readouts show for any tab with live process data (the gate is
+ * `proc`, not the tab type); a tab without it shows its status word. Git
+ * branch, PR and folder show whenever they are known.
  *
- * CWD and git are always appended when available, regardless of proc data.
- *
- * Tab with live process data (currently agent tabs only):
- *
- *   name · pid · ⏱ elapsed · 🧮 mem · 🔌 :p1 · ✨ model · ⎇ branch [●] [↑N] [↓N] · [●] ⊟ #123 title · 📂 /cwd
- *   │      │                                                                       │   │              │
- *   │      │                                                                       │   │              └── FolderOpen + CWD basename (tooltip = full path)
- *   │      │                                                                       │   └────────────── PrItem: state icon + #num + truncated title (tooltip: full title + state + ahead/behind + checks)
- *   │      │                                                                       └────────────────── checks dot (red/yellow/green; hidden when no checks)
- *   │      └──────────────────────────────────────────────────────────────────────────────────────── process PID
- *   └─────────────────────────────────────────────────────────────────────────────────────────────── process name
- *
- * The PR pill sits between git and cwd so the eye reads "branch → its PR →
- * where I am on disk" — matches the existing left-to-right grouping logic.
- * Pill is omitted when no PR is associated with the branch.
- *
- * Tab with no process data (shell tabs, or agent tabs before first poll):
- *
- *   status · ⎇ branch [●] [↑N] [↓N] · [●] ⊟ #123 title · 📂 /cwd
- *   (status hidden when idle; PR pill omitted when the branch has no PR;
- *    checks dot hidden when no checks have reported yet)
- *
- * Icon sizing: size=10, strokeWidth=1.5 — visually balanced against 11px mono text.
- * Icon opacity: matches the opacity of the adjacent text item.
- * Items are separated by a dim mid-dot (·).
+ * Shrink order when the window narrows: the PR title gives way first, then
+ * the model, memory and pid. Flex shrinks in proportion to each item's
+ * factor, so the steep factors below make that order near enough strict.
  * -------------------------------------------------------------------------*/
-
-/** Thin separator dot between status bar items. */
-function Dot() {
-  return (
-    <span aria-hidden="true" style={{ opacity: 0.3 }}>
-      ·
-    </span>
-  )
-}
 
 /**
  * Formats a memory value from kilobytes to a human-readable string.
@@ -99,15 +70,13 @@ function buildProcItems(
   model: string | null,
 ): React.ReactNode[] {
   const items: React.ReactNode[] = [
-    // Process name + PID: no icons — both are already self-describing labels.
-    <span key="name" className="font-mono">
+    <span key="name" className="shrink-0 font-mono">
       {proc.name}
     </span>,
-    <span key="pid" className="font-mono" style={{ opacity: 0.6 }}>
+    <span key="pid" className="text-fg-3 min-w-0 shrink truncate font-mono">
       {proc.pid}
     </span>,
-    // Timer icon: elapsed wall-clock time since process started.
-    <span key="elapsed" className="flex items-center gap-1 font-mono">
+    <span key="elapsed" className="flex shrink-0 items-center gap-1 font-mono">
       <Timer
         aria-hidden="true"
         size={10}
@@ -116,24 +85,25 @@ function buildProcItems(
       />
       {proc.elapsedTime}
     </span>,
-    // MemoryStick icon: RSS memory usage.
-    <span key="mem" className="flex items-center gap-1 font-mono">
+    <span
+      key="mem"
+      className="flex min-w-0 shrink-10 items-center gap-1 overflow-hidden font-mono"
+    >
       <MemoryStick
         aria-hidden="true"
         size={10}
         strokeWidth={1.5}
         className="shrink-0 opacity-50"
       />
-      {formatMemory(proc.memoryKb)}
+      <span className="truncate">{formatMemory(proc.memoryKb)}</span>
     </span>,
   ]
 
   if (ports.length > 0) {
-    // Plug icon: listening TCP socket.
     items.push(
       <span
         key="ports"
-        className="text-primary flex items-center gap-1 font-mono opacity-80"
+        className="text-primary flex shrink-0 items-center gap-1 font-mono"
       >
         <Plug
           aria-hidden="true"
@@ -147,11 +117,10 @@ function buildProcItems(
   }
 
   if (model) {
-    // Sparkles icon: --model flag value (AI model context).
     items.push(
       <span
         key="model"
-        className="flex items-center gap-1 font-mono opacity-60"
+        className="text-fg-3 flex min-w-0 shrink-100 items-center gap-1 overflow-hidden font-mono"
       >
         <Sparkles
           aria-hidden="true"
@@ -159,7 +128,7 @@ function buildProcItems(
           strokeWidth={1.5}
           className="shrink-0"
         />
-        {model}
+        <span className="truncate">{model}</span>
       </span>,
     )
   }
@@ -180,7 +149,7 @@ function buildProcItems(
  */
 function GitItem({ git }: { git: GitInfo }) {
   return (
-    <span className="text-primary flex items-center gap-1 font-mono opacity-80">
+    <span className="text-primary flex shrink-0 items-center gap-1 font-mono">
       <GitBranch
         aria-hidden="true"
         size={10}
@@ -232,22 +201,18 @@ export function StatusBarRight() {
     ? allTabMeta[makeTabKey(activeProjectId, activeTabId)]
     : undefined
 
-  if (!meta) return null
+  if (!meta) return <StatusBarEnd divided={false} />
 
   const { status, agentCmd, processes, listeningPorts, cwd, git } = meta
 
   const items: React.ReactNode[] = []
 
-  // ── Any tab with live process data ───────────────────────────────────────
-  // Gate on proc being present, not on tab type, so this works for any tab
-  // type that populates `processes` in the future.
   const proc = processes?.[0]
   if (proc) {
     const model = parseModelFlag(agentCmd)
     const ports = listeningPorts ?? []
     items.push(...buildProcItems(proc, ports, model))
   } else if (status !== 'idle' && !meta.nestedShellIdle) {
-    // ── Tab with no process data yet — show status text ───────────────────
     const statusColor: Record<string, string> = {
       running: 'text-status-running-text',
       done: 'text-status-done-text',
@@ -260,62 +225,67 @@ export function StatusBarRight() {
     }
     if (label[status]) {
       items.push(
-        <span key="status" className={cn('font-mono', statusColor[status])}>
+        <span
+          key="status"
+          className={cn('shrink-0 font-mono', statusColor[status])}
+        >
           {label[status]}
         </span>,
       )
     }
   }
 
-  // ── Git branch — always shown when available ─────────────────────────────
   if (git?.branch) {
     items.push(<GitItem key="git" git={git} />)
   }
 
-  // ── PR — between git and cwd when the branch has an associated PR ────────
-  // PrItem handles its own "no pr" guard, but we gate here too to avoid
-  // adding an empty item that would render a stray dot separator.
   if (git?.pr) {
     items.push(<PrItem key="pr" git={git} />)
   }
 
-  // ── CWD — always shown when available (rightmost), full path on hover ────
-  // FolderOpen icon: active working directory. Tooltip reveals the full path.
-  if (cwd) {
-    items.push(
-      <TooltipProvider key="cwd">
-        <Tooltip>
-          <TooltipTrigger
-            className={cn(
-              'text-mono-caption flex cursor-default appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-inherit',
-              FOCUS_RING,
-            )}
-          >
-            <FolderOpen
-              aria-hidden="true"
-              size={10}
-              strokeWidth={1.5}
-              className="shrink-0 opacity-60"
-            />
-            {cwdBasename(cwd)}
-          </TooltipTrigger>
-          <TooltipContent side="top">{cwd}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>,
-    )
-  }
-
-  if (items.length === 0) return null
-
   return (
-    <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden">
-      {items.map((item, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: static order, no reordering
-        <span key={i} className="flex items-center gap-1.5">
-          {i > 0 && <Dot />}
-          {item}
-        </span>
-      ))}
-    </div>
+    <>
+      {items.length > 0 && (
+        <div className="flex min-w-0 shrink items-center gap-2 overflow-hidden px-2">
+          {items}
+        </div>
+      )}
+      <StatusBarEnd cwd={cwd} divided={items.length > 0} />
+    </>
+  )
+}
+
+/** The update pill and the folder: the right edge, which never shrinks. */
+function StatusBarEnd({ cwd, divided }: { cwd?: string; divided: boolean }) {
+  const pill = useStore($updatePill)
+  if (!cwd && !pill) return null
+  return (
+    <>
+      {divided && <StatusBarDivider />}
+      <div className="flex shrink-0 items-center gap-2 px-2">
+        {pill && <UpdatePill pill={pill} />}
+        {cwd && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                className={cn(
+                  'text-mono-caption flex cursor-default appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-inherit',
+                  FOCUS_RING,
+                )}
+              >
+                <FolderOpen
+                  aria-hidden="true"
+                  size={10}
+                  strokeWidth={1.5}
+                  className="shrink-0 opacity-60"
+                />
+                {cwdBasename(cwd)}
+              </TooltipTrigger>
+              <TooltipContent side="top">{cwd}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+      </div>
+    </>
   )
 }

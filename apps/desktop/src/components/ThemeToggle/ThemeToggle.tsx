@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
-import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
+import { Monitor, Moon, Sun } from 'lucide-react'
+import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,33 +46,19 @@ export function ThemeToggle() {
 
   return (
     <DropdownMenu>
-      {/* Single trigger element: a real <button>. The previous shape nested
-          a TooltipTrigger span around a DropdownMenuTrigger span (both with
-          nativeButton={false} + aria-label), giving screen readers two
-          overlapping triggers. Dropped the tooltip — the icon + chevron +
-          aria-label are self-explanatory and clicking opens the labelled
-          dropdown anyway. */}
       <DropdownMenuTrigger
         render={(triggerProps) => (
           <button
             type="button"
             {...triggerProps}
-            className={cn(
-              buttonVariants({ variant: 'ghost', size: 'sm' }),
-              'group text-muted-foreground text-caption gap-1.5 px-2.5 font-medium',
-              triggerProps.className,
-            )}
-            style={triggerProps.style}
+            className={cn(STATUS_BAR_BUTTON, triggerProps.className)}
             aria-label="Theme settings"
           >
-            <CurrentIcon size={14} aria-hidden="true" className="shrink-0" />
-            <ChevronDown
+            <CurrentIcon
               size={12}
+              strokeWidth={1.5}
               aria-hidden="true"
-              className={cn(
-                'origin-center opacity-60 transition-transform duration-(--dur-base) ease-(--ease-standard)',
-                'group-data-[popup-open]:rotate-180',
-              )}
+              className="shrink-0"
             />
           </button>
         )}

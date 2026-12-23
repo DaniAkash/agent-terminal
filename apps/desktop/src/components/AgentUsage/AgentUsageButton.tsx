@@ -2,8 +2,7 @@ import { PreviewCard } from '@base-ui/react/preview-card'
 import { useStore } from '@nanostores/react'
 import { Gauge } from 'lucide-react'
 import { useState } from 'react'
-import { buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import {
   isCurrent,
   mostConstrained,
@@ -51,13 +50,15 @@ export function AgentUsageButton() {
             setHoverOpen(false)
             openAgentUsage()
           }}
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'text-muted-foreground text-caption gap-1.5 px-2 font-medium',
-          )}
+          className={STATUS_BAR_BUTTON}
           aria-label={`Open Agent Usage limits · ${label}`}
         >
-          <Gauge size={14} aria-hidden="true" className="shrink-0" />
+          <Gauge
+            size={10}
+            strokeWidth={1.5}
+            aria-hidden="true"
+            className="shrink-0"
+          />
           <span className="max-w-40 truncate tabular-nums">{label}</span>
         </PreviewCard.Trigger>
         <PreviewCard.Portal>

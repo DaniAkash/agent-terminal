@@ -1,6 +1,5 @@
 import { Smartphone } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import { openCompanionDialog } from './companion.data'
 
 /**
@@ -16,14 +15,16 @@ export function CompanionButton() {
       onClick={() => {
         void openCompanionDialog()
       }}
-      className={cn(
-        buttonVariants({ variant: 'ghost', size: 'sm' }),
-        'group text-muted-foreground text-caption gap-1.5 px-2.5 font-medium',
-      )}
+      className={STATUS_BAR_BUTTON}
       aria-label="Companion pairing"
       title="Pair a mobile device"
     >
-      <Smartphone size={14} aria-hidden="true" className="shrink-0" />
+      <Smartphone
+        size={12}
+        strokeWidth={1.5}
+        aria-hidden="true"
+        className="shrink-0"
+      />
     </button>
   )
 }

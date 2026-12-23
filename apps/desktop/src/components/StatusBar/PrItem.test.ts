@@ -3,54 +3,8 @@ import {
   checksColor,
   stateColor,
   stateLabel,
-  truncate,
 } from '@/components/StatusBar/PrItem'
 import type { PrInfo } from '@/modules/stores/$tabMeta'
-
-/* ---------------------------------------------------------------------------
- * truncate
- * -------------------------------------------------------------------------*/
-
-describe('truncate', () => {
-  test('passes through strings shorter than the limit', () => {
-    expect(truncate('hi', 10)).toBe('hi')
-  })
-
-  test('passes through strings exactly at the limit', () => {
-    expect(truncate('hello', 5)).toBe('hello')
-  })
-
-  test('truncates and appends an ellipsis when over the limit', () => {
-    expect(truncate('hello world', 8)).toBe('hello w…')
-    expect(truncate('hello world', 8).length).toBe(8)
-  })
-
-  test('keeps the trailing character count exact (ellipsis counts as one)', () => {
-    // 40-char cap is the real-world value; the cap is inclusive.
-    const long = 'a'.repeat(80)
-    const truncated = truncate(long, 40)
-    expect(truncated.length).toBe(40)
-    expect(truncated.endsWith('…')).toBe(true)
-  })
-
-  test('does not split surrogate pairs at the truncation boundary', () => {
-    // 🚀 is U+1F680 — a single code point made of two UTF-16 code units.
-    // Pre-fix: slicing by .length would cut between the high and low
-    // surrogate and produce a stray replacement character before the
-    // ellipsis. Post-fix: code-point-based slicing keeps the emoji intact.
-    const titleWithEmoji = `${'a'.repeat(5)}🚀${'b'.repeat(10)}`
-    const truncated = truncate(titleWithEmoji, 7)
-    // First 6 code points (5 'a's + 🚀) then ellipsis = 7 code points total.
-    expect(truncated).toBe(`${'a'.repeat(5)}🚀…`)
-    expect(Array.from(truncated).length).toBe(7)
-    // Crucially: no replacement character (U+FFFD) introduced.
-    expect(truncated.includes('�')).toBe(false)
-  })
-
-  test('short emoji-laden titles pass through unchanged', () => {
-    expect(truncate('🚀🎉✨', 10)).toBe('🚀🎉✨')
-  })
-})
 
 /* ---------------------------------------------------------------------------
  * stateLabel

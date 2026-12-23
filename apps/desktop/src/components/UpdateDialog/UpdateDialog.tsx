@@ -31,7 +31,7 @@ export function UpdateDialog() {
   const tabMeta = useStore($tabMeta)
 
   // Only the two states that need an answer are modal. Progress lives in
-  // the banner: a backdrop that blocks the terminal cannot also claim the
+  // the status bar: a backdrop that blocks the terminal cannot also claim the
   // user can keep working while it downloads.
   if (state.kind !== 'available' && state.kind !== 'ready-to-restart') {
     return null
