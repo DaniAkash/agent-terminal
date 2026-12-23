@@ -206,9 +206,11 @@
     var(--elevation-popover), 0 24px 60px rgba(20, 22, 25, 0.18);
 
   /* Status: graphic values match STATE_COLORS in packages/core-ui; the
-     -text variants are darker so status colour used as text clears AA. */
-  --status-running: #2e8b3d;
-  --status-running-text: #267535;
+     -text variants are darker so status colour used as text clears AA.
+     Running is dark enough to be its own text, and dark enough to sit
+     well apart from idle and error by lightness alone. */
+  --status-running: #156137;
+  --status-running-text: var(--status-running);
   --status-done: var(--status-running);
   --status-done-text: var(--status-running-text);
   --status-awaiting: #b26a00;

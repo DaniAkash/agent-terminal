@@ -123,7 +123,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
  */
 export const STATE_COLORS = {
   light: {
-    running: '#2e8b3d',
+    running: '#156137',
     awaiting: '#b26a00',
     error: '#c23648',
   },
