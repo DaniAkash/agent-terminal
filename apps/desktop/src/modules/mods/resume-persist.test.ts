@@ -224,10 +224,9 @@ const PROJECT: Project = {
   id: 'p1',
   name: 'agent-terminal',
   path: '/p1',
-  pinned: false,
   tabs: [
-    { id: 't1', label: 'claude', cmd: '', pinned: false },
-    { id: 't2', label: 'shell', cmd: '', pinned: false },
+    { id: 't1', label: 'claude', cmd: '' },
+    { id: 't2', label: 'shell', cmd: '' },
   ],
 }
 

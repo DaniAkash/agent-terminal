@@ -1,7 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { Pin } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
@@ -24,7 +23,7 @@ import {
   $activeTabId,
   navigateToTab,
 } from '@/modules/stores/$navigation'
-import { renameTab, toggleTabPin } from '@/modules/stores/$projects'
+import { renameTab } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
@@ -118,29 +117,9 @@ export function SidebarTabItem({
               <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-sm" />
             )}
 
-            {/*
-             * Left pin slot — fixed width so label text stays aligned across
-             * all rows regardless of pinned state. Only shows the icon when
-             * pinned; stays invisible otherwise. Hidden during inline rename
-             * so the input gets the full width.
-             */}
-            {!renaming && (
-              <span className="flex w-4 shrink-0 items-center justify-center">
-                {tab.pinned && (
-                  <span
-                    title="Unpin tab"
-                    className="opacity-50 hover:opacity-100"
-                    onPointerDown={(e) => {
-                      e.stopPropagation()
-                      e.preventDefault()
-                      toggleTabPin(projectId, tab.id)
-                    }}
-                  >
-                    <Pin size={9} />
-                  </span>
-                )}
-              </span>
-            )}
+            {/* Keeps the label in line with the project name above it.
+                Hidden during inline rename so the input gets the width. */}
+            {!renaming && <span className="w-4 shrink-0" />}
 
             {/* Label / rename input */}
             {renaming ? (
@@ -189,9 +168,6 @@ export function SidebarTabItem({
         <ContextMenuItem onClick={() => setRenaming(true)}>
           Rename
         </ContextMenuItem>
-        <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
-          {tab.pinned ? 'Unpin tab' : 'Pin tab'}
-        </ContextMenuItem>
         {/* Only where the tab can actually come back. A record is kept for
             any program, including the ones nothing knows how to start again,
             and offering to start one of those early would promise something
@@ -205,11 +181,9 @@ export function SidebarTabItem({
             {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
           </ContextMenuItem>
         )}
-        {!tab.pinned && (
-          <ContextMenuItem onClick={handleClose} className="text-destructive">
-            Close tab
-          </ContextMenuItem>
-        )}
+        <ContextMenuItem onClick={handleClose} className="text-destructive">
+          Close tab
+        </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   )

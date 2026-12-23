@@ -106,16 +106,13 @@ export function WorkspaceLayout() {
     hotkeyOpts,
   )
 
-  // ⌘W — close the active tab (pinned tabs are protected)
+  // ⌘W: close the active tab
   useHotkeys(
     `${Mod.Meta}+${Keys.W}`,
     () => {
       const projectId = $activeProjectId.get()
       const tabId = $activeTabId.get()[projectId] ?? ''
       if (!tabId) return
-      const project = $projects.get().find((p) => p.id === projectId)
-      const tab = project?.tabs.find((t) => t.id === tabId)
-      if (tab?.pinned) return
       requestCloseTab(projectId, tabId)
     },
     hotkeyOpts,
@@ -161,7 +158,7 @@ export function WorkspaceLayout() {
     hotkeyOpts,
   )
 
-  // ⌘1–9 — switch to project N in sidebar display order (pinned first).
+  // ⌘1–9: switch to project N in sidebar order.
   // Diverges from iTerm2/Ghostty (which use Cmd+1..9 for tab N) — agent-terminal
   // is project-centric so number-jump operates at the project layer; tab nav
   // is via Cmd+Shift+]/[ cycling. Projects beyond 9 have no shortcut.
@@ -179,12 +176,7 @@ export function WorkspaceLayout() {
     ],
     (e) => {
       const n = Number.parseInt(e.key, 10) - 1
-      const allProjects = $projects.get()
-      const ordered = [
-        ...allProjects.filter((p) => p.pinned),
-        ...allProjects.filter((p) => !p.pinned),
-      ]
-      const target = ordered[n]
+      const target = $projects.get()[n]
       if (target) navigateToProject(target.id)
     },
     hotkeyOpts,

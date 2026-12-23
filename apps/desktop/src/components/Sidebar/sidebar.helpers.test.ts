@@ -11,19 +11,17 @@ const projects: Project[] = [
     id: 'p1',
     name: 'browseros',
     path: '/tmp/browseros',
-    pinned: false,
     tabs: [
-      { id: 'claude', label: 'claude', cmd: '', pinned: false },
-      { id: 'shell', label: 'shell', cmd: '', pinned: true },
+      { id: 'claude', label: 'claude', cmd: '' },
+      { id: 'shell', label: 'shell', cmd: '' },
     ],
   },
   {
     id: 'p2',
     name: 'apps',
     path: '/tmp/apps',
-    pinned: true,
     isExpanded: false,
-    tabs: [{ id: 'dev', label: 'dev', cmd: '', pinned: false }],
+    tabs: [{ id: 'dev', label: 'dev', cmd: '' }],
   },
 ]
 
@@ -99,15 +97,15 @@ describe('the desktop adapter feeding the shared rules', () => {
     expect(rows.map((r) => r.key)).toEqual(['p2:dev', 'p1:shell', 'p1:claude'])
   })
 
-  test('grouping puts the pinned workspace first and numbers from there', () => {
+  test('grouping keeps the stored workspace order and numbers from there', () => {
     const groups = groupByWorkspace(nodes())
-    expect(groups.map((g) => g.projectName)).toEqual(['apps', 'browseros'])
+    expect(groups.map((g) => g.projectName)).toEqual(['browseros', 'apps'])
     expect(groups.map((g) => g.position)).toEqual([1, 2])
   })
 
-  test('grouping puts the pinned session first inside its workspace', () => {
+  test('grouping keeps the stored session order inside a workspace', () => {
     const groups = groupByWorkspace(nodes())
     const browseros = groups.find((g) => g.projectName === 'browseros')
-    expect(browseros?.sessions.map((s) => s.tabId)).toEqual(['shell', 'claude'])
+    expect(browseros?.sessions.map((s) => s.tabId)).toEqual(['claude', 'shell'])
   })
 })

@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { ChevronRight, Folder, Pin } from 'lucide-react'
+import { ChevronRight, Folder } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
 import { RunningDot } from '@/components/RunningDot'
@@ -40,7 +40,6 @@ import {
   renameProject,
   reorderTabs,
   toggleExpanded,
-  toggleProjectPin,
 } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { makeTabKey } from '@/screens/workspace/workspace.helpers'
@@ -52,14 +51,9 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   const metaHeld = useStore($metaHeld)
   const allProjects = useStore($projects)
 
-  // 1-based position in sidebar display order (pinned first) — matches Cmd+N shortcut.
-  // Only projects 1–9 show a badge; beyond that there is no keyboard shortcut.
-  const orderedProjects = [
-    ...allProjects.filter((p) => p.pinned),
-    ...allProjects.filter((p) => !p.pinned),
-  ]
-  const projectNumber =
-    orderedProjects.findIndex((p) => p.id === project.id) + 1
+  // 1-based position in sidebar order, matching the Cmd+N shortcut. Only
+  // projects 1–9 show a badge; beyond that there is no keyboard shortcut.
+  const projectNumber = allProjects.findIndex((p) => p.id === project.id) + 1
   const activeProjectId = useStore($activeProjectId)
   const isActive = activeProjectId === project.id
   const allTabMeta = useStore($tabMeta)
@@ -77,10 +71,6 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   const tabSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   )
-  const orderedTabs = [
-    ...project.tabs.filter((t) => t.pinned),
-    ...project.tabs.filter((t) => !t.pinned),
-  ]
   const anyRunning = project.tabs.some(
     (t) => allTabMeta[makeTabKey(project.id, t.id)]?.status === 'running',
   )
@@ -92,9 +82,8 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   function handleTabDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    const oldIdx = orderedTabs.findIndex((t) => t.id === active.id)
-    const newIdx = orderedTabs.findIndex((t) => t.id === over.id)
-    if (orderedTabs[oldIdx]?.pinned !== orderedTabs[newIdx]?.pinned) return
+    const oldIdx = project.tabs.findIndex((t) => t.id === active.id)
+    const newIdx = project.tabs.findIndex((t) => t.id === over.id)
     reorderTabs(project.id, oldIdx, newIdx)
   }
 
@@ -197,19 +186,6 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               )}
               {anyRunning && !isOpen && !renaming && <RunningDot />}
               {anyDanger && !isOpen && !renaming && <DangerBadge size={11} />}
-              {project.pinned && !renaming && (
-                <span
-                  title="Unpin project"
-                  className="shrink-0 opacity-50 hover:opacity-100"
-                  onPointerDown={(e) => {
-                    e.stopPropagation()
-                    e.preventDefault()
-                    toggleProjectPin(project.id)
-                  }}
-                >
-                  <Pin size={9} />
-                </span>
-              )}
             </button>
 
             {/* Add-tab — proper sibling button; only fires on primary click */}
@@ -246,9 +222,6 @@ export function SidebarProjectRow({ project }: { project: Project }) {
           <ContextMenuItem onClick={() => setRenaming(true)}>
             Rename
           </ContextMenuItem>
-          <ContextMenuItem onClick={() => toggleProjectPin(project.id)}>
-            {project.pinned ? 'Unpin project' : 'Pin project'}
-          </ContextMenuItem>
           <ContextMenuItem
             onClick={() =>
               setProjectResumeEnabled(
@@ -272,7 +245,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
 
       <div
         className="overflow-hidden transition-[max-height] duration-[220ms] ease-[cubic-bezier(.4,.1,.2,1)]"
-        style={{ maxHeight: isOpen ? orderedTabs.length * ROW_HEIGHT + 8 : 0 }}
+        style={{ maxHeight: isOpen ? project.tabs.length * ROW_HEIGHT + 8 : 0 }}
       >
         <DndContext
           sensors={tabSensors}
@@ -280,10 +253,10 @@ export function SidebarProjectRow({ project }: { project: Project }) {
           onDragEnd={handleTabDragEnd}
         >
           <SortableContext
-            items={orderedTabs.map((t) => t.id)}
+            items={project.tabs.map((t) => t.id)}
             strategy={verticalListSortingStrategy}
           >
-            {orderedTabs.map((t) => (
+            {project.tabs.map((t) => (
               <SidebarTabItem key={t.id} tab={t} project={project} />
             ))}
           </SortableContext>

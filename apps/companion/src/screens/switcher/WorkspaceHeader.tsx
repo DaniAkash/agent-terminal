@@ -41,7 +41,6 @@ export function WorkspaceHeader({
         >
           {group.projectName}
         </Text>
-        {group.pinned && <Icon name="pin" size={11} />}
       </Pressable>
       <Pressable
         onPress={onNewSession}
@@ -56,13 +55,9 @@ export function WorkspaceHeader({
   )
 }
 
-/**
- * The header spoken in full, including the pin, which is drawn as an icon
- * and so reaches a screen reader no other way.
- */
+/** The header spoken in full, with its session count. */
 function headerLabel(group: WorkspaceGroup): string {
   const count = group.sessions.length
   const plural = count === 1 ? '' : 's'
-  const pin = group.pinned ? ', pinned' : ''
-  return `${group.projectName}, ${count} session${plural}${pin}`
+  return `${group.projectName}, ${count} session${plural}`
 }

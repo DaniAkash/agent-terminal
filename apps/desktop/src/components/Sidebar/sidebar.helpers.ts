@@ -10,10 +10,7 @@ import type { TabMeta } from '@/modules/stores/$tabMeta'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /** The project fields a session node reads, which is not the whole tree. */
-export type SessionProject = Pick<
-  Project,
-  'id' | 'name' | 'pinned' | 'isExpanded'
->
+export type SessionProject = Pick<Project, 'id' | 'name' | 'isExpanded'>
 
 /**
  * What the agent said about its own turn, or nothing.
@@ -101,13 +98,11 @@ export function sessionNode(args: {
     key: makeTabKey(project.id, tab.id),
     projectId: project.id,
     projectName: project.name,
-    projectPinned: project.pinned,
     // undefined pre-dates the field, and those projects were expanded.
     projectExpanded: project.isExpanded !== false,
     tabId: tab.id,
     // Resolved here so every surface shows one string for one tab.
     label: resolveTabLabel(tab, meta?.cwd),
-    pinned: tab.pinned,
     lastActiveAt: args.lastActiveAt,
     isCurrent,
     visual: deriveTabVisual(tabVisualInput(meta, isCurrent), args.now),

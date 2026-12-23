@@ -37,7 +37,7 @@ export function SwitcherRowItem({
   onLongPress,
   onMenu,
 }: SwitcherRowProps) {
-  const { standalone, age, pinned } = rowShape(node, variant, now)
+  const { standalone, age } = rowShape(node, variant, now)
 
   return (
     <View
@@ -50,17 +50,12 @@ export function SwitcherRowItem({
         onLongPress={onLongPress}
         delayLongPress={350}
         accessibilityRole="button"
-        accessibilityLabel={rowSpokenLabel(node, age, pinned)}
+        accessibilityLabel={rowSpokenLabel(node, age)}
         className={`flex-1 flex-row items-center gap-3 rounded-lg pr-2 ${
           standalone ? 'py-3 pl-3' : 'py-2.5 pl-6'
         }`}
       >
-        <RowBody
-          node={node}
-          standalone={standalone}
-          age={age}
-          pinned={pinned}
-        />
+        <RowBody node={node} standalone={standalone} age={age} />
       </Pressable>
       {/* A visible way into the workspace and the session details. A
           gesture with no affordance is not an entry point: it cannot be
@@ -128,12 +123,10 @@ function RowBody({
   node,
   standalone,
   age,
-  pinned,
 }: {
   node: SessionNode
   standalone: boolean
   age: string
-  pinned: boolean
 }) {
   return (
     <>
@@ -150,29 +143,15 @@ function RowBody({
           </Text>
         )}
       </View>
-      <RowTrailing pinned={pinned} danger={node.visual.showDanger} age={age} />
+      <RowTrailing danger={node.visual.showDanger} age={age} />
     </>
   )
 }
 
-/**
- * The badges and age that sit at the end of a row.
- *
- * The pin only shows in the Workspaces view: in Recent the order is
- * recency, so a pin there would describe a rule that view does not use.
- */
-function RowTrailing({
-  pinned,
-  danger,
-  age,
-}: {
-  pinned: boolean
-  danger: boolean
-  age: string
-}) {
+/** The badges and age that sit at the end of a row. */
+function RowTrailing({ danger, age }: { danger: boolean; age: string }) {
   return (
     <>
-      {pinned && <Icon name="pin" size={11} />}
       {danger && <DangerBadge />}
       {age !== '' && (
         <Text className="text-muted-foreground text-xs tabular-nums">
@@ -184,22 +163,21 @@ function RowTrailing({
 }
 
 /**
- * The three things about a row that depend on which view it is in.
+ * The things about a row that depend on which view it is in.
  *
  * Together rather than one at a time, because they are one decision: a
  * row in the Workspaces view sits under a header that already names the
- * workspace and orders by pin, so it shows the pin and no age, and a row
- * in Recent is the reverse.
+ * workspace, so it shows no project name and no age, and a row in Recent
+ * is the reverse.
  */
 function rowShape(
   node: SessionNode,
   variant: RowVariant,
   now: number,
-): { standalone: boolean; age: string; pinned: boolean } {
+): { standalone: boolean; age: string } {
   const standalone = variant === 'recent'
   return {
     standalone,
     age: standalone ? relativeAge(node.lastActiveAt, now) : '',
-    pinned: node.pinned && !standalone,
   }
 }

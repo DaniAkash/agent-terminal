@@ -13,7 +13,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { Pin, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { SidebarRevealButton } from '@/components/Sidebar/SidebarRevealButton'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
@@ -29,7 +29,7 @@ import {
   navigateToTab,
   openNewTabInProject,
 } from '@/modules/stores/$navigation'
-import { reorderTabs, toggleTabPin } from '@/modules/stores/$projects'
+import { reorderTabs } from '@/modules/stores/$projects'
 import { $sidebarVisible } from '@/modules/stores/$sidebarVisible'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
@@ -107,39 +107,22 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
               </span>
             </button>
 
-            {/* Pin / close action — sibling of nav button, not nested */}
-            {tab.pinned ? (
-              <button
-                type="button"
-                className="mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggleTabPin(projectId, tab.id)
-                }}
-              >
-                <Pin size={9} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleClose()
-                }}
-              >
-                <X size={9} />
-              </button>
-            )}
+            {/* Close action, a sibling of the nav button rather than nested */}
+            <button
+              type="button"
+              className="hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                handleClose()
+              }}
+            >
+              <X size={9} />
+            </button>
           </div>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-40 text-[12px]">
-        <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
-          {tab.pinned ? 'Unpin tab' : 'Pin tab'}
-        </ContextMenuItem>
         <ContextMenuItem onClick={handleClose} className="text-destructive">
           Close tab
         </ContextMenuItem>
@@ -169,17 +152,11 @@ export function TabBar({ project }: { project: Project }) {
   )
   const sidebarVisible = useStore($sidebarVisible)
 
-  const orderedTabs = [
-    ...project.tabs.filter((t) => t.pinned),
-    ...project.tabs.filter((t) => !t.pinned),
-  ]
-
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    const oldIdx = orderedTabs.findIndex((t) => t.id === active.id)
-    const newIdx = orderedTabs.findIndex((t) => t.id === over.id)
-    if (orderedTabs[oldIdx]?.pinned !== orderedTabs[newIdx]?.pinned) return
+    const oldIdx = project.tabs.findIndex((t) => t.id === active.id)
+    const newIdx = project.tabs.findIndex((t) => t.id === over.id)
     reorderTabs(project.id, oldIdx, newIdx)
   }
 
@@ -222,10 +199,10 @@ export function TabBar({ project }: { project: Project }) {
             onDragEnd={handleDragEnd}
           >
             <SortableContext
-              items={orderedTabs.map((t) => t.id)}
+              items={project.tabs.map((t) => t.id)}
               strategy={horizontalListSortingStrategy}
             >
-              {orderedTabs.map((t) => (
+              {project.tabs.map((t) => (
                 <TabItem key={t.id} tab={t} projectId={project.id} />
               ))}
             </SortableContext>

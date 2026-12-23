@@ -19,10 +19,9 @@ const projects: Project[] = [
     id: 'p1',
     name: 'browseros',
     path: '/tmp/browseros',
-    pinned: false,
     tabs: [
-      { id: 't1', label: 'claude', cmd: '', pinned: false },
-      { id: 't2', label: 'tests', cmd: '', pinned: true },
+      { id: 't1', label: 'claude', cmd: '' },
+      { id: 't2', label: 'tests', cmd: '', userRenamed: true },
     ],
   },
 ]
@@ -80,7 +79,10 @@ describe('buildSyncPayload', () => {
   test('preserves every original field, so the disk shape is never lost', () => {
     const [project] = buildSyncPayload(projects, {}, {}, {})
     expect(project?.name).toBe('browseros')
-    expect(project?.tabs[1]).toMatchObject({ label: 'tests', pinned: true })
+    expect(project?.tabs[1]).toMatchObject({
+      label: 'tests',
+      userRenamed: true,
+    })
   })
 
   test('does not mutate the input tree', () => {

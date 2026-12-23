@@ -41,51 +41,6 @@ export function toggleExpanded(projectId: string): void {
   persist(updated)
 }
 
-export function setProjectPinned(projectId: string, pinned: boolean): void {
-  const updated = $projects
-    .get()
-    .map((p) => (p.id === projectId ? { ...p, pinned } : p))
-  const sorted = [
-    ...updated.filter((p) => p.pinned),
-    ...updated.filter((p) => !p.pinned),
-  ]
-  $projects.set(sorted)
-  persist(sorted)
-}
-
-export function setTabPinned(
-  projectId: string,
-  tabId: string,
-  pinned: boolean,
-): void {
-  const updated = $projects.get().map((p) => {
-    if (p.id !== projectId) return p
-    const tabs = p.tabs.map((t) => (t.id === tabId ? { ...t, pinned } : t))
-    const sorted = [
-      ...tabs.filter((t) => t.pinned),
-      ...tabs.filter((t) => !t.pinned),
-    ]
-    return { ...p, tabs: sorted }
-  })
-  $projects.set(updated)
-  persist(updated)
-}
-
-export function toggleProjectPin(projectId: string): void {
-  const project = $projects.get().find((p) => p.id === projectId)
-  if (!project) return
-  setProjectPinned(projectId, !project.pinned)
-}
-
-export function toggleTabPin(projectId: string, tabId: string): void {
-  const tab = $projects
-    .get()
-    .find((p) => p.id === projectId)
-    ?.tabs.find((t) => t.id === tabId)
-  if (!tab) return
-  setTabPinned(projectId, tabId, !tab.pinned)
-}
-
 export function reorderProjects(oldIndex: number, newIndex: number): void {
   const reordered = arrayMove($projects.get(), oldIndex, newIndex)
   $projects.set(reordered)
@@ -97,14 +52,13 @@ export function reorderTabs(
   oldIndex: number,
   newIndex: number,
 ): void {
-  const updated = $projects.get().map((p) => {
-    if (p.id !== projectId) return p
-    const ordered = [
-      ...p.tabs.filter((t) => t.pinned),
-      ...p.tabs.filter((t) => !t.pinned),
-    ]
-    return { ...p, tabs: arrayMove(ordered, oldIndex, newIndex) }
-  })
+  const updated = $projects
+    .get()
+    .map((p) =>
+      p.id !== projectId
+        ? p
+        : { ...p, tabs: arrayMove(p.tabs, oldIndex, newIndex) },
+    )
   $projects.set(updated)
   persist(updated)
 }
@@ -171,7 +125,6 @@ export function addTab(projectId: string, inheritCwd?: string): Tab | null {
     id: `${label}-${randomSuffix()}`,
     label,
     cmd: '',
-    pinned: false,
     lastCwd: inheritCwd || undefined,
   }
   const updated = projects.map((p) =>
@@ -190,14 +143,12 @@ export function addProject(inheritCwd?: string): Project {
     id,
     name,
     path: inheritCwd ?? '',
-    pinned: false,
     isExpanded: true,
     tabs: [
       {
         id: 'shell',
         label: 'shell',
         cmd: '',
-        pinned: false,
         lastCwd: inheritCwd || undefined,
       },
     ],

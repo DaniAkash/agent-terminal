@@ -20,11 +20,9 @@ function node(over: Partial<SessionNode> & { key: string }): SessionNode {
   return {
     projectId: 'p1',
     projectName: 'browseros',
-    projectPinned: false,
     projectExpanded: true,
     tabId: over.key.split(':')[1] ?? 't1',
     label: 'dev',
-    pinned: false,
     isCurrent: false,
     visual: deriveTabVisual({ state: 'idle' }, NOW),
     ...over,
@@ -132,29 +130,24 @@ describe('toRecentRows', () => {
 })
 
 describe('groupByWorkspace', () => {
-  test('pinned workspaces lead, and numbering follows display order', () => {
+  test('numbering follows the order workspaces arrive in', () => {
     const groups = groupByWorkspace([
       node({ key: 'p1:a', projectId: 'p1', projectName: 'one' }),
-      node({
-        key: 'p2:b',
-        projectId: 'p2',
-        projectName: 'two',
-        projectPinned: true,
-      }),
+      node({ key: 'p2:b', projectId: 'p2', projectName: 'two' }),
     ])
-    expect(groups.map((g) => g.projectName)).toEqual(['two', 'one'])
+    expect(groups.map((g) => g.projectName)).toEqual(['one', 'two'])
     expect(groups.map((g) => g.position)).toEqual([1, 2])
   })
 
-  test('pinned sessions lead inside a workspace', () => {
+  test('sessions keep the order they arrive in inside a workspace', () => {
     const groups = groupByWorkspace([
       node({ key: 'p1:a' }),
-      node({ key: 'p1:b', pinned: true }),
+      node({ key: 'p1:b' }),
       node({ key: 'p1:c' }),
     ])
     expect(groups[0]?.sessions.map((s) => s.key)).toEqual([
-      'p1:b',
       'p1:a',
+      'p1:b',
       'p1:c',
     ])
   })

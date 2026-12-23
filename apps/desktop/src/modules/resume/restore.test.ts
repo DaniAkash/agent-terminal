@@ -59,7 +59,7 @@ function programRecord(overrides: Partial<ResumeRecord> = {}): ResumeRecord {
 }
 
 function tab(id: string, overrides: Partial<Tab> = {}): Tab {
-  return { id, label: id, cmd: '', pinned: false, ...overrides }
+  return { id, label: id, cmd: '', ...overrides }
 }
 
 function project(tabs: Tab[], overrides: Partial<Project> = {}): Project {
@@ -67,7 +67,6 @@ function project(tabs: Tab[], overrides: Partial<Project> = {}): Project {
     id: 'p1',
     name: 'work',
     path: '/work',
-    pinned: false,
     tabs,
     ...overrides,
   }

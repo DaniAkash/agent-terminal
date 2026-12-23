@@ -35,8 +35,7 @@ export type SwitcherItem =
 /**
  * The list behind whichever view is showing.
  *
- * Workspaces draws the tree the sidebar draws: pinned workspaces first,
- * a header per workspace, sessions under it, and a collapsed workspace
+ * Workspaces draws the tree the sidebar draws: a header per workspace, sessions under it, and a collapsed workspace
  * contributing only its header. Recent draws the flat recency list.
  *
  * Neither view invents an order. Both come from the shared package, so

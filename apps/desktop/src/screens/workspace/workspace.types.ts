@@ -70,7 +70,6 @@ export type Tab = {
    */
   label: string
   cmd: string
-  pinned: boolean
   lastCwd?: string
   /** True once the user has explicitly renamed this tab via the inline editor. */
   userRenamed?: boolean
@@ -104,7 +103,6 @@ export type Project = {
   name: string
   path: string
   tabs: Tab[]
-  pinned: boolean
   /**
    * Whether the project row is expanded in the sidebar.
    * Persisted so the layout survives restarts.

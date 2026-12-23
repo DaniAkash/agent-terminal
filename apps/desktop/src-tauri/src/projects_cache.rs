@@ -185,8 +185,6 @@ pub(crate) struct StoredProject {
     name: String,
     #[serde(default)]
     path: Option<String>,
-    #[serde(default)]
-    pinned: bool,
     #[serde(default = "default_true", rename = "isExpanded")]
     is_expanded: bool,
     tabs: Vec<StoredTab>,
@@ -272,8 +270,6 @@ pub(crate) struct StoredTab {
     label: String,
     #[serde(default)]
     cmd: Option<String>,
-    #[serde(default)]
-    pinned: bool,
     #[serde(default, rename = "lastCwd")]
     last_cwd: Option<String>,
     #[serde(default, rename = "userRenamed")]
@@ -333,7 +329,7 @@ impl From<StoredProject> for ProjectSummary {
         ProjectSummary {
             name: p.name,
             path: p.path,
-            pinned: p.pinned,
+            pinned: false,
             is_expanded: p.is_expanded,
             tabs: p
                 .tabs
@@ -374,7 +370,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         full_permissions: t.full_permissions,
         cmd: t.cmd,
         last_cwd: t.last_cwd,
-        pinned: t.pinned,
+        pinned: false,
         user_renamed: t.user_renamed,
         // Filled in at read time by projects_with_spawn_status().
         is_spawned: false,
@@ -497,6 +493,33 @@ mod tests {
         assert_eq!(tab.last_cwd.as_deref(), Some("/tmp/cc"));
         // cwd defaults to last_cwd on the wire; consumers show whichever.
         assert_eq!(tab.cwd.as_deref(), Some("/tmp/cc"));
+    }
+
+    /// Pinning was removed, but a file written before that still carries the
+    /// field on projects and tabs. It must load, and nothing reports a pin.
+    #[test]
+    fn a_projects_file_written_while_pinning_existed_still_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let contents = json!({
+            "projects": [{
+                "id": "p1",
+                "name": "pinned project",
+                "pinned": true,
+                "isExpanded": true,
+                "tabs": [{ "id": "shell", "label": "shell", "pinned": true }]
+            }]
+        });
+        std::fs::write(
+            tmp.path().join("projects.json"),
+            serde_json::to_vec(&contents).unwrap(),
+        )
+        .unwrap();
+
+        let projects = ProjectsCache::load_from_disk(tmp.path()).expect("must load");
+        assert_eq!(projects[0].name, "pinned project");
+        assert!(!projects[0].pinned);
+        assert_eq!(projects[0].tabs[0].tab_id, "p1:shell");
+        assert!(!projects[0].tabs[0].pinned);
     }
 
     #[test]

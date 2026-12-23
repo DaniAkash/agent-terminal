@@ -52,11 +52,10 @@ export function toRecentRows(rows: readonly SessionRow[]): SessionRow[] {
 }
 
 /**
- * The tree, in display order: pinned workspaces first, pinned sessions
- * first inside each.
+ * The tree, in display order.
  *
- * Workspace order follows the order nodes arrive in, which is the order
- * the user arranged, so dragging a workspace in the sidebar moves it on
+ * Workspace and session order follow the order nodes arrive in, which is
+ * the order the user arranged, so dragging in the sidebar moves things on
  * the phone too.
  */
 export function groupByWorkspace(
@@ -73,26 +72,16 @@ export function groupByWorkspace(
     groups.set(node.projectId, {
       projectId: node.projectId,
       projectName: node.projectName,
-      pinned: node.projectPinned,
       expanded: node.projectExpanded,
       position: 0,
       sessions: [node],
     })
   }
 
-  const ordered = [
-    ...[...groups.values()].filter((g) => g.pinned),
-    ...[...groups.values()].filter((g) => !g.pinned),
-  ]
-
-  return ordered.map((group, index) => ({
+  return [...groups.values()].map((group, index) => ({
     ...group,
     // 1-based, matching the desktop's Cmd+N numbering.
     position: index + 1,
-    sessions: [
-      ...group.sessions.filter((s) => s.pinned),
-      ...group.sessions.filter((s) => !s.pinned),
-    ],
   }))
 }
 

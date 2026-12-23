@@ -38,17 +38,11 @@ export function SidebarWorkspaces() {
     }),
   )
 
-  const ordered = [
-    ...projects.filter((p) => p.pinned),
-    ...projects.filter((p) => !p.pinned),
-  ]
-
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
     const oldIndex = projects.findIndex((p) => p.id === active.id)
     const newIndex = projects.findIndex((p) => p.id === over.id)
-    if (projects[oldIndex]?.pinned !== projects[newIndex]?.pinned) return
     reorderProjects(oldIndex, newIndex)
   }
 
@@ -81,10 +75,10 @@ export function SidebarWorkspaces() {
           onDragEnd={handleDragEnd}
         >
           <SortableContext
-            items={ordered.map((p) => p.id)}
+            items={projects.map((p) => p.id)}
             strategy={verticalListSortingStrategy}
           >
-            {ordered.map((p) => (
+            {projects.map((p) => (
               <SidebarProjectRow key={p.id} project={p} />
             ))}
           </SortableContext>
