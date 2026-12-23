@@ -21,7 +21,8 @@ import {
  * the macOS traffic lights off the terminal, is the window's drag region,
  * offers the way back to the sidebar and names the active tab, whose label
  * opens the ⌘P switcher. With the sidebar visible its selected row names
- * the tab, so the strip is not rendered and the terminal takes the height.
+ * the tab, so only a 10px band in the terminal's colour is left, which keeps
+ * the whole top edge of the window draggable.
  */
 export function TitleStrip() {
   const sidebarVisible = useStore($sidebarVisible)
@@ -30,7 +31,14 @@ export function TitleStrip() {
   const activeTabIds = useStore($activeTabId)
   const allTabMeta = useStore($tabMeta)
 
-  if (sidebarVisible) return null
+  if (sidebarVisible) {
+    return (
+      <div
+        data-tauri-drag-region
+        className="bg-terminal h-(--h-drag-strip) shrink-0"
+      />
+    )
+  }
 
   const project = projects.find((p) => p.id === activeProjectId)
   const tab = project?.tabs.find((t) => t.id === activeTabIds[project.id])
