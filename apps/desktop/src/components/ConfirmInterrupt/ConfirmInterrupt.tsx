@@ -123,7 +123,7 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
           </AlertDialogAction>
         </AlertDialogFooter>
         {error && (
-          <p role="alert" className="text-destructive mt-3 text-sm">
+          <p role="alert" className="text-destructive text-body mt-3">
             {error}
           </p>
         )}
@@ -144,16 +144,16 @@ function WorkRow({ work }: { work: ActiveWork }) {
         }`}
       />
       <span className="min-w-0 flex-1 overflow-hidden">
-        <span className="block truncate text-xs">
+        <span className="text-label block truncate">
           {work.tabLabel}{' '}
           <span className="text-muted-foreground">{work.projectName}</span>
         </span>
-        <span className="text-muted-foreground block truncate font-mono text-[11px]">
+        <span className="text-muted-foreground text-mono-caption block truncate font-mono">
           {work.detail}
         </span>
       </span>
       {work.elapsed && (
-        <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+        <span className="text-muted-foreground text-mono-caption shrink-0 font-mono">
           {work.elapsed}
         </span>
       )}

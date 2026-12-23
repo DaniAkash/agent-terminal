@@ -1,7 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import {
@@ -130,16 +129,14 @@ export function SidebarTabItem({
                 value={tab.label}
                 onSave={handleRename}
                 onCancel={() => setRenaming(false)}
-                className="bg-surface-0 ring-ring -mx-1 h-5 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
-                style={{ fontSize: 11.5 }}
+                className="bg-surface-0 ring-ring text-mono-label -mx-1 h-5 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
               />
             ) : (
               <span
                 className={cn(
-                  'flex-1 truncate font-mono',
+                  'text-mono-label flex-1 truncate font-mono',
                   isActive && 'font-medium',
                 )}
-                style={{ fontSize: 11.5 }}
               >
                 {resolveTabLabel(tab, tabMeta?.cwd)}
               </span>
@@ -167,7 +164,7 @@ export function SidebarTabItem({
           </button>
         </PreviewCard>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-40 text-[12px]">
+      <ContextMenuContent className="w-40">
         <ContextMenuItem onClick={() => setRenaming(true)}>
           Rename
         </ContextMenuItem>
@@ -202,13 +199,11 @@ function InlineEdit({
   onSave,
   onCancel,
   className,
-  style,
 }: {
   value: string
   onSave: (v: string) => void
   onCancel: () => void
   className?: string
-  style?: React.CSSProperties
 }) {
   const [draft, setDraft] = useState(value)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -237,7 +232,6 @@ function InlineEdit({
       }}
       onClick={(e) => e.stopPropagation()}
       className={className}
-      style={style}
     />
   )
 }

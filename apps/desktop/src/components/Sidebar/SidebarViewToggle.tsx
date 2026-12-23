@@ -39,7 +39,7 @@ export function SidebarViewToggle() {
             aria-pressed={active}
             onClick={() => setSidebarView(opt.value)}
             className={cn(
-              'h-full flex-1 rounded-[3px] px-2.5 text-[10.5px] leading-none font-medium transition-colors',
+              'text-caption h-full flex-1 rounded-[3px] px-2.5 leading-none font-medium transition-colors',
               // Active pill uses --background so it sits visibly above
               // the sidebar surface AND the inset track, regardless of
               // theme. shadow-sm reinforces the raised feel.

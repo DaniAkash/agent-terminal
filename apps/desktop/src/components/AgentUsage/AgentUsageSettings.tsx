@@ -57,7 +57,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
           onChange={(enabled) => void saveAgentUsagePreferences({ enabled })}
         />
         <div className="border-border/60 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <span className="flex shrink-0 items-center gap-2 text-[12px] whitespace-nowrap">
+          <span className="text-label flex shrink-0 items-center gap-2 whitespace-nowrap">
             <Timer
               size={13}
               className="text-muted-foreground"
@@ -69,7 +69,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
             <DropdownMenuTrigger
               disabled={saving || !prefs.enabled}
               aria-label="Refresh interval"
-              className="border-input bg-popover text-popover-foreground focus-visible:ring-ring flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap outline-none focus-visible:ring-2 disabled:opacity-50"
+              className="border-input bg-popover text-popover-foreground focus-visible:ring-ring text-mono-caption flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 font-mono whitespace-nowrap outline-none focus-visible:ring-2 disabled:opacity-50"
             >
               {
                 INTERVALS.find(
@@ -96,7 +96,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
                     key={interval.value}
                     value={String(interval.value)}
                     disabled={saving || !prefs.enabled}
-                    className="px-3 py-2 text-[11px]"
+                    className="text-caption px-3 py-2"
                   >
                     {interval.label}
                   </DropdownMenuRadioItem>
@@ -108,11 +108,11 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
       </div>
       <div className="agent-usage-settings-providers">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-[13px] font-semibold">Providers</h3>
+          <h3 className="text-body font-semibold">Providers</h3>
           <Button
             variant="ghost"
             size="sm"
-            className="text-muted-foreground h-7 text-xs"
+            className="text-muted-foreground text-label h-7"
             disabled={scanning}
             onClick={async () => {
               setScanning(true)
@@ -131,7 +131,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
             {scanning ? 'Scanning…' : 'Rescan'}
           </Button>
         </div>
-        <p className="text-muted-foreground mb-3 text-xs">
+        <p className="text-muted-foreground text-label mb-3">
           {installed} installed · Detected automatically. Enable usage for the
           agents you use.
         </p>
@@ -167,7 +167,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
           ))}
         </div>
       </div>
-      <p className="agent-usage-settings-note border-border/60 text-muted-foreground border-t pt-3 text-[11px] leading-relaxed">
+      <p className="agent-usage-settings-note border-border/60 text-muted-foreground text-caption border-t pt-3 leading-relaxed">
         Usage is reported by your provider account and may include other
         devices. Credentials stay on this device and are sent only to their own
         provider. Agent Usage limits does not save credentials, read browser
@@ -195,16 +195,16 @@ function Toggle({
   return (
     <label className="flex w-full cursor-pointer items-center justify-between gap-4">
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium">{label}</span>
+        <span className="text-body block font-medium">{label}</span>
         {status && (
           <span
-            className="text-muted-foreground mt-1 block text-[11px]"
+            className="text-muted-foreground text-caption mt-1 block"
             aria-live="polite"
           >
             {status}
           </span>
         )}
-        <span className="text-muted-foreground mt-1 block text-[11px] leading-relaxed">
+        <span className="text-muted-foreground text-caption mt-1 block leading-relaxed">
           {description}
         </span>
       </span>

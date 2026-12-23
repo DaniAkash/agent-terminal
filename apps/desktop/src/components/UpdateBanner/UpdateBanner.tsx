@@ -34,8 +34,7 @@ export function UpdateBanner() {
 
   return (
     <div
-      className="border-border bg-popover pointer-events-auto absolute right-3 bottom-9 z-20 flex max-w-md items-start gap-3 rounded-md border px-3 py-2 text-xs shadow-lg"
-      style={{ fontFamily: 'var(--font-ui)' }}
+      className="border-border bg-popover text-label pointer-events-auto absolute right-3 bottom-9 z-20 flex max-w-md items-start gap-3 rounded-md border px-3 py-2 shadow-lg"
       role="status"
       aria-live="polite"
     >

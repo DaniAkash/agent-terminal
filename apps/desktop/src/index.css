@@ -4,6 +4,26 @@
 /* `dark:` follows the app's theme choice, not the OS setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* ─── Bundled fonts (Latin only) ───────────────────────────────
+   JetBrains Mono is the chrome mono everywhere. Geist only renders where
+   the system UI font is missing, which in practice means Linux. */
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+
 /* ─── Keyframes ────────────────────────────────────────────── */
 @keyframes blink {
   0%,
@@ -137,9 +157,9 @@
 
   /* Fonts */
   --font-ui:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui,
-    sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Geist Variable",
+    system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
 }
 
 /* ─── Geometry (theme independent) ─────────────────────────────

@@ -63,10 +63,10 @@ export function SidebarWorkspaces() {
     <>
       {projects.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
-          <p className="text-sidebar-fg text-[12px] opacity-60">
+          <p className="text-sidebar-fg text-label opacity-60">
             No projects yet.
           </p>
-          <p className="text-sidebar-fg text-[11px] opacity-40">
+          <p className="text-sidebar-fg text-caption opacity-40">
             Click below to add your first project.
           </p>
         </div>
@@ -91,11 +91,11 @@ export function SidebarWorkspaces() {
         type="button"
         onClick={handleAddProject}
         className={cn(
-          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 text-[12px] opacity-70 hover:opacity-100',
+          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 opacity-70 hover:opacity-100',
           FOCUS_RING_INSET,
         )}
       >
-        <span className="text-[13px] leading-none">+</span>
+        <span className="text-body leading-none">+</span>
         <span>New project</span>
       </button>
     </>

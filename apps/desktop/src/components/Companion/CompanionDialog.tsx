@@ -95,10 +95,10 @@ export function CompanionDialog() {
 
           <div className="border-border/60 mt-4 border-t pt-3">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-muted-foreground text-[11px] font-semibold tracking-[0.16em] uppercase">
-                Paired Devices
+              <h3 className="text-fg-3 text-caption font-medium">
+                Paired devices
               </h3>
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-muted-foreground text-caption">
                 {devices.length}
               </span>
             </div>
@@ -182,7 +182,7 @@ interface PairingSectionProps {
 function PairingSection({ payload, error, loading }: PairingSectionProps) {
   if (error) {
     return (
-      <div className="border-destructive/40 bg-destructive/10 text-destructive flex flex-col items-center gap-2 rounded-md border p-4 text-center text-[12px]">
+      <div className="border-destructive/40 bg-destructive/10 text-destructive text-label flex flex-col items-center gap-2 rounded-md border p-4 text-center">
         <XCircle size={20} aria-hidden="true" />
         <span>{error}</span>
       </div>
@@ -190,7 +190,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
   }
   if (loading || payload === null) {
     return (
-      <div className="text-muted-foreground flex h-[240px] items-center justify-center text-[12px]">
+      <div className="text-muted-foreground text-label flex h-[240px] items-center justify-center">
         Preparing pairing session…
       </div>
     )
@@ -202,7 +202,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
       <div className="w-full space-y-1 text-center">
-        <div className="text-muted-foreground text-[11px]">
+        <div className="text-muted-foreground text-caption">
           Fingerprint (verify matches on your phone)
         </div>
         <Fingerprint value={payload.fingerprint} />
@@ -219,7 +219,7 @@ interface DevicesListProps {
 function DevicesList({ devices, onRevoke }: DevicesListProps) {
   if (devices.length === 0) {
     return (
-      <div className="border-border/40 text-muted-foreground rounded-md border border-dashed py-6 text-center text-[12px]">
+      <div className="border-border/40 text-muted-foreground text-label rounded-md border border-dashed py-6 text-center">
         No devices paired yet.
       </div>
     )
@@ -244,10 +244,10 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
     <li className="hover:bg-hover flex items-center gap-3 rounded-md px-2 py-2">
       <Icon size={18} className="text-muted-foreground shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px] font-medium">
+        <div className="text-label truncate font-medium">
           {device.device_name}
         </div>
-        <div className="text-muted-foreground truncate text-[11px]">
+        <div className="text-muted-foreground text-caption truncate">
           {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
             device.last_seen,
           )}`}
@@ -256,7 +256,7 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
       <Button
         variant="ghost"
         size="sm"
-        className="text-destructive/80 hover:text-destructive text-[11px]"
+        className="text-destructive/80 hover:text-destructive text-caption"
         onClick={() => onRevoke(device.id)}
       >
         Revoke
@@ -269,7 +269,7 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
  * Fingerprint block matching the Android pair screen's layout: eight
  * 4-pair blocks laid out in a wrapping flex row. On the desktop's
  * `max-w-md` dialog this settles into two rows of four (matching the
- * mobile side) at `text-xs` monospace; on narrower screens flex-wrap
+ * mobile side) at `text-label` monospace; on narrower screens flex-wrap
  * folds it to more rows of two rather than truncating.
  *
  * `whitespace-nowrap` on each span keeps a single block atomic (the
@@ -284,7 +284,7 @@ function Fingerprint({ value }: { value: string }) {
     blocks.push(pairs.slice(i, i + 4).join(':'))
   }
   return (
-    <output className="text-foreground/90 mx-auto block max-w-full font-mono text-[12px] tabular-nums">
+    <output className="text-foreground/90 text-mono-label mx-auto block max-w-full font-mono tabular-nums">
       <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
         {blocks.map((block) => (
           <span key={block} className="whitespace-nowrap">

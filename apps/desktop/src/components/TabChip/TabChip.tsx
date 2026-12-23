@@ -60,7 +60,7 @@ export function TabChip({
     // DangerBadge and TabStatusIcon (8px). Invisible for surfaces that
     // opt out of DangerBadge (only one child renders, gap does not apply).
     <span className="inline-flex items-center gap-2">
-      {showDanger && visual.showDanger && <DangerBadge size={11} />}
+      {showDanger && visual.showDanger && <DangerBadge />}
       <TabStatusIcon visual={visual} size={SIZE_BY_DENSITY[density]} />
     </span>
   )

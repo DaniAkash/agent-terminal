@@ -217,7 +217,7 @@ export function PrItem({ git }: { git: GitInfo }) {
             openUrl(pr.url).catch(() => {})
           }}
           className={cn(
-            'flex cursor-pointer appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-[11px] text-inherit hover:opacity-100',
+            'text-mono-caption flex cursor-pointer appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-inherit hover:opacity-100',
             FOCUS_RING,
           )}
           style={{ opacity: 0.85 }}
@@ -239,7 +239,7 @@ export function PrItem({ git }: { git: GitInfo }) {
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[28rem]">
-          <div className="flex flex-col gap-1 font-mono text-[11px]">
+          <div className="text-mono-caption flex flex-col gap-1 font-mono">
             <div className="font-medium">{pr.title}</div>
             <div className="opacity-70">
               #{pr.number} · {stateLabel(pr)}

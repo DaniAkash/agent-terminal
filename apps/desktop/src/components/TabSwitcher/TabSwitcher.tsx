@@ -130,7 +130,7 @@ export function TabSwitcher() {
           onValueChange={setQuery}
         />
         <CommandList className="max-h-[380px] p-1.5">
-          <CommandEmpty className="py-8 text-sm opacity-60">
+          <CommandEmpty className="text-body py-8 opacity-60">
             No matching tabs.
           </CommandEmpty>
           {filtered.map((row, idx) => (
@@ -164,8 +164,7 @@ export function TabSwitcher() {
               {/* Rank — fixed-width column so digits line up across rows. */}
               <span
                 aria-hidden="true"
-                className="w-5 shrink-0 text-right font-mono tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
-                style={{ fontSize: 10.5 }}
+                className="text-mono-caption w-5 shrink-0 text-right font-mono tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
               >
                 {row.rank > 0 ? row.rank : ''}
               </span>
@@ -186,15 +185,17 @@ export function TabSwitcher() {
 
               {/* Label + meta — two lines, comfortable leading. */}
               <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2 text-[13px] leading-snug">
-                  <span className="truncate">{row.label}</span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-mono-label truncate font-mono">
+                    {row.label}
+                  </span>
                   {row.isCurrent && (
-                    <span className="shrink-0 text-[10.5px] opacity-50">
+                    <span className="text-caption shrink-0 opacity-50">
                       (current)
                     </span>
                   )}
                 </div>
-                <div className="mt-1 truncate font-mono text-[11px] leading-snug opacity-55">
+                <div className="text-mono-caption mt-1 truncate font-mono opacity-55">
                   <span className="opacity-90">{row.projectName}</span>
                   {tabMeta[row.key]?.cwd && (
                     <>

@@ -287,7 +287,7 @@ export function StatusBarRight() {
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex cursor-default appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-[11px] text-inherit',
+              'text-mono-caption flex cursor-default appearance-none items-center gap-1 rounded-xs border-0 bg-transparent p-0 font-mono text-inherit',
               FOCUS_RING,
             )}
           >

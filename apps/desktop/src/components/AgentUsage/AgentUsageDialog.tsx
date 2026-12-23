@@ -37,17 +37,14 @@ export function AgentUsageDialog({
       open={open}
       onOpenChange={(next) => $agentUsage.setKey('open', next)}
     >
-      <DialogContent
-        className="agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]"
-        style={{ fontFamily: 'var(--font-ui)' }}
-      >
+      <DialogContent className="agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
         <div className="agent-usage-header agent-usage-dialog-header">
           <DialogHeader className="flex-row items-center gap-3">
             <div>
-              <DialogTitle className="text-lg font-semibold tracking-tight">
+              <DialogTitle className="text-title">
                 Agent Usage limits
               </DialogTitle>
-              <DialogDescription className="mt-1 text-xs">
+              <DialogDescription className="text-label mt-1">
                 {view === 'settings' ? 'Settings' : 'Usage'}
               </DialogDescription>
             </div>
@@ -59,7 +56,7 @@ export function AgentUsageDialog({
                   key={tab}
                   variant={view === tab ? 'secondary' : 'ghost'}
                   size="sm"
-                  className="h-8 px-3 text-xs capitalize"
+                  className="text-label h-8 px-3 capitalize"
                   aria-pressed={view === tab}
                   onClick={() => $agentUsage.setKey('view', tab)}
                 >
@@ -70,7 +67,7 @@ export function AgentUsageDialog({
             <Button
               size="sm"
               variant="ghost"
-              className="text-muted-foreground h-8 gap-1.5 text-xs"
+              className="text-muted-foreground text-label h-8 gap-1.5"
               disabled={
                 loading ||
                 saving ||
@@ -94,7 +91,7 @@ export function AgentUsageDialog({
         {problem && (
           <div
             role="alert"
-            className="border-border/60 bg-muted/50 text-destructive shrink-0 border-b px-5 py-3 text-xs leading-relaxed"
+            className="border-border/60 bg-muted/50 text-destructive text-label shrink-0 border-b px-5 py-3 leading-relaxed"
           >
             {problem}
             {!snapshot && (
@@ -113,7 +110,7 @@ export function AgentUsageDialog({
           aria-busy={loading || saving}
         >
           {loading && (
-            <p className="text-muted-foreground py-8 text-center text-[12px]">
+            <p className="text-muted-foreground text-label py-8 text-center">
               Loading Agent Usage limits…
             </p>
           )}
@@ -127,7 +124,7 @@ export function AgentUsageDialog({
               />
             ))}
         </div>
-        <div className="border-border/60 text-muted-foreground flex shrink-0 items-center justify-between border-t px-5 py-2.5 text-[11px]">
+        <div className="border-border/60 text-muted-foreground text-caption flex shrink-0 items-center justify-between border-t px-5 py-2.5">
           <span>
             {snapshot?.preferences.providers.length ?? 0} providers selected
           </span>

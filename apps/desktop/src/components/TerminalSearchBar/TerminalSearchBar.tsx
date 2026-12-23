@@ -59,14 +59,14 @@ export function TerminalSearchBar() {
             else getActiveTerminalHandle()?.searchNext()
           }
         }}
-        className="w-48 bg-transparent text-sm outline-none"
+        className="text-body w-48 bg-transparent outline-none"
         placeholder="Find"
       />
       <button
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchPrevious()}
         className={cn(
-          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          'hover:bg-hover active:bg-pressed text-label rounded px-1',
           FOCUS_RING,
         )}
         title="Previous (⇧⏎)"
@@ -78,7 +78,7 @@ export function TerminalSearchBar() {
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchNext()}
         className={cn(
-          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          'hover:bg-hover active:bg-pressed text-label rounded px-1',
           FOCUS_RING,
         )}
         title="Next (⏎)"
@@ -93,7 +93,7 @@ export function TerminalSearchBar() {
           getActiveTerminalHandle()?.focus()
         }}
         className={cn(
-          'hover:bg-hover active:bg-pressed rounded px-1 text-xs',
+          'hover:bg-hover active:bg-pressed text-label rounded px-1',
           FOCUS_RING,
         )}
         title="Close (Esc)"

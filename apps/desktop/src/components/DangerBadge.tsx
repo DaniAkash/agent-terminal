@@ -17,16 +17,13 @@ import {
  * the rest of the app's tooltips — consistent styling and timing — instead of
  * the OS-default native `title` attribute.
  */
-export function DangerBadge({ size = 12 }: { size?: number }) {
+export function DangerBadge() {
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger
           render={
-            <span
-              className="inline-flex shrink-0 items-center justify-center leading-none"
-              style={{ fontSize: size }}
-            >
+            <span className="text-caption inline-flex shrink-0 items-center justify-center leading-none">
               🤘
             </span>
           }

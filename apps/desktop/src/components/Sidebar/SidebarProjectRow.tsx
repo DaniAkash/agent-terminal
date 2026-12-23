@@ -155,7 +155,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             <button
               type="button"
               className={cn(
-                'flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-md pr-1.5 text-left text-[12.5px] select-none',
+                'text-label flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-md pr-1.5 text-left select-none',
                 FOCUS_RING_INSET,
               )}
               onClick={() => {
@@ -175,7 +175,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   }
                 />
                 {metaHeld && projectNumber >= 1 && projectNumber <= 9 && (
-                  <span className="bg-primary text-primary-foreground absolute -top-1.5 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] leading-none font-bold">
+                  <span className="bg-primary text-primary-foreground text-caption absolute -top-2 -right-2 flex size-4 items-center justify-center rounded-full leading-none font-semibold">
                     {projectNumber}
                   </span>
                 )}
@@ -185,7 +185,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   value={project.name}
                   onSave={handleRename}
                   onCancel={() => setRenaming(false)}
-                  className="bg-surface-0 ring-ring -mx-1 h-5 flex-1 rounded-xs px-1 text-[12.5px] ring-[1.5px] outline-none"
+                  className="bg-surface-0 ring-ring text-label -mx-1 h-5 flex-1 rounded-xs px-1 ring-[1.5px] outline-none"
                 />
               ) : (
                 <span className="flex-1 truncate font-medium">
@@ -193,7 +193,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                 </span>
               )}
               {anyRunning && !isOpen && !renaming && <RunningDot />}
-              {anyDanger && !isOpen && !renaming && <DangerBadge size={11} />}
+              {anyDanger && !isOpen && !renaming && <DangerBadge />}
             </button>
 
             {/* Add-tab — proper sibling button; only fires on primary click */}
@@ -229,7 +229,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-44 text-[12px]">
+        <ContextMenuContent className="w-44">
           <ContextMenuItem onClick={() => setRenaming(true)}>
             Rename
           </ContextMenuItem>

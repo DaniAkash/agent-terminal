@@ -28,18 +28,18 @@ export function AgentUsageMeters({
           aria-hidden="true"
           className="text-muted-foreground/60 mx-auto mb-3"
         />
-        <p className="mb-1 text-[13px] font-medium">
+        <p className="text-body mb-1 font-medium">
           {snapshot.preferences.enabled
             ? 'Choose your providers'
             : 'Agent Usage limits is paused'}
         </p>
-        <p className="text-muted-foreground mb-4 text-[11px]">
+        <p className="text-muted-foreground text-caption mb-4">
           Select your providers in settings to see their limits.
         </p>
         <Button
           variant="secondary"
           size="sm"
-          className="gap-1.5 text-[11px]"
+          className="text-caption gap-1.5"
           onClick={() => $agentUsage.setKey('view', 'settings')}
         >
           Open settings <ArrowUpRight size={12} aria-hidden="true" />

@@ -53,9 +53,8 @@ export function AgentUsageButton() {
           }}
           className={cn(
             buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'text-muted-foreground gap-1.5 px-2 text-[11px] font-medium',
+            'text-muted-foreground text-caption gap-1.5 px-2 font-medium',
           )}
-          style={{ fontFamily: 'var(--font-ui)' }}
           aria-label={`Open Agent Usage limits · ${label}`}
         >
           <Gauge size={14} aria-hidden="true" className="shrink-0" />

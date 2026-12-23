@@ -59,13 +59,10 @@ export function ThemeToggle() {
             {...triggerProps}
             className={cn(
               buttonVariants({ variant: 'ghost', size: 'sm' }),
-              'group text-muted-foreground gap-1.5 px-2.5 text-[11px] font-medium',
+              'group text-muted-foreground text-caption gap-1.5 px-2.5 font-medium',
               triggerProps.className,
             )}
-            style={{
-              fontFamily: 'var(--font-ui)',
-              ...(triggerProps.style ?? {}),
-            }}
+            style={triggerProps.style}
             aria-label="Theme settings"
           >
             <CurrentIcon size={14} aria-hidden="true" className="shrink-0" />
@@ -86,10 +83,9 @@ export function ThemeToggle() {
         side="bottom"
         sideOffset={8}
         className="min-w-32 p-0.5"
-        style={{ fontFamily: 'var(--font-ui)' }}
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-1.5 pt-1 pb-0.5 text-[9px] leading-none font-semibold tracking-[0.16em] uppercase">
+          <DropdownMenuLabel className="text-caption px-1.5 pt-1 pb-0.5 font-medium">
             Theme
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -100,7 +96,7 @@ export function ThemeToggle() {
               <DropdownMenuItem
                 key={option.value}
                 onClick={() => setTheme(option.value)}
-                className="w-full justify-between gap-2 py-0.5 pr-1.5 text-[11px]"
+                className="w-full justify-between gap-2 pr-1.5"
               >
                 <span className="flex items-center gap-1.5">
                   <Icon aria-hidden="true" size={12} className="shrink-0" />

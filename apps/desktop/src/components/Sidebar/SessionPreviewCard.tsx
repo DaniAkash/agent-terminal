@@ -42,11 +42,8 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
   const agent = node.visual.kind === 'agent' ? node.visual : null
 
   return (
-    <div
-      className="flex flex-col gap-1.5"
-      style={{ fontFamily: 'var(--font-ui)' }}
-    >
-      <p className="text-fg-3 truncate px-1 text-[10px] font-medium tracking-wide uppercase">
+    <div className="flex flex-col gap-1.5">
+      <p className="text-fg-3 text-caption truncate px-1 font-medium">
         {node.projectName}
       </p>
 
@@ -55,13 +52,15 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
           <TabStatusIcon visual={node.visual} size={14} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-popover-foreground truncate font-mono text-[12px] font-medium">
+          <p className="text-popover-foreground text-mono-label truncate font-mono font-medium">
             {node.label}
           </p>
           {cwd !== undefined && (
-            <p className="text-fg-3 truncate font-mono text-[11px]">{cwd}</p>
+            <p className="text-fg-3 text-mono-caption truncate font-mono">
+              {cwd}
+            </p>
           )}
-          <p className="text-sidebar-fg truncate text-[11px]">
+          <p className="text-sidebar-fg text-caption truncate">
             {previewStatus(node.visual, node.report)}
           </p>
         </div>
@@ -73,7 +72,7 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
             <ChildRow key={child.id} parent={agent} child={child} now={now} />
           ))}
           {overflow > 0 && (
-            <p className="text-fg-3 text-[11px]">+{overflow} more</p>
+            <p className="text-fg-3 text-caption">+{overflow} more</p>
           )}
         </div>
       )}
@@ -97,10 +96,10 @@ function ChildRow({
         <TabStatusIcon visual={childVisual(parent, child)} size={11} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-popover-foreground truncate text-[11px]">
+        <p className="text-popover-foreground text-caption truncate">
           {childLabel(child)}
         </p>
-        <p className="text-fg-3 truncate text-[11px]">
+        <p className="text-fg-3 text-caption truncate">
           {childStatus(child, formatRelativeTime(now, child.updatedAt))}
         </p>
       </div>

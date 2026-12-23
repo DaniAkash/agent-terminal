@@ -78,7 +78,7 @@ export function UpdateDialog() {
 
         {state.kind === 'available' && state.notes && (
           <div className="-mx-1 mt-3.5 min-h-0 flex-1 overflow-y-auto px-1">
-            <p className="border-border bg-card/40 text-muted-foreground rounded-md border px-2.5 py-2 text-xs whitespace-pre-line">
+            <p className="border-border bg-card/40 text-muted-foreground text-label rounded-md border px-2.5 py-2 whitespace-pre-line">
               {state.notes}
             </p>
           </div>

@@ -39,7 +39,7 @@ export function AgentUsageHover({
           <ProviderGauge key={provider.id} provider={provider} />
         ))
       ) : (
-        <p className="text-muted-foreground col-span-full px-3 py-2 text-xs">
+        <p className="text-muted-foreground text-label col-span-full px-3 py-2">
           {snapshot ? 'No providers · Click to configure' : 'Loading…'}
         </p>
       )}
@@ -142,7 +142,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
             : STATUS_LABEL[provider.status]}
         </text>
       </svg>
-      <figcaption className="truncate text-[11px] font-medium">
+      <figcaption className="text-caption truncate font-medium">
         {provider.id === 'claude-code' ? 'Claude' : provider.name}
       </figcaption>
     </figure>
