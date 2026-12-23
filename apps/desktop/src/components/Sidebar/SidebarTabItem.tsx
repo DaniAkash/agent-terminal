@@ -2,7 +2,9 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
+import { DangerBadge } from '@/components/DangerBadge'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
+import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
 import {
   type SessionProject,
   sessionNode,
@@ -13,6 +15,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { PreviewCard } from '@/components/ui/preview-card'
@@ -83,6 +86,13 @@ export function SidebarTabItem({
     requestCloseTab(projectId, tab.id)
   }
 
+  // The 16px slot pinning used to take, so every label starts in one column.
+  const icon = (
+    <span className="flex w-4 shrink-0 items-center justify-center">
+      <TabChip tabId={tabKey} density="compact" active={isActive} />
+    </span>
+  )
+
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block">
@@ -101,67 +111,54 @@ export function SidebarTabItem({
             />
           }
         >
-          <button
-            type="button"
+          <div
             className={cn(
-              'active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-sm pr-2 pl-[20px] text-left',
+              'group active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
-              FOCUS_RING_INSET,
             )}
-            onClick={() => navigateToTab(projectId, tab.id)}
-            onDoubleClick={() => {
-              if (!renaming) setRenaming(true)
-            }}
           >
             {isActive && (
               <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-xs" />
             )}
 
-            {/* Keeps the label in line with the project name above it.
-                Hidden during inline rename so the input gets the width. */}
-            {!renaming && <span className="w-4 shrink-0" />}
-
-            {/* Label / rename input */}
             {renaming ? (
-              <InlineEdit
-                value={tab.label}
-                onSave={handleRename}
-                onCancel={() => setRenaming(false)}
-                className="bg-surface-0 ring-ring text-mono-label -mx-1 h-5 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
-              />
+              <div className="flex h-full min-w-0 flex-1 items-center gap-2 pr-1 pl-[20px]">
+                {icon}
+                <InlineEdit
+                  value={tab.label}
+                  onSave={handleRename}
+                  onCancel={() => setRenaming(false)}
+                  className="bg-surface-0 ring-ring text-mono-label -mx-1 h-5 min-w-0 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
+                />
+              </div>
             ) : (
-              <span
-                className={cn(
-                  'text-mono-label flex-1 truncate font-mono',
-                  isActive && 'font-medium',
-                )}
-              >
-                {resolveTabLabel(tab, tabMeta?.cwd)}
-              </span>
+              <>
+                <button
+                  type="button"
+                  className={cn(
+                    'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm pr-1 pl-[20px] text-left',
+                    FOCUS_RING_INSET,
+                  )}
+                  onClick={() => navigateToTab(projectId, tab.id)}
+                  onDoubleClick={() => setRenaming(true)}
+                >
+                  {icon}
+                  <span
+                    className={cn(
+                      'text-mono-label min-w-0 flex-1 truncate font-mono',
+                      isActive && 'font-medium',
+                    )}
+                  >
+                    {resolveTabLabel(tab, tabMeta?.cwd)}
+                  </span>
+                  {node.visual.showDanger && <DangerBadge />}
+                </button>
+                <SidebarTabClose active={isActive} onClose={handleClose} />
+              </>
             )}
-
-            {/*
-             * Right-side indicators, delegated to TabChip. The sidebar
-             * opts in to the DangerBadge (this is the trust surface);
-             * other surfaces omit it by default.
-             *
-             * Recency information (which tabs the user was just in) is
-             * now exclusively a Cmd+P concern. Earlier we surfaced 1..10
-             * rank digits here for ambient awareness; daily-use feedback
-             * found them distracting more than helpful. The header pill
-             * advertises the Cmd+P chord; the palette does the recall.
-             */}
-            {!renaming && (
-              <TabChip
-                tabId={tabKey}
-                density="compact"
-                showDanger
-                active={isActive}
-              />
-            )}
-          </button>
+          </div>
         </PreviewCard>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-40">
@@ -184,6 +181,8 @@ export function SidebarTabItem({
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" onClick={handleClose}>
           Close tab
+          {/* ⌘W closes the active tab, so the hint is only true on its row. */}
+          {isActive && <ContextMenuShortcut>⌘W</ContextMenuShortcut>}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

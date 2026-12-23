@@ -10,7 +10,7 @@ import {
 /* ---------------------------------------------------------------------------
  * SidebarViewToggle — segmented Workspaces / Recent switch.
  *
- * Two-option toggle rendered inline in the sidebar header. We don't reach
+ * Two-option toggle on its own row under the sidebar header. We don't reach
  * for shadcn Tabs here: adding a full Radix Tabs primitive for two
  * buttons that don't own their own panel content would be more code and
  * more indirection than the direct segmented control. The actual panel
@@ -25,7 +25,7 @@ const OPTIONS: Array<{ value: SidebarView; label: string }> = [
 export function SidebarViewToggle() {
   const current = useStore($sidebarView)
   return (
-    <div className="border-sidebar-border bg-sidebar-active flex h-[24px] max-w-full items-center gap-0.5 rounded-sm border p-0.5">
+    <div className="border-sidebar-border bg-sidebar-active flex h-6 w-full items-center gap-0.5 rounded-sm border p-0.5">
       {/* No ARIA grouping: each button is self-labelled ("Workspaces" /
           "Recent") and carries its own aria-pressed state, which is what
           a screen reader needs. Adding a group role would just repeat
@@ -39,7 +39,7 @@ export function SidebarViewToggle() {
             aria-pressed={active}
             onClick={() => setSidebarView(opt.value)}
             className={cn(
-              'text-caption h-full flex-1 rounded-xs px-2.5 leading-none font-medium transition-colors duration-(--dur-fast) ease-(--ease-standard)',
+              'text-label h-full flex-1 rounded-xs px-2.5 leading-none font-medium transition-colors duration-(--dur-fast) ease-(--ease-standard)',
               // Active pill uses --background so it sits visibly above
               // the sidebar surface AND the inset track, regardless of
               // theme. shadow-sm reinforces the raised feel.

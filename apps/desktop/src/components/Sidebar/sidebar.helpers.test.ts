@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { groupByWorkspace, orderByRecency } from '@agent-terminal/core-ui'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
 import type { Project } from '@/screens/workspace/workspace.types'
-import { toSessionNodes } from './sidebar.helpers'
+import { projectSignals, toSessionNodes } from './sidebar.helpers'
 
 const NOW = 1_700_000_000_000
 
@@ -107,5 +107,65 @@ describe('the desktop adapter feeding the shared rules', () => {
     const groups = groupByWorkspace(nodes())
     const browseros = groups.find((g) => g.projectName === 'browseros')
     expect(browseros?.sessions.map((s) => s.tabId)).toEqual(['claude', 'shell'])
+  })
+})
+
+describe('projectSignals', () => {
+  const project = projects[0] as Project
+
+  test('reports nothing for tabs with no runtime state yet', () => {
+    expect(projectSignals(project, {})).toEqual({
+      awaiting: false,
+      running: false,
+      danger: false,
+    })
+  })
+
+  test('an agent waiting on an answer marks the project as waiting', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:claude': {
+        status: 'running',
+        type: 'agent',
+        agentState: 'awaiting',
+      },
+    }
+    expect(projectSignals(project, tabMeta)).toEqual({
+      awaiting: true,
+      running: true,
+      danger: false,
+    })
+  })
+
+  test('an agent mid-turn is running but not waiting', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:claude': {
+        status: 'running',
+        type: 'agent',
+        agentState: 'in-progress',
+      },
+    }
+    expect(projectSignals(project, tabMeta).awaiting).toBe(false)
+  })
+
+  test('full permissions on any agent tab marks the project', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:shell': {
+        status: 'running',
+        type: 'agent',
+        agentCmd: 'claude --dangerously-skip-permissions',
+      },
+    }
+    expect(projectSignals(project, tabMeta).danger).toBe(true)
+  })
+
+  test('ignores tabs that belong to another project', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p2:dev': { status: 'running', type: 'agent', agentState: 'awaiting' },
+    }
+    expect(projectSignals(project, tabMeta)).toEqual({
+      awaiting: false,
+      running: false,
+      danger: false,
+    })
   })
 })

@@ -1,11 +1,12 @@
 import {
   type AgentReport,
   deriveTabVisual,
+  hasDangerFlag,
   makeTabKey,
   resolveTabLabel,
   type SessionNode,
 } from '@agent-terminal/core-ui'
-import { tabVisualInput } from '@/components/agent.helpers'
+import { tabVisualInput, tabWireState } from '@/components/agent.helpers'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
@@ -109,4 +110,38 @@ export function sessionNode(args: {
     cwd: meta?.cwd,
     report: agentReport(meta),
   }
+}
+
+/** What a collapsed project row summarises about the tabs it hides. */
+export type ProjectSignals = {
+  awaiting: boolean
+  running: boolean
+  danger: boolean
+}
+
+/**
+ * The aggregate a collapsed project row shows in place of its tabs.
+ *
+ * `awaiting` goes through the same wire state the tab's own glyph and the
+ * phone use, so the row never claims a question the tab icon does not show.
+ */
+export function projectSignals(
+  project: Pick<Project, 'id' | 'tabs'>,
+  tabMeta: Record<string, TabMeta>,
+): ProjectSignals {
+  const signals: ProjectSignals = {
+    awaiting: false,
+    running: false,
+    danger: false,
+  }
+  for (const tab of project.tabs) {
+    const meta = tabMeta[makeTabKey(project.id, tab.id)]
+    if (!meta) continue
+    if (tabWireState(meta) === 'awaiting') signals.awaiting = true
+    if (meta.status === 'running') signals.running = true
+    if (meta.type === 'agent' && hasDangerFlag(meta.agentCmd)) {
+      signals.danger = true
+    }
+  }
+  return signals
 }

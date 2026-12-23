@@ -1,4 +1,3 @@
-import { hasDangerFlag } from '@agent-terminal/core-ui'
 import {
   closestCenter,
   DndContext,
@@ -21,10 +20,15 @@ import { Hint } from '@/components/Hint'
 import { RunningDot } from '@/components/RunningDot'
 import { SidebarTabItem } from '@/components/Sidebar/SidebarTabItem'
 import {
+  type ProjectSignals,
+  projectSignals,
+} from '@/components/Sidebar/sidebar.helpers'
+import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
 import { ROW_HEIGHT } from '@/constants/layout'
@@ -45,7 +49,6 @@ import {
   toggleExpanded,
 } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 export function SidebarProjectRow({ project }: { project: Project }) {
@@ -74,13 +77,8 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   const tabSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   )
-  const anyRunning = project.tabs.some(
-    (t) => allTabMeta[makeTabKey(project.id, t.id)]?.status === 'running',
-  )
-  const anyDanger = project.tabs.some((t) => {
-    const meta = allTabMeta[makeTabKey(project.id, t.id)]
-    return meta?.type === 'agent' && hasDangerFlag(meta.agentCmd)
-  })
+  const signals = projectSignals(project, allTabMeta)
+  const showSignals = !isOpen && !renaming
 
   function handleTabDragEnd(event: DragEndEvent) {
     const { active, over } = event
@@ -123,9 +121,12 @@ export function SidebarProjectRow({ project }: { project: Project }) {
           <div
             className={cn(
               'active:bg-pressed mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm',
-              isActive
-                ? 'bg-sidebar-active text-sidebar-fg-strong'
-                : 'text-sidebar-fg hover:bg-sidebar-hover',
+              isActive ? 'text-sidebar-fg-strong' : 'text-sidebar-fg',
+              // The active tab row carries the selection; a collapsed project
+              // hides that row, so the project takes the fill instead.
+              isActive && !isOpen
+                ? 'bg-sidebar-active'
+                : 'hover:bg-sidebar-hover',
             )}
           >
             {/* Chevron — controls expand/collapse only; separate from the
@@ -156,7 +157,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             <button
               type="button"
               className={cn(
-                'text-label flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-sm pr-1.5 text-left select-none',
+                'text-label flex h-full min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-sm pr-1.5 text-left select-none',
                 FOCUS_RING_INSET,
               )}
               onClick={() => {
@@ -186,15 +187,16 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   value={project.name}
                   onSave={handleRename}
                   onCancel={() => setRenaming(false)}
-                  className="bg-surface-0 ring-ring text-label -mx-1 h-5 flex-1 rounded-xs px-1 ring-[1.5px] outline-none"
+                  className="bg-surface-0 ring-ring text-label -mx-1 h-5 min-w-0 flex-1 rounded-xs px-1 ring-[1.5px] outline-none"
                 />
               ) : (
-                <span className="flex-1 truncate font-medium">
-                  {project.name}
-                </span>
+                <Hint label={project.name} onlyWhenClipped>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {project.name}
+                  </span>
+                </Hint>
               )}
-              {anyRunning && !isOpen && !renaming && <RunningDot />}
-              {anyDanger && !isOpen && !renaming && <DangerBadge />}
+              {showSignals && <CollapsedSignals signals={signals} />}
             </button>
 
             {isOpen && !renaming && (
@@ -219,6 +221,11 @@ export function SidebarProjectRow({ project }: { project: Project }) {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-44">
+          <ContextMenuItem onClick={handleAddTab}>
+            New tab
+            {/* ⌘T opens a tab in the active project only. */}
+            {isActive && <ContextMenuShortcut>⌘T</ContextMenuShortcut>}
+          </ContextMenuItem>
           <ContextMenuItem onClick={() => setRenaming(true)}>
             Rename
           </ContextMenuItem>
@@ -310,5 +317,37 @@ function InlineEdit({
       onClick={(e) => e.stopPropagation()}
       className={className}
     />
+  )
+}
+
+/* ---------------------------------------------------------------------------
+ * CollapsedSignals: what a collapsed project's hidden tabs are doing, in the
+ * approved order of waiting, running, full permissions.
+ * -------------------------------------------------------------------------*/
+
+function CollapsedSignals({ signals }: { signals: ProjectSignals }) {
+  return (
+    <>
+      {signals.awaiting && <AwaitingDot />}
+      {signals.running && <RunningDot />}
+      {signals.danger && <DangerBadge />}
+    </>
+  )
+}
+
+/* ---------------------------------------------------------------------------
+ * AwaitingDot: a collapsed project hides a tab that is waiting on the user.
+ * It breathes like the agent glyph's own awaiting badge.
+ * -------------------------------------------------------------------------*/
+
+function AwaitingDot() {
+  return (
+    <Hint label="A tab is waiting on you">
+      <span
+        role="img"
+        aria-label="A tab is waiting on you"
+        className="bg-status-awaiting size-1.5 shrink-0 animate-[agent-breathe_1.8s_ease-in-out_infinite] rounded-full motion-reduce:animate-none"
+      />
+    </Hint>
   )
 }
