@@ -51,5 +51,5 @@ export function TabStatusIcon({
     )
   }
 
-  return <span className="bg-fg-3 h-1.5 w-1.5 shrink-0 rounded-full" />
+  return <span className="bg-status-idle h-1.5 w-1.5 shrink-0 rounded-full" />
 }

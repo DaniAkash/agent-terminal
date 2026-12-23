@@ -132,6 +132,7 @@
   --color-status-awaiting-text: var(--status-awaiting-text);
   --color-status-error: var(--status-error);
   --color-status-error-text: var(--status-error-text);
+  --color-status-idle: var(--status-idle);
   --color-status-warning: var(--status-warning);
   --color-status-warning-text: var(--status-warning-text);
 
@@ -214,6 +215,10 @@
   --status-awaiting-text: #965800;
   --status-error: #c23648;
   --status-error-text: #b8323f;
+  /* A step lighter than running at about 3.2:1, so idle reads as quieter
+     by lightness and not by hue alone. An explicit value, because the
+     minifier collapses a currentColor mix to plain currentColor. */
+  --status-idle: rgba(20, 22, 25, 0.48);
   --status-warning: var(--status-awaiting);
   --status-warning-text: var(--status-awaiting-text);
 
@@ -315,6 +320,7 @@
   --status-awaiting-text: #e0af68;
   --status-error: #f7768e;
   --status-error-text: #f7768e;
+  --status-idle: rgba(230, 232, 235, 0.39);
 
   /* Window */
   --window-border: rgba(255, 255, 255, 0.08);
@@ -363,6 +369,7 @@
     --hover: rgba(230, 232, 235, 0.05);
     --selected: rgba(230, 232, 235, 0.09);
     --pressed: rgba(230, 232, 235, 0.12);
+    --status-idle: rgba(230, 232, 235, 0.39);
     --window-border: rgba(255, 255, 255, 0.08);
     --elevation-popover:
       0 0 0 1px var(--window-border), 0 12px 32px rgba(0, 0, 0, 0.5);
