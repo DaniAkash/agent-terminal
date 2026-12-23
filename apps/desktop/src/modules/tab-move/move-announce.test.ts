@@ -13,6 +13,10 @@ import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabMoveAnnouncement } from '@/modules/stores/$tabMoveAnnouncement'
 import {
+  type DropTarget,
+  landingFor,
+} from '@/modules/tab-move/drop-target.helpers'
+import {
   moveTabAndAnnounce,
   targetAnnouncement,
 } from '@/modules/tab-move/move-announce'
@@ -84,5 +88,64 @@ describe('moveTabAndAnnounce', () => {
       null,
     )
     expect($tabMoveAnnouncement.get()).toBeNull()
+  })
+})
+
+describe('a drop names the place the moved tab ends at', () => {
+  const three: Project[] = [
+    { id: 'a', name: 'Aye', path: '', tabs: tabs('one', 'two', 'three') },
+    { id: 'b', name: 'Bee', path: '', tabs: tabs('x', 'y') },
+  ]
+
+  /** The path a drag takes on drop: the target's landing, then the move. */
+  function drop(projectId: string, tabId: string, target: DropTarget) {
+    $projects.set(three)
+    const dragged = { projectId, tabId }
+    const landing = landingFor($projects.get(), dragged, target)
+    if (landing)
+      moveTabAndAnnounce(dragged, landing.toProjectId, landing.toIndex)
+    return $tabMoveAnnouncement.get()?.text
+  }
+
+  const line = (
+    projectId: string,
+    tabId: string,
+    edge: 'before' | 'after',
+  ): DropTarget => ({ kind: 'line', projectId, tabId, edge })
+
+  test('last to first within a project', () => {
+    expect(drop('a', 'three', line('a', 'one', 'before'))).toBe(
+      'Moved three to Aye, position 1 of 3',
+    )
+  })
+
+  test('first to last within a project', () => {
+    expect(drop('a', 'one', line('a', 'three', 'after'))).toBe(
+      'Moved one to Aye, position 3 of 3',
+    )
+  })
+
+  test('first to the middle within a project', () => {
+    expect(drop('a', 'one', line('a', 'two', 'after'))).toBe(
+      'Moved one to Aye, position 2 of 3',
+    )
+  })
+
+  test('to the top of another project', () => {
+    expect(drop('a', 'three', line('b', 'x', 'before'))).toBe(
+      'Moved three to Bee, position 1 of 3',
+    )
+  })
+
+  test('to the bottom of another project', () => {
+    expect(drop('a', 'one', line('b', 'y', 'after'))).toBe(
+      'Moved one to Bee, position 3 of 3',
+    )
+  })
+
+  test('onto another project row, at its end', () => {
+    expect(drop('a', 'two', { kind: 'project', projectId: 'b' })).toBe(
+      'Moved two to Bee, position 3 of 3',
+    )
   })
 })

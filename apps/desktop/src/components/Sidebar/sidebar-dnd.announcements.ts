@@ -35,12 +35,18 @@ export const PROJECT_ANNOUNCEMENTS: Announcements = {
       ? projectPositionCopy(project.name, at.position, at.total)
       : undefined
   },
+  // dnd-kit runs DndContext's onDragEnd, which reorders the store, before it
+  // asks for this text, so the moved project's own index is where it landed.
   onDragEnd: ({ active, over }) => {
     const project = projectNameOf(active.data)
-    const at = over ? projectNameOf(over.data) : null
-    return project && at
-      ? projectMovedCopy(project.name, at.position, at.total)
-      : undefined
+    if (!project) return undefined
+    const moved =
+      over !== null &&
+      over.id !== active.id &&
+      dragItemOf(over.data)?.type === 'project'
+    return moved
+      ? projectMovedCopy(project.name, project.position, project.total)
+      : notMovedCopy(project.name)
   },
   onDragCancel: ({ active }) => {
     const project = projectNameOf(active.data)
