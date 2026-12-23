@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { afterEach, describe, test } from 'node:test'
+import { afterEach, beforeEach, describe, test } from 'node:test'
 import { fetchGitHub } from './github'
 
 const RELEASES =
@@ -31,7 +31,20 @@ function fakeFetch(responses: (() => Response)[]) {
   return { calls, fetch: fetch as typeof globalThis.fetch }
 }
 
+const realNow = Date.now
+let now = realNow()
+
+function advanceMinutes(minutes: number) {
+  now += minutes * 60_000
+}
+
+beforeEach(() => {
+  now = realNow()
+  Date.now = () => now
+})
+
 afterEach(() => {
+  Date.now = realNow
   Reflect.deleteProperty(globalThis, 'caches')
 })
 
@@ -79,5 +92,57 @@ describe('GitHub API requests', () => {
     assert.equal(entries.size, 0)
     assert.equal((await fetchGitHub(fetch, RELEASES)).status, 200)
     assert.equal(calls.length, 2)
+  })
+
+  test('refresh the cached response after five minutes', async () => {
+    fakeCache()
+    const { calls, fetch } = fakeFetch([
+      () => Response.json([{ tag_name: 'v1' }]),
+      () => Response.json([{ tag_name: 'v2' }]),
+    ])
+    await fetchGitHub(fetch, RELEASES)
+    advanceMinutes(4)
+    assert.deepEqual(await (await fetchGitHub(fetch, RELEASES)).json(), [
+      { tag_name: 'v1' },
+    ])
+    advanceMinutes(2)
+    assert.deepEqual(await (await fetchGitHub(fetch, RELEASES)).json(), [
+      { tag_name: 'v2' },
+    ])
+    assert.equal(calls.length, 2)
+  })
+
+  test('serve the last good response when a refresh fails', async () => {
+    const entries = fakeCache()
+    const { calls, fetch } = fakeFetch([
+      () =>
+        Response.json([{ tag_name: 'v1' }], {
+          headers: { Link: '<next>; rel="next"' },
+        }),
+      () => new Response('rate limited', { status: 403 }),
+      () => {
+        throw new DOMException('timed out', 'TimeoutError')
+      },
+    ])
+    await fetchGitHub(fetch, RELEASES)
+    advanceMinutes(10)
+    const afterForbidden = await fetchGitHub(fetch, RELEASES)
+    assert.equal(afterForbidden.status, 200)
+    assert.deepEqual(await afterForbidden.json(), [{ tag_name: 'v1' }])
+    assert.equal(afterForbidden.headers.get('Link'), '<next>; rel="next"')
+    const afterTimeout = await fetchGitHub(fetch, RELEASES)
+    assert.deepEqual(await afterTimeout.json(), [{ tag_name: 'v1' }])
+    assert.equal(calls.length, 3)
+    assert.equal(entries.size, 1)
+  })
+
+  test('surface a failed request when nothing is cached', async () => {
+    fakeCache()
+    const { fetch } = fakeFetch([
+      () => {
+        throw new DOMException('timed out', 'TimeoutError')
+      },
+    ])
+    await assert.rejects(fetchGitHub(fetch, RELEASES), { name: 'TimeoutError' })
   })
 })
