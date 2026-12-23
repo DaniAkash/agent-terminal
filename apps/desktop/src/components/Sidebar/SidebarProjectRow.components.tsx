@@ -164,6 +164,46 @@ export function InlineEdit({
 }
 
 /* ---------------------------------------------------------------------------
+ * ProjectName: the project row's label, a field while renaming. Its
+ * full-name hint stays shut while anything in the sidebar is dragged.
+ * -------------------------------------------------------------------------*/
+
+export function ProjectName({
+  name,
+  renaming,
+  dragging,
+  onSave,
+  onCancel,
+}: {
+  name: string
+  renaming: boolean
+  dragging: boolean
+  onSave: (name: string) => void
+  onCancel: () => void
+}) {
+  if (renaming) {
+    return (
+      <InlineEdit
+        value={name}
+        onSave={onSave}
+        onCancel={onCancel}
+        className="bg-surface-0 ring-ring text-label -mx-1 h-5 min-w-0 flex-1 rounded-xs px-1 ring-[1.5px] outline-none"
+      />
+    )
+  }
+  const label = (
+    <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+  )
+  return dragging ? (
+    label
+  ) : (
+    <Hint label={name} onlyWhenClipped>
+      {label}
+    </Hint>
+  )
+}
+
+/* ---------------------------------------------------------------------------
  * CollapsedSignals: what a collapsed project's hidden tabs are doing, in the
  * approved order of waiting, running, full permissions.
  * -------------------------------------------------------------------------*/

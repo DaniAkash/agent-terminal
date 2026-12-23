@@ -3,6 +3,7 @@
 export const MOVE_TO_PROJECT = 'Move to project'
 export const MOVE_HERE = 'Move here'
 export const INVALID_DROP_HINT = 'Drop on a project to move the tab'
+export const INVALID_PROJECT_DROP_HINT = 'Drop between projects to reorder'
 export const STILL_STARTING_HINT = 'This tab is still starting'
 
 /** Read by screen readers when a sidebar row has focus. */
@@ -53,4 +54,16 @@ export function projectMovedCopy(
   total: number,
 ): string {
   return `Moved ${project} to position ${position} of ${total}`
+}
+
+export function projectOverCopy(
+  project: string,
+  position: number,
+  total: number,
+): string {
+  return `${project} is over position ${position} of ${total}`
+}
+
+export function notOverProjectsCopy(project: string): string {
+  return `${project} is not over the project list`
 }

@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { $tabMoveAnnouncement } from '@/modules/stores/$tabMoveAnnouncement'
 
-/** The sidebar's polite live region for moving tabs, by drag or menu. */
+/** The sidebar's polite live region for moving tabs and projects. */
 export function TabMoveAnnouncer() {
   const said = useStore($tabMoveAnnouncement)
   return (

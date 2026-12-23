@@ -3,6 +3,7 @@ import {
   type Collision,
   type CollisionDetection,
   closestCenter,
+  type DragMoveEvent,
   type DroppableContainer,
   type Modifier,
   pointerWithin,
@@ -29,17 +30,29 @@ export function dragItemOf(
 }
 
 /**
- * A tab dropped by pointer lands only on what is under the pointer, so empty
- * space reads as an invalid drop. A keyboard drag has no pointer and lands on
- * the nearest target. Projects keep the forgiving nearest-row behaviour they
- * have always had.
+ * A drop by pointer lands only on what is under the pointer, so empty space
+ * reads as an invalid drop. A keyboard drag has no pointer: a tab lands on
+ * the nearest row, and a project on the project its lifted header was moved
+ * onto. Projects differ in height, so nearest-centre would pick the wrong one
+ * past an expanded project.
  */
 export const sidebarCollisions: CollisionDetection = (args) => {
   const item = dragItemOf(args.active.data)
-  if (item?.type === 'tab' && args.pointerCoordinates) {
-    return pointerWithin(args)
-  }
+  if (item && args.pointerCoordinates) return pointerWithin(args)
+  if (item?.type === 'project') return projectUnderLifted(args)
   return closestCenter(args)
+}
+
+const projectUnderLifted: CollisionDetection = (args) => {
+  const { collisionRect, droppableContainers, droppableRects } = args
+  const middle = collisionRect.top + collisionRect.height / 2
+  const hit = droppableContainers.find((container) => {
+    const rect = droppableRects.get(container.id)
+    return rect !== undefined && middle >= rect.top && middle < rect.bottom
+  })
+  return hit
+    ? [{ id: hit.id, data: { droppableContainer: hit, value: 0 } }]
+    : closestCenter(args)
 }
 
 /**
@@ -110,15 +123,38 @@ export function moveFocusTarget(
  * its new project, as a new element, on the next frames.
  */
 export function focusMovedTab(runtimeKey: string): void {
+  focusAfterRedraw(() => {
+    const target = moveFocusTarget($projects.get(), runtimeKey)
+    if (!target) return null
+    return target.kind === 'tab'
+      ? `[data-tab-key="${CSS.escape(target.runtimeKey)}"]`
+      : projectRowSelector(target.projectId)
+  })
+}
+
+/** Put keyboard focus back on a project row after a keyboard reorder. */
+export function focusProjectRow(projectId: string): void {
+  focusAfterRedraw(() => projectRowSelector(projectId))
+}
+
+const projectRowSelector = (projectId: string) =>
+  `[data-project-id="${CSS.escape(projectId)}"]`
+
+function focusAfterRedraw(selectorOf: () => string | null): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const target = moveFocusTarget($projects.get(), runtimeKey)
-      if (!target) return
-      const selector =
-        target.kind === 'tab'
-          ? `[data-tab-key="${CSS.escape(target.runtimeKey)}"]`
-          : `[data-project-id="${CSS.escape(target.projectId)}"]`
-      document.querySelector<HTMLElement>(selector)?.focus()
+      const selector = selectorOf()
+      if (selector) document.querySelector<HTMLElement>(selector)?.focus()
     }),
   )
+}
+
+/** The pointer's height for a pointer drag; null for a keyboard drag. */
+export function pointerY({
+  activatorEvent,
+  delta,
+}: DragMoveEvent): number | null {
+  return activatorEvent && 'clientY' in activatorEvent
+    ? (activatorEvent as PointerEvent).clientY + delta.y
+    : null
 }

@@ -1,14 +1,13 @@
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
 import { ChevronRight, Folder } from 'lucide-react'
 import { useState } from 'react'
-import { Hint } from '@/components/Hint'
+import { InsertionLine } from '@/components/Sidebar/InsertionLine'
 import {
   CollapsedSignals,
-  InlineEdit,
   MoveHereHint,
   NewTabButton,
+  ProjectName,
   ProjectRowMenu,
   projectRowClass,
 } from '@/components/Sidebar/SidebarProjectRow.components'
@@ -55,9 +54,9 @@ export function SidebarProjectRow({ project }: { project: Project }) {
     setNodeRef,
     setActivatorNodeRef,
     setDropRef,
-    transform,
-    transition,
     isDragging,
+    line,
+    dragging,
   } = useProjectDnd(project.id)
 
   const signals = projectSignals(project, allTabMeta)
@@ -73,14 +72,11 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   }
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.5 : 1,
-      }}
-    >
+    // Projects do not shift aside while one is dragged: the dragged project
+    // folds into a header-high placeholder and the drop point is an insertion
+    // line, so the sortable transform is never applied.
+    <div ref={setNodeRef} className="relative">
+      {line && <InsertionLine edge={line} className="right-1.5 left-1.5" />}
       <div ref={setDropRef}>
         <ContextMenu>
           <ContextMenuTrigger className="block">
@@ -96,7 +92,12 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               ref={setActivatorNodeRef}
               {...safeAttributes}
               {...listeners}
-              className={projectRowClass({ isActive, isOpen, isDropTarget })}
+              className={cn(
+                projectRowClass({ isActive, isOpen, isDropTarget }),
+                // The slot the project was lifted from keeps its place, empty.
+                isDragging &&
+                  'border-border border border-dashed bg-transparent *:invisible hover:bg-transparent active:bg-transparent',
+              )}
             >
               {/* Chevron: controls expand/collapse only; separate from the
                 main content button to avoid nested-button invalid HTML */}
@@ -155,20 +156,13 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                     </span>
                   )}
                 </span>
-                {renaming ? (
-                  <InlineEdit
-                    value={project.name}
-                    onSave={handleRename}
-                    onCancel={() => setRenaming(false)}
-                    className="bg-surface-0 ring-ring text-label -mx-1 h-5 min-w-0 flex-1 rounded-xs px-1 ring-[1.5px] outline-none"
-                  />
-                ) : (
-                  <Hint label={project.name} onlyWhenClipped>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {project.name}
-                    </span>
-                  </Hint>
-                )}
+                <ProjectName
+                  name={project.name}
+                  renaming={renaming}
+                  dragging={dragging}
+                  onSave={handleRename}
+                  onCancel={() => setRenaming(false)}
+                />
                 {showSignals && <CollapsedSignals signals={signals} />}
                 {isDropTarget && <MoveHereHint />}
               </button>
@@ -188,8 +182,16 @@ export function SidebarProjectRow({ project }: { project: Project }) {
       </div>
 
       <div
-        className="overflow-hidden transition-[max-height] duration-(--dur-collapse) ease-[cubic-bezier(.4,.1,.2,1)]"
-        style={{ maxHeight: isOpen ? project.tabs.length * ROW_HEIGHT + 8 : 0 }}
+        className={cn(
+          'overflow-hidden transition-[max-height] duration-(--dur-collapse) ease-[cubic-bezier(.4,.1,.2,1)]',
+          // Folded at once on lift, so the placeholder is one header high
+          // before the drag measures anything; it opens again on drop.
+          isDragging && 'transition-none',
+        )}
+        style={{
+          maxHeight:
+            isOpen && !isDragging ? project.tabs.length * ROW_HEIGHT + 8 : 0,
+        }}
       >
         <SortableContext
           items={project.tabs.map((t) => tabDndId(project.id, t.id))}

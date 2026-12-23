@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
+import { InsertionLine } from '@/components/Sidebar/InsertionLine'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
 import {
@@ -119,7 +120,9 @@ export function SidebarTabItem({
           disabled={drag !== null}
           render={<div ref={setNodeRef} className="relative" />}
         >
-          {line && <InsertionLine edge={line} />}
+          {line && (
+            <InsertionLine edge={line} className="right-2 left-[25px]" />
+          )}
           <div
             ref={setActivatorNodeRef}
             data-tab-key={tabKey}
@@ -217,28 +220,6 @@ export function SidebarTabItem({
 function rowFill(pressed: boolean, selected: boolean): string {
   if (pressed) return 'bg-pressed hover:bg-pressed'
   return selected ? 'bg-sidebar-active' : 'hover:bg-sidebar-hover'
-}
-
-/* ---------------------------------------------------------------------------
- * InsertionLine: where a dragged tab would land, on one edge of this row,
- * inset to the label column, with a ring at its start.
- * -------------------------------------------------------------------------*/
-
-function InsertionLine({ edge }: { edge: 'before' | 'after' }) {
-  // Drawn inside the row so the list's collapse clipping never cuts it off
-  // at the first or last row.
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute right-2 left-[25px] z-10 h-2',
-        edge === 'before' ? 'top-0' : 'bottom-0',
-      )}
-    >
-      <span className="bg-primary absolute inset-x-0 top-[3px] left-[5px] h-0.5 rounded-xs" />
-      <span className="border-primary bg-sidebar absolute top-0 left-0 size-2 rounded-full border-2" />
-    </span>
-  )
 }
 
 /* ---------------------------------------------------------------------------
