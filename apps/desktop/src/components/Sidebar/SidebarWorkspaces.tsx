@@ -16,19 +16,8 @@ import { useStore } from '@nanostores/react'
 import { Plus } from 'lucide-react'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
-import {
-  $activeProjectId,
-  $activeTabId,
-  navigateToProject,
-  navigateToTab,
-} from '@/modules/stores/$navigation'
-import {
-  $projects,
-  addProject,
-  reorderProjects,
-} from '@/modules/stores/$projects'
-import { $tabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { openNewProject } from '@/modules/stores/$navigation'
+import { $projects, reorderProjects } from '@/modules/stores/$projects'
 import { SidebarProjectRow } from './SidebarProjectRow'
 
 export function SidebarWorkspaces() {
@@ -49,25 +38,12 @@ export function SidebarWorkspaces() {
     reorderProjects(oldIndex, newIndex)
   }
 
-  function handleAddProject() {
-    const projectId = $activeProjectId.get()
-    const tabId = $activeTabId.get()[projectId]
-    const cwd = tabId
-      ? ($tabMeta.get()[makeTabKey(projectId, tabId)]?.cwd ?? '')
-      : ''
-    const project = addProject(cwd || undefined)
-    navigateToProject(project.id)
-    navigateToTab(project.id, 'shell')
-  }
-
   return (
     <>
       {projects.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
-          <p className="text-sidebar-fg text-label opacity-60">
-            No projects yet
-          </p>
-          <p className="text-sidebar-fg text-caption opacity-40">
+        <div className="flex flex-col gap-0.5 px-4.5 pt-3 pb-1">
+          <p className="text-fg-2 text-label">No projects yet</p>
+          <p className="text-fg-3 text-caption">
             Add a project to open your first tab.
           </p>
         </div>
@@ -90,7 +66,7 @@ export function SidebarWorkspaces() {
 
       <button
         type="button"
-        onClick={handleAddProject}
+        onClick={openNewProject}
         className={cn(
           'text-fg-2 hover:bg-sidebar-hover hover:text-fg-1 active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-sm px-3',
           FOCUS_RING_INSET,

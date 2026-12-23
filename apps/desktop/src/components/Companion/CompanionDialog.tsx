@@ -191,8 +191,11 @@ interface DevicesListProps {
 function DevicesList({ devices, onRevoke }: DevicesListProps) {
   if (devices.length === 0) {
     return (
-      <div className="border-border/40 text-muted-foreground text-label rounded-md border border-dashed py-6 text-center">
-        No devices paired yet.
+      <div className="border-border/40 flex flex-col gap-0.5 rounded-md border border-dashed px-3 py-4">
+        <p className="text-fg-2 text-label">No paired devices</p>
+        <p className="text-fg-3 text-caption">
+          Scan the code above from your phone to add one.
+        </p>
       </div>
     )
   }

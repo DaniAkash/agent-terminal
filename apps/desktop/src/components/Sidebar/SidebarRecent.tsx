@@ -59,9 +59,9 @@ export function SidebarRecent() {
 
   if (rows.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
-        <p className="text-sidebar-fg text-label opacity-60">No recent tabs</p>
-        <p className="text-sidebar-fg text-caption opacity-40">
+      <div className="flex flex-col gap-0.5 px-4.5 pt-3 pb-1">
+        <p className="text-fg-2 text-label">No recent tabs</p>
+        <p className="text-fg-3 text-caption">
           Tabs you switch to show up here.
         </p>
       </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { CompanionDialog } from '@/components/Companion/CompanionDialog'
 import { ConfirmInterrupt } from '@/components/ConfirmInterrupt/ConfirmInterrupt'
+import { EmptyMain } from '@/components/EmptyMain/EmptyMain'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { StatusBar } from '@/components/StatusBar/StatusBar'
 import { TabSwitcher } from '@/components/TabSwitcher/TabSwitcher'
@@ -284,6 +285,7 @@ export function WorkspaceLayout() {
                 </div>
               )
             })}
+            <EmptyMain />
             {/* Find-in-scrollback overlay floats over the active terminal,
                 regardless of which project/tab is visible. Positioned in the
                 terminal's own box, so it always sits below the title strip. */}

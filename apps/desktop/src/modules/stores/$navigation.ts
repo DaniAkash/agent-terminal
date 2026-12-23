@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { atom } from 'nanostores'
-import { $projects, addTab } from '@/modules/stores/$projects'
+import { $projects, addProject, addTab } from '@/modules/stores/$projects'
 import { $tabMeta, updateTabMeta } from '@/modules/stores/$tabMeta'
 import { makeTabKey } from '@/screens/workspace/workspace.helpers'
-import type { Tab } from '@/screens/workspace/workspace.types'
+import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /**
  * Best-effort: clear any pending OS notification for the navigated tab.
@@ -138,4 +138,20 @@ export function initNavigation(): void {
     $activeProjectId.set(first.id)
     $activeTabId.set({ [first.id]: firstTabId })
   }
+}
+
+/**
+ * Adds a project with one shell tab and opens it. The shell starts where the
+ * active tab is, so a project made from a terminal lands in the same folder.
+ */
+export function openNewProject(): Project {
+  const projectId = $activeProjectId.get()
+  const tabId = $activeTabId.get()[projectId]
+  const cwd = tabId
+    ? ($tabMeta.get()[makeTabKey(projectId, tabId)]?.cwd ?? '')
+    : ''
+  const project = addProject(cwd || undefined)
+  navigateToProject(project.id)
+  navigateToTab(project.id, 'shell')
+  return project
 }
