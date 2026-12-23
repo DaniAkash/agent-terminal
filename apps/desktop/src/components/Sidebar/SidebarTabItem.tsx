@@ -116,6 +116,7 @@ export function SidebarTabItem({
       <ContextMenuTrigger className="block">
         <PreviewCard
           content={<SessionPreviewCard node={node} />}
+          disabled={drag !== null}
           render={<div ref={setNodeRef} className="relative" />}
         >
           {line && <InsertionLine edge={line} />}

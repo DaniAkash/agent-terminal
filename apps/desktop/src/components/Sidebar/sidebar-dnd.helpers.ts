@@ -1,6 +1,9 @@
 import {
+  type ClientRect,
+  type Collision,
   type CollisionDetection,
   closestCenter,
+  type DroppableContainer,
   type Modifier,
   pointerWithin,
 } from '@dnd-kit/core'
@@ -32,6 +35,24 @@ export const sidebarCollisions: CollisionDetection = (args) => {
     return pointerWithin(args)
   }
   return closestCenter(args)
+}
+
+/**
+ * What the drag is over as of this move. dnd-kit hands onDragMove the `over`
+ * from the render before, which a pointer drag never notices, but a keyboard
+ * drag moves once per key, so its drop target ran a key behind and the first
+ * arrow after a lift did nothing. These collisions are this move's own, and
+ * their first entry is what dnd-kit makes `over` on the next render.
+ */
+export function overOf(
+  collisions: Collision[] | null,
+): { item: DragItem | null; rect: ClientRect } | null {
+  const container = collisions?.[0]?.data?.droppableContainer as
+    | DroppableContainer
+    | undefined
+  const rect = container?.rect.current
+  if (!container || !rect) return null
+  return { item: dragItemOf(container.data), rect }
 }
 
 /** Clears the 8px insertion ring on a row's lower edge. */

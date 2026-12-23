@@ -24,6 +24,7 @@ import {
   dragItemOf,
   focusTabRow,
   ghostBelowTarget,
+  overOf,
   projectDndId,
   sidebarCollisions,
 } from '@/components/Sidebar/sidebar-dnd.helpers'
@@ -127,8 +128,8 @@ export function SidebarWorkspaces() {
   function handleDragMove(event: DragMoveEvent) {
     const current = $sidebarDrag.get()
     if (current?.kind !== 'tab') return
-    const { over } = event
-    const overItem = over ? dragItemOf(over.data) : null
+    const over = overOf(event.collisions)
+    const overItem = over?.item ?? null
     const y = dragY(event)
     const edge =
       y !== null && over

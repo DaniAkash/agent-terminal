@@ -16,11 +16,16 @@ import { type ReactElement, type ReactNode, useRef, useState } from 'react'
  *
  * A part of the trigger marked `data-preview-quiet` has a hint of its own,
  * so the card stays shut while the pointer is over it.
+ *
+ * `disabled` keeps it shut, which matters beyond looks: an open card takes
+ * Escape on its trigger and stops it there, so a keyboard drag of the row
+ * would not see it.
  */
 export function PreviewCard({
   render,
   children,
   content,
+  disabled = false,
 }: {
   /** The element the trigger's props merge onto. */
   render: ReactElement
@@ -28,14 +33,16 @@ export function PreviewCard({
   children: ReactNode
   /** What the card shows. */
   content: ReactNode
+  /** Keeps the card shut, for example while its row is dragged. */
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const overQuiet = useRef(false)
 
   return (
     <BasePreviewCard.Root
-      open={open}
-      onOpenChange={(next) => setOpen(next && !overQuiet.current)}
+      open={open && !disabled}
+      onOpenChange={(next) => setOpen(next && !overQuiet.current && !disabled)}
     >
       <BasePreviewCard.Trigger
         render={render}
