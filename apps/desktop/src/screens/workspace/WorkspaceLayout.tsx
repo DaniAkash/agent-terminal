@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { CompanionDialog } from '@/components/Companion/CompanionDialog'
 import { ConfirmInterrupt } from '@/components/ConfirmInterrupt/ConfirmInterrupt'
-import { LinuxCloseButton } from '@/components/LinuxCloseButton'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { StatusBar } from '@/components/StatusBar/StatusBar'
 import { TabSwitcher } from '@/components/TabSwitcher/TabSwitcher'
 import { TerminalSearchBar } from '@/components/TerminalSearchBar/TerminalSearchBar'
+import { TitleStrip } from '@/components/TitleStrip/TitleStrip'
 import { UpdateBanner } from '@/components/UpdateBanner/UpdateBanner'
 import { UpdateDialog } from '@/components/UpdateDialog/UpdateDialog'
 import { formatDropPayload } from '@/modules/dragDrop/dropPayload'
@@ -205,7 +205,7 @@ export function WorkspaceLayout() {
 
   // ⌘B — toggle sidebar visibility. Matches VS Code / Cursor / most
   // editors' "toggle primary side bar" chord. Same handler as the
-  // reveal button in TabBar so both paths stay in sync.
+  // sidebar header and title strip buttons so every path stays in sync.
   useHotkeys(`${Mod.Meta}+${Keys.B}`, () => toggleSidebarVisible(), hotkeyOpts)
 
   // ⌘A — select all in the active terminal
@@ -265,27 +265,30 @@ export function WorkspaceLayout() {
 
   return (
     <div className="bg-background relative flex h-screen w-screen flex-col overflow-hidden">
-      <LinuxCloseButton />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <div className="relative min-w-0 flex-1">
-          {projects.map((project) => {
-            if (!mountedProjects.has(project.id)) return null
-            return (
-              <div
-                key={project.id}
-                className="absolute inset-0 flex flex-col"
-                style={{
-                  display: project.id === activeProjectId ? 'flex' : 'none',
-                }}
-              >
-                <WorkspaceView project={project} />
-              </div>
-            )
-          })}
-          {/* Find-in-scrollback overlay floats over the active terminal,
-              regardless of which project/tab is visible. */}
-          <TerminalSearchBar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TitleStrip />
+          <div className="relative min-h-0 flex-1">
+            {projects.map((project) => {
+              if (!mountedProjects.has(project.id)) return null
+              return (
+                <div
+                  key={project.id}
+                  className="absolute inset-0 flex flex-col"
+                  style={{
+                    display: project.id === activeProjectId ? 'flex' : 'none',
+                  }}
+                >
+                  <WorkspaceView project={project} />
+                </div>
+              )
+            })}
+            {/* Find-in-scrollback overlay floats over the active terminal,
+                regardless of which project/tab is visible. Positioned in the
+                terminal's own box, so it always sits below the title strip. */}
+            <TerminalSearchBar />
+          </div>
         </div>
       </div>
       <StatusBar />

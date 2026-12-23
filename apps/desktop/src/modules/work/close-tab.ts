@@ -21,7 +21,7 @@ function closeTabNow(projectId: string, tabId: string): void {
  * Close a tab, asking first when something is running in it.
  *
  * Every close path goes through here rather than calling `removeTab`
- * directly, so the keyboard shortcut, the tab bar and the sidebar cannot
+ * directly, so the keyboard shortcut, the menus and the sidebar cannot
  * drift apart on whether they ask.
  */
 export function requestCloseTab(projectId: string, tabId: string): void {

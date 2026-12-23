@@ -53,7 +53,7 @@ export function navigateToTab(projectId: string, tabId: string): void {
 /**
  * Seeing a finished tab is acknowledging it, so the green dot goes out
  * everywhere at once rather than lingering for its remaining seconds in
- * the sidebar, the tab bar and the palette.
+ * the sidebar, the title strip and the palette.
  *
  * This sits beside `dismissNotification` because it is the same idea
  * applied to a different surface, and in the handler rather than in a

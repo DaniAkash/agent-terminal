@@ -3,7 +3,7 @@ import { AgentGlyph } from '@/components/AgentGlyph'
 import { RunningDot } from '@/components/RunningDot'
 
 /**
- * Status indicator for tab pills and sidebar rows.
+ * Status indicator for sidebar rows, the title strip and the palette.
  *
  * Every decision is already made: `visual` comes from the shared
  * package's `deriveTabVisual`, which the companion also calls, so the
@@ -31,7 +31,7 @@ export function TabStatusIcon({
   visual: TabVisual
   /**
    * Icon size in pixels for the AgentGlyph. Default 14 matches the
-   * current uniform density across sidebar / tab bar / command palette.
+   * current uniform density across sidebar / title strip / command palette.
    */
   size?: number
 }) {

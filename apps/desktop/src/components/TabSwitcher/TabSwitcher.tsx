@@ -26,6 +26,11 @@ import {
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
+import {
+  $tabSwitcherOpen,
+  setTabSwitcherOpen,
+  toggleTabSwitcher,
+} from '@/modules/stores/$tabSwitcher'
 
 /* ---------------------------------------------------------------------------
  * TabSwitcher — Cmd+P quick-switch palette.
@@ -40,17 +45,16 @@ import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
  * no cap, unlike the sidebar's 1..10 ambient badge.
  * -------------------------------------------------------------------------*/
 
-// Owns its own open state and Cmd+P hotkey so consumers (WorkspaceLayout)
-// can just render `<TabSwitcher />`. Keeps `WorkspaceLayout` short and
-// makes future call sites trivial.
+// Owns its Cmd+P hotkey so WorkspaceLayout can just render `<TabSwitcher />`.
+// The open state lives in `$tabSwitcherOpen` so other chrome can open it.
 const hotkeyOpts = { preventDefault: true, enableOnFormTags: true } as const
 
 export function TabSwitcher() {
-  const [open, setOpen] = useState(false)
+  const open = useStore($tabSwitcherOpen)
 
   // ⌘P — toggle. Matches VS Code / Cursor / Sublime quick-switcher.
   // preventDefault suppresses the webview's default print dialog.
-  useHotkeys(`${Mod.Meta}+${Keys.P}`, () => setOpen((v) => !v), hotkeyOpts)
+  useHotkeys(`${Mod.Meta}+${Keys.P}`, toggleTabSwitcher, hotkeyOpts)
 
   const projects = useStore($projects)
   const recencyTimes = useStore($tabRecencyTimes)
@@ -98,7 +102,7 @@ export function TabSwitcher() {
   )
 
   function handleSelect(row: SessionRow): void {
-    setOpen(false)
+    setTabSwitcherOpen(false)
     if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
   }
 
@@ -110,7 +114,7 @@ export function TabSwitcher() {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={setTabSwitcherOpen}
       title="Tab switcher"
       description="Jump to a recently active tab"
       // VS Code-style placement: pinned near the top. Horizontal centring

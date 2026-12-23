@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useState } from 'react'
-import { TabBar } from '@/components/TabBar/TabBar'
 import { TerminalPane } from '@/components/TerminalPane/TerminalPane'
 import { $activeProjectId, $activeTabId } from '@/modules/stores/$navigation'
 import type { Project } from '@/screens/workspace/workspace.types'
@@ -33,7 +32,6 @@ export function WorkspaceView({ project }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <TabBar project={project} />
       <div className="bg-terminal relative min-h-0 flex-1">
         {project.tabs.map((tab) => {
           if (!mounted.has(tab.id)) return null

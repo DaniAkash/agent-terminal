@@ -7,12 +7,11 @@ import { $tabMeta } from '@/modules/stores/$tabMeta'
 /**
  * Density tokens map to icon sizes. Kept named so surfaces signal intent
  * ("this is the dense sidebar variant") rather than hard-coding pixel
- * values that drift over time. All three densities are 14px today; the
+ * values that drift over time. Both densities are 14px today; the
  * indirection is deliberate so surface-specific bumps happen in one spot.
  */
 const SIZE_BY_DENSITY = {
-  compact: 14, // Sidebar list row
-  medium: 14, // Tab bar pill
+  compact: 14, // Sidebar list row and title strip
   comfortable: 14, // Command bar / TabSwitcher row
 } as const
 export type TabChipDensity = keyof typeof SIZE_BY_DENSITY

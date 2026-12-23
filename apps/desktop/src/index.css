@@ -142,11 +142,6 @@
   --color-sidebar-fg-strong: var(--sidebar-foreground-strong);
   --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-active: var(--sidebar-active);
-  --color-tab-bar: var(--tab-bar-background);
-  --color-tab-active: var(--tab-active-background);
-  --color-tab-fg: var(--tab-foreground);
-  --color-tab-fg-active: var(--tab-foreground-active);
-  --color-tab-border: var(--tab-border);
   --color-terminal: var(--terminal-background);
   --color-terminal-fg: var(--terminal-foreground);
   --color-terminal-dim: var(--terminal-dim);
@@ -236,12 +231,8 @@
   --sidebar-active: var(--selected);
   --sidebar-section-label: var(--fg-3);
 
-  /* Tab bar */
-  --tab-bar-background: var(--surface-1);
-  --tab-active-background: var(--surface-0);
-  --tab-foreground: var(--fg-2);
-  --tab-foreground-active: var(--fg-1);
-  --tab-border: rgba(0, 0, 0, 0.08);
+  /* Inputs */
+  --input-border: rgba(0, 0, 0, 0.08);
   /* Sidebar width. Default only: $sidebarWidth overwrites this on the
      document root once hydrated, so the sidebar still paints at a sane
      width during first paint. Single source of truth. */
@@ -286,7 +277,7 @@
   --muted: var(--sidebar-hover);
   --muted-foreground: var(--sidebar-foreground);
   --border: var(--window-border);
-  --input: var(--tab-border);
+  --input: var(--input-border);
   --ring: var(--primary);
 }
 
@@ -331,8 +322,8 @@
   /* Sidebar */
   --sidebar-border: rgba(255, 255, 255, 0.06);
 
-  /* Tab bar */
-  --tab-border: rgba(255, 255, 255, 0.08);
+  /* Inputs */
+  --input-border: rgba(255, 255, 255, 0.08);
 
   /* Terminal */
   --terminal-dim: rgba(230, 232, 235, 0.5);

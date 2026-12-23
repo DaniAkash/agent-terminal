@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { LinuxCloseButton } from '@/components/LinuxCloseButton'
 import { cn } from '@/lib/utils'
 import { isLinux } from '@/modules/platform'
 import { $sidebarView } from '@/modules/stores/$sidebarView'
@@ -14,7 +15,8 @@ import { SidebarWorkspaces } from './SidebarWorkspaces'
  * Sidebar: thin composer.
  *
  * A 38px header that is the window's drag region (macOS traffic lights,
- * hide button, new tab), the Projects / Recent toggle on its own row, and
+ * hide button, new tab, Linux close), the Projects / Recent toggle on its
+ * own row, and
  * a scroll-clip body that swaps between SidebarWorkspaces and SidebarRecent
  * on `$sidebarView`.
  *
@@ -41,6 +43,7 @@ export function Sidebar() {
         <SidebarRevealButton />
         <div data-tauri-drag-region className="h-full flex-1" />
         <SidebarNewTabButton />
+        <LinuxCloseButton />
       </div>
 
       <div className="border-sidebar-border flex h-7 shrink-0 items-center border-b px-2 pb-1">
