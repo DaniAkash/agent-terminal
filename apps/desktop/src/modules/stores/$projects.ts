@@ -4,9 +4,18 @@ import { pushClosedTab } from '@/modules/stores/$closedTabs'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { forgetTabRecency } from '@/modules/stores/$tabRecency'
 import {
+  freeProjectId,
+  freeTabId,
+  type MovedTab,
+  moveTabInTree,
+  type TabMove,
+} from '@/modules/tab-move/tab-move.helpers'
+import {
   dedupeLabel,
   makeTabKey,
+  placeOfRuntimeKey,
   randomSuffix,
+  runtimeKeyOf,
   slugify,
 } from '@/screens/workspace/workspace.helpers'
 import type {
@@ -41,51 +50,6 @@ export function toggleExpanded(projectId: string): void {
   persist(updated)
 }
 
-export function setProjectPinned(projectId: string, pinned: boolean): void {
-  const updated = $projects
-    .get()
-    .map((p) => (p.id === projectId ? { ...p, pinned } : p))
-  const sorted = [
-    ...updated.filter((p) => p.pinned),
-    ...updated.filter((p) => !p.pinned),
-  ]
-  $projects.set(sorted)
-  persist(sorted)
-}
-
-export function setTabPinned(
-  projectId: string,
-  tabId: string,
-  pinned: boolean,
-): void {
-  const updated = $projects.get().map((p) => {
-    if (p.id !== projectId) return p
-    const tabs = p.tabs.map((t) => (t.id === tabId ? { ...t, pinned } : t))
-    const sorted = [
-      ...tabs.filter((t) => t.pinned),
-      ...tabs.filter((t) => !t.pinned),
-    ]
-    return { ...p, tabs: sorted }
-  })
-  $projects.set(updated)
-  persist(updated)
-}
-
-export function toggleProjectPin(projectId: string): void {
-  const project = $projects.get().find((p) => p.id === projectId)
-  if (!project) return
-  setProjectPinned(projectId, !project.pinned)
-}
-
-export function toggleTabPin(projectId: string, tabId: string): void {
-  const tab = $projects
-    .get()
-    .find((p) => p.id === projectId)
-    ?.tabs.find((t) => t.id === tabId)
-  if (!tab) return
-  setTabPinned(projectId, tabId, !tab.pinned)
-}
-
 export function reorderProjects(oldIndex: number, newIndex: number): void {
   const reordered = arrayMove($projects.get(), oldIndex, newIndex)
   $projects.set(reordered)
@@ -97,16 +61,28 @@ export function reorderTabs(
   oldIndex: number,
   newIndex: number,
 ): void {
-  const updated = $projects.get().map((p) => {
-    if (p.id !== projectId) return p
-    const ordered = [
-      ...p.tabs.filter((t) => t.pinned),
-      ...p.tabs.filter((t) => !t.pinned),
-    ]
-    return { ...p, tabs: arrayMove(ordered, oldIndex, newIndex) }
-  })
+  const updated = $projects
+    .get()
+    .map((p) =>
+      p.id !== projectId
+        ? p
+        : { ...p, tabs: arrayMove(p.tabs, oldIndex, newIndex) },
+    )
   $projects.set(updated)
   persist(updated)
+}
+
+/**
+ * Move a tab to another project. Its terminal, and whatever is running in it,
+ * carries on untouched; navigation and recency are the caller's to follow
+ * (see `moveTabToProject`).
+ */
+export function moveTab(move: TabMove): MovedTab | null {
+  const moved = moveTabInTree($projects.get(), move)
+  if (!moved) return null
+  $projects.set(moved.projects)
+  persist(moved.projects)
+  return moved
 }
 
 export function removeProject(projectId: string): void {
@@ -114,14 +90,13 @@ export function removeProject(projectId: string): void {
   const project = projects.find((p) => p.id === projectId)
   if (project) {
     for (const tab of project.tabs) {
-      const tabKey = makeTabKey(projectId, tab.id)
-      IPC.closeTab(tabKey).catch(() => {})
+      IPC.closeTab(runtimeKeyOf(projectId, tab)).catch(() => {})
       // Symmetric with removeTab — otherwise the project's tabKeys
       // linger in $tabRecency / localStorage as ghosts. They'd be
       // filtered out of the palette's render but the surviving rows
       // would still see their idx-based rank shifted up (rank 1 live
       // tab appearing as rank 7 with 6 ghosts ahead of it).
-      forgetTabRecency(tabKey)
+      forgetTabRecency(makeTabKey(projectId, tab.id))
     }
   }
   const updated = projects.filter((p) => p.id !== projectId)
@@ -137,7 +112,7 @@ export function removeTab(projectId: string, tabId: string): void {
   const project = $projects.get().find((p) => p.id === projectId)
   const tab = project?.tabs.find((t) => t.id === tabId)
   if (project && tab) {
-    const meta = $tabMeta.get()[makeTabKey(projectId, tabId)]
+    const meta = $tabMeta.get()[runtimeKeyOf(projectId, tab)]
     pushClosedTab({
       projectId,
       label: tab.label,
@@ -146,7 +121,9 @@ export function removeTab(projectId: string, tabId: string): void {
     })
   }
 
-  IPC.closeTab(makeTabKey(projectId, tabId)).catch(() => {})
+  IPC.closeTab(
+    tab ? runtimeKeyOf(projectId, tab) : makeTabKey(projectId, tabId),
+  ).catch(() => {})
   // Clear recency at the source so the sidebar / palette never reference
   // a dead tabKey. The palette also defensively filters orphan entries,
   // but cleaning here keeps localStorage bounded and ranks accurate.
@@ -168,10 +145,9 @@ export function addTab(projectId: string, inheritCwd?: string): Tab | null {
   if (!project) return null
   const label = dedupeLabel(project.tabs.map((t) => t.label))
   const newTab: Tab = {
-    id: `${label}-${randomSuffix()}`,
+    id: freeTabId(projects, projectId, `${label}-${randomSuffix()}`),
     label,
     cmd: '',
-    pinned: false,
     lastCwd: inheritCwd || undefined,
   }
   const updated = projects.map((p) =>
@@ -185,19 +161,17 @@ export function addTab(projectId: string, inheritCwd?: string): Tab | null {
 export function addProject(inheritCwd?: string): Project {
   const projects = $projects.get()
   const name = `Project ${projects.length + 1}`
-  const id = `${slugify(name)}-${randomSuffix()}`
+  const id = freeProjectId(projects, slugify(name))
   const project: Project = {
     id,
     name,
     path: inheritCwd ?? '',
-    pinned: false,
     isExpanded: true,
     tabs: [
       {
         id: 'shell',
         label: 'shell',
         cmd: '',
-        pinned: false,
         lastCwd: inheritCwd || undefined,
       },
     ],
@@ -270,13 +244,10 @@ export function updateTabResume(
   tabKey: string,
   resume: ResumeRecord | null,
 ): void {
-  const [projectId, tabId] = tabKey.split(':')
-  if (!projectId || !tabId) return
   const projects = $projects.get()
-  const present = projects.some(
-    (p) => p.id === projectId && p.tabs.some((t) => t.id === tabId),
-  )
-  if (!present) return
+  const place = placeOfRuntimeKey(projects, tabKey)
+  if (!place) return
+  const { projectId, tabId } = place
   const updated = projects.map((p) => {
     if (p.id !== projectId) return p
     return {
@@ -291,8 +262,9 @@ export function updateTabResume(
 }
 
 export function updateTabCwd(tabKey: string, cwd: string): void {
-  const [projectId, tabId] = tabKey.split(':')
-  if (!projectId || !tabId) return
+  const place = placeOfRuntimeKey($projects.get(), tabKey)
+  if (!place) return
+  const { projectId, tabId } = place
   const updated = $projects.get().map((p) => {
     if (p.id !== projectId) return p
     return {

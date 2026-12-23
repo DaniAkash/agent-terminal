@@ -1,12 +1,13 @@
 import { useStore } from '@nanostores/react'
-import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
+import { Monitor, Moon, Sun } from 'lucide-react'
+import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -46,36 +47,19 @@ export function ThemeToggle() {
 
   return (
     <DropdownMenu>
-      {/* Single trigger element: a real <button>. The previous shape nested
-          a TooltipTrigger span around a DropdownMenuTrigger span (both with
-          nativeButton={false} + aria-label), giving screen readers two
-          overlapping triggers. Dropped the tooltip — the icon + chevron +
-          aria-label are self-explanatory and clicking opens the labelled
-          dropdown anyway. */}
       <DropdownMenuTrigger
         render={(triggerProps) => (
           <button
             type="button"
             {...triggerProps}
-            className={cn(
-              buttonVariants({ variant: 'ghost', size: 'sm' }),
-              'group text-muted-foreground gap-1.5 px-2.5 text-[11px] font-medium',
-              triggerProps.className,
-            )}
-            style={{
-              fontFamily: 'var(--font-ui)',
-              ...(triggerProps.style ?? {}),
-            }}
+            className={cn(STATUS_BAR_BUTTON, triggerProps.className)}
             aria-label="Theme settings"
           >
-            <CurrentIcon size={14} aria-hidden="true" className="shrink-0" />
-            <ChevronDown
+            <CurrentIcon
               size={12}
+              strokeWidth={1.5}
               aria-hidden="true"
-              className={cn(
-                'origin-center opacity-60 transition-transform duration-150',
-                'group-data-[popup-open]:rotate-180',
-              )}
+              className="shrink-0"
             />
           </button>
         )}
@@ -85,40 +69,35 @@ export function ThemeToggle() {
         align="end"
         side="bottom"
         sideOffset={8}
-        className="min-w-32 p-0.5"
-        style={{ fontFamily: 'var(--font-ui)' }}
+        className="min-w-32"
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-1.5 pt-1 pb-0.5 text-[9px] leading-none font-semibold tracking-[0.16em] uppercase">
+          <DropdownMenuLabel className="text-caption px-1.5 pt-1 pb-0.5 font-medium">
             Theme
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+        </DropdownMenuGroup>
+        <DropdownMenuRadioGroup
+          value={theme}
+          onValueChange={(value) => {
+            const next = OPTIONS.find((option) => option.value === value)
+            if (next) setTheme(next.value)
+          }}
+        >
           {OPTIONS.map((option) => {
             const Icon = option.icon
-            const checked = theme === option.value
             return (
-              <DropdownMenuItem
+              <DropdownMenuRadioItem
                 key={option.value}
-                onClick={() => setTheme(option.value)}
-                className="w-full justify-between gap-2 py-0.5 pr-1.5 text-[11px]"
+                value={option.value}
+                closeOnClick
               >
-                <span className="flex items-center gap-1.5">
-                  <Icon aria-hidden="true" size={12} className="shrink-0" />
-                  {option.label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'text-foreground/70 transition-opacity',
-                    checked ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  ✓
-                </span>
-              </DropdownMenuItem>
+                <Icon aria-hidden="true" size={14} className="shrink-0" />
+                {option.label}
+              </DropdownMenuRadioItem>
             )
           })}
-        </DropdownMenuGroup>
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

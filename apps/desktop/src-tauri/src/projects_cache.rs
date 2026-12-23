@@ -99,7 +99,7 @@ impl ProjectsCache {
             .map(|mut project| {
                 for tab in &mut project.tabs {
                     tab.is_spawned = pty
-                        .get(&tab.tab_id)
+                        .get(tab.stream_key())
                         .is_some_and(|h| h.reader_alive.load(Ordering::Acquire));
                 }
                 project
@@ -127,19 +127,48 @@ impl ProjectsCache {
     /// Same lookup, plus the path of the project the tab belongs to. The
     /// auto-spawn path needs both in one pass: the project is the fallback
     /// when the tab's own last cwd no longer exists.
-    pub fn find_tab_with_project_path(
-        &self,
-        tab_id: &str,
-    ) -> Option<(TabSummary, Option<String>)> {
+    ///
+    /// `id` is a tab's wire id or, failing that, the key its terminal runs
+    /// under. A notification names a tab by its terminal's key, and a phone
+    /// that had a tab open while it moved still holds the old id, which is
+    /// that terminal's key.
+    pub fn find_tab_with_project_path(&self, id: &str) -> Option<(TabSummary, Option<String>)> {
         let projects = self.inner.lock().expect("projects_cache lock poisoned");
-        for project in projects.iter() {
-            for tab in &project.tabs {
-                if tab.tab_id == tab_id {
-                    return Some((tab.clone(), project.path.clone()));
-                }
-            }
-        }
-        None
+        let by_wire = projects
+            .iter()
+            .flat_map(|p| p.tabs.iter().map(move |t| (t, p)))
+            .find(|(tab, _)| tab.tab_id == id);
+        let found = by_wire.or_else(|| {
+            projects
+                .iter()
+                .flat_map(|p| p.tabs.iter().map(move |t| (t, p)))
+                .find(|(tab, _)| tab.stream_key() == id)
+        });
+        found.map(|(tab, project)| (tab.clone(), project.path.clone()))
+    }
+
+    /// The key of the terminal a client means by `id`: the terminal behind
+    /// the tab with that wire id, or `id` itself when no tab has it, which is
+    /// every tab that has not moved since its terminal started.
+    pub fn stream_key_for(&self, id: &str) -> String {
+        self.find_tab_with_project_path(id)
+            .map(|(tab, _)| tab.stream_key().to_string())
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    /// Where the tab whose terminal runs under `stream_key` is now. The key
+    /// names the project the terminal started in, which a moved tab has left.
+    pub fn place_of_stream(&self, stream_key: &str) -> Option<TabPlace> {
+        let projects = self.inner.lock().expect("projects_cache lock poisoned");
+        projects.iter().find_map(|project| {
+            let tab = project.tabs.iter().find(|t| t.stream_key() == stream_key)?;
+            let prefix = format!("{}:", project.project_id);
+            Some(TabPlace {
+                project_id: project.project_id.clone(),
+                project_name: project.name.clone(),
+                tab_id: tab.tab_id.strip_prefix(&prefix).unwrap_or(&tab.tab_id).to_string(),
+            })
+        })
     }
 
     pub fn subscribe_changes(&self) -> watch::Receiver<u64> {
@@ -159,6 +188,14 @@ impl ProjectsCache {
         let stored: StoredProjectsFile = serde_json::from_slice(&bytes).ok()?;
         Some(stored.projects.into_iter().map(Into::into).collect())
     }
+}
+
+/// A tab's current place: its project and its id within that project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabPlace {
+    pub project_id: String,
+    pub project_name: String,
+    pub tab_id: String,
 }
 
 impl Default for ProjectsCache {
@@ -185,8 +222,6 @@ pub(crate) struct StoredProject {
     name: String,
     #[serde(default)]
     path: Option<String>,
-    #[serde(default)]
-    pinned: bool,
     #[serde(default = "default_true", rename = "isExpanded")]
     is_expanded: bool,
     tabs: Vec<StoredTab>,
@@ -272,8 +307,6 @@ pub(crate) struct StoredTab {
     label: String,
     #[serde(default)]
     cmd: Option<String>,
-    #[serde(default)]
-    pinned: bool,
     #[serde(default, rename = "lastCwd")]
     last_cwd: Option<String>,
     #[serde(default, rename = "userRenamed")]
@@ -314,6 +347,11 @@ pub(crate) struct StoredTab {
     /// Absent on a tab that has only ever been a shell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resume: Option<ResumeRecord>,
+    /// Renderer-only: the key the tab's terminal runs under, sent only for a
+    /// tab moved since its terminal started. Never on disk, since every
+    /// terminal starts again under its tab's current place.
+    #[serde(default, rename = "runtimeKey", skip_serializing_if = "Option::is_none")]
+    runtime_key: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -333,7 +371,7 @@ impl From<StoredProject> for ProjectSummary {
         ProjectSummary {
             name: p.name,
             path: p.path,
-            pinned: p.pinned,
+            pinned: false,
             is_expanded: p.is_expanded,
             tabs: p
                 .tabs
@@ -374,7 +412,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         full_permissions: t.full_permissions,
         cmd: t.cmd,
         last_cwd: t.last_cwd,
-        pinned: t.pinned,
+        pinned: false,
         user_renamed: t.user_renamed,
         // Filled in at read time by projects_with_spawn_status().
         is_spawned: false,
@@ -389,6 +427,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_progress: t.agent_progress,
         agent_children: t.agent_children,
         will_resume: t.resume.as_ref().map(crate::agents::restore::may_restart),
+        runtime_key: t.runtime_key,
     }
 }
 
@@ -497,6 +536,33 @@ mod tests {
         assert_eq!(tab.last_cwd.as_deref(), Some("/tmp/cc"));
         // cwd defaults to last_cwd on the wire; consumers show whichever.
         assert_eq!(tab.cwd.as_deref(), Some("/tmp/cc"));
+    }
+
+    /// Pinning was removed, but a file written before that still carries the
+    /// field on projects and tabs. It must load, and nothing reports a pin.
+    #[test]
+    fn a_projects_file_written_while_pinning_existed_still_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let contents = json!({
+            "projects": [{
+                "id": "p1",
+                "name": "pinned project",
+                "pinned": true,
+                "isExpanded": true,
+                "tabs": [{ "id": "shell", "label": "shell", "pinned": true }]
+            }]
+        });
+        std::fs::write(
+            tmp.path().join("projects.json"),
+            serde_json::to_vec(&contents).unwrap(),
+        )
+        .unwrap();
+
+        let projects = ProjectsCache::load_from_disk(tmp.path()).expect("must load");
+        assert_eq!(projects[0].name, "pinned project");
+        assert!(!projects[0].pinned);
+        assert_eq!(projects[0].tabs[0].tab_id, "p1:shell");
+        assert!(!projects[0].tabs[0].pinned);
     }
 
     #[test]
@@ -621,6 +687,66 @@ mod tests {
         let projects = cache.projects_with_spawn_status(&empty_pty_map());
         assert!(!projects[0].tabs[0].is_spawned);
         assert!(!projects[0].tabs[1].is_spawned);
+    }
+
+    /// Two projects as the renderer syncs them after `shell` moved from `a`
+    /// to `b`, where it took the id `shell-1a2b` because `b` had a `shell`.
+    fn cache_after_a_move() -> ProjectsCache {
+        let payload = serde_json::json!([
+            { "id": "a", "name": "Aye", "tabs": [] },
+            { "id": "b", "name": "Bee", "path": "/tmp/b", "tabs": [
+                { "id": "shell", "label": "shell", "cmd": "" },
+                { "id": "shell-1a2b", "label": "shell", "cmd": "", "runtimeKey": "a:shell" }
+            ] }
+        ]);
+        let stored: Vec<StoredProject> = serde_json::from_value(payload).unwrap();
+        let cache = ProjectsCache::new();
+        cache.set(stored.into_iter().map(Into::into).collect());
+        cache
+    }
+
+    #[test]
+    fn a_moved_tab_is_listed_at_its_new_place_and_streams_from_its_terminal() {
+        let cache = cache_after_a_move();
+        let (tab, path) = cache.find_tab_with_project_path("b:shell-1a2b").unwrap();
+        assert_eq!(tab.stream_key(), "a:shell");
+        assert_eq!(path.as_deref(), Some("/tmp/b"));
+        assert_eq!(cache.stream_key_for("b:shell-1a2b"), "a:shell");
+        // The tab that was always in `b` is untouched by the move.
+        assert_eq!(cache.stream_key_for("b:shell"), "b:shell");
+    }
+
+    #[test]
+    fn a_phone_that_had_the_tab_open_still_reaches_its_terminal_by_the_old_id() {
+        let cache = cache_after_a_move();
+        assert_eq!(cache.stream_key_for("a:shell"), "a:shell");
+        let (tab, _) = cache.find_tab_with_project_path("a:shell").unwrap();
+        assert_eq!(tab.tab_id, "b:shell-1a2b");
+        assert_eq!(cache.stream_key_for("nowhere:tab"), "nowhere:tab");
+    }
+
+    #[test]
+    fn a_terminal_key_resolves_to_where_its_tab_is_now() {
+        let cache = cache_after_a_move();
+        assert_eq!(
+            cache.place_of_stream("a:shell"),
+            Some(TabPlace {
+                project_id: "b".into(),
+                project_name: "Bee".into(),
+                tab_id: "shell-1a2b".into(),
+            })
+        );
+        assert_eq!(cache.place_of_stream("b:shell").unwrap().tab_id, "shell");
+        assert_eq!(cache.place_of_stream("a:gone"), None);
+    }
+
+    #[test]
+    fn the_terminal_key_never_reaches_the_wire() {
+        let cache = cache_after_a_move();
+        let wire = serde_json::to_value(cache.projects_with_spawn_status(&empty_pty_map())).unwrap();
+        let text = wire.to_string();
+        assert!(!text.contains("runtime_key") && !text.contains("runtimeKey"), "{text}");
+        assert_eq!(wire[1]["tabs"][1]["tab_id"], "b:shell-1a2b");
     }
 
     /// The renderer sends camelCase JSON through `sync_projects_to_wss`.

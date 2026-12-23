@@ -4,6 +4,7 @@ export {
   doneExpiresAt,
   glyphLabel,
   hasDangerFlag,
+  markInk,
 } from './agent/agent.helpers'
 export { AGENT_MARKS } from './agent/agent.marks'
 export {

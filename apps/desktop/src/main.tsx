@@ -1,3 +1,4 @@
+import { LucideProvider } from 'lucide-react'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { startAgentUsage } from '@/modules/agent-usage/store'
@@ -11,6 +12,10 @@ import { restoreEagerTabs } from '@/modules/resume/restore'
 import { initHomeDir } from '@/modules/stores/$homeDir'
 import { initNavigation } from '@/modules/stores/$navigation'
 import { $projects } from '@/modules/stores/$projects'
+import {
+  projectsFromDisk,
+  type StoredProject,
+} from '@/modules/stores/$projects.helpers'
 import { initSidebarViewFromStorage } from '@/modules/stores/$sidebarView'
 import { initSidebarVisibleFromStorage } from '@/modules/stores/$sidebarVisible'
 import {
@@ -19,10 +24,10 @@ import {
 } from '@/modules/stores/$sidebarWidth'
 import { initTabRecencySubscriber } from '@/modules/stores/$tabRecency.init'
 import { initThemeFromStorage } from '@/modules/stores/$theme'
+import { installWindowDrag } from '@/modules/window-drag/window-drag'
 import { installMobileOpsListener } from '@/modules/wss-bridge/mobile-ops'
 import { initProjectsSync } from '@/modules/wss-bridge/projects-sync.init'
 import { WorkspaceLayout } from '@/screens/workspace/WorkspaceLayout'
-import type { Project } from '@/screens/workspace/workspace.types'
 import '@wterm/dom/css'
 import './index.css'
 import '@/components/AgentUsage/agent-usage.css'
@@ -31,9 +36,11 @@ import '@/components/AgentUsage/agent-usage.css'
 // propagate so the app's own project and tab context menus still work.
 const preventBrowserContextMenu = (event: MouseEvent) => event.preventDefault()
 document.addEventListener('contextmenu', preventBrowserContextMenu)
+const uninstallWindowDrag = installWindowDrag()
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     document.removeEventListener('contextmenu', preventBrowserContextMenu)
+    uninstallWindowDrag()
   })
 }
 
@@ -45,9 +52,9 @@ async function bootstrap() {
   startResumePersist()
 
   try {
-    const saved = (await IPC.listProjects()) as Project[]
+    const saved = (await IPC.listProjects()) as StoredProject[]
     if (saved.length > 0) {
-      $projects.set(saved)
+      $projects.set(projectsFromDisk(saved))
     }
   } catch {}
 
@@ -95,7 +102,9 @@ async function bootstrap() {
 
   ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
-      <WorkspaceLayout />
+      <LucideProvider strokeWidth={1.5}>
+        <WorkspaceLayout />
+      </LucideProvider>
     </React.StrictMode>,
   )
 }

@@ -59,7 +59,7 @@ function programRecord(overrides: Partial<ResumeRecord> = {}): ResumeRecord {
 }
 
 function tab(id: string, overrides: Partial<Tab> = {}): Tab {
-  return { id, label: id, cmd: '', pinned: false, ...overrides }
+  return { id, label: id, cmd: '', ...overrides }
 }
 
 function project(tabs: Tab[], overrides: Partial<Project> = {}): Project {
@@ -67,7 +67,6 @@ function project(tabs: Tab[], overrides: Partial<Project> = {}): Project {
     id: 'p1',
     name: 'work',
     path: '/work',
-    pinned: false,
     tabs,
     ...overrides,
   }
@@ -199,6 +198,34 @@ describe('restoreEagerTabs', () => {
       expect.objectContaining({ tabId: 'p1:lazy' }),
       expect.objectContaining({ tabId: 'p1:eager' }),
     ])
+  })
+
+  // A tab moved to another project while an earlier one was still being
+  // restored keeps its runtime key, so it still starts at launch.
+  test('a tab moved before its turn still starts at its new place', async () => {
+    seed(
+      project([
+        tab('first', { resume: record(), resumeEager: true }),
+        tab('second', { resume: record(), resumeEager: true }),
+      ]),
+      project([], { id: 'p2', name: 'other' }),
+    )
+    const resumeTab = IPC.resumeTab as ReturnType<typeof mock>
+    resumeTab.mockImplementationOnce(() => {
+      const [from, to] = $projects.get()
+      const second = from.tabs.find((t) => t.id === 'second')
+      if (!second) throw new Error('fixture lost its second tab')
+      $projects.set([
+        { ...from, tabs: from.tabs.filter((t) => t.id !== 'second') },
+        { ...to, tabs: [{ ...second, runtimeKey: 'p1:second' }] },
+      ])
+      return Promise.resolve(null)
+    })
+    await restoreEagerTabs()
+    expect(IPC.resumeTab).toHaveBeenLastCalledWith('p1:second', [
+      expect.objectContaining({ tabId: 'p1:second' }),
+    ])
+    expect($projects.get()[1].tabs[0].resumeAttempt).toBe(RECORDED_AT)
   })
 
   // The restored program rewrites the record before the tab is opened.

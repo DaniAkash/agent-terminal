@@ -70,10 +70,7 @@ async function initialize(active: number) {
     for (const dispose of installed) dispose()
     disposers = []
     initialization = undefined
-    $agentUsage.setKey(
-      'error',
-      'Agent Usage limits could not connect to the usage service.',
-    )
+    $agentUsage.setKey('error', "Couldn't connect to the usage service.")
     $agentUsage.setKey('loading', false)
   } finally {
     if (lifecycle !== active) {
@@ -121,7 +118,7 @@ export async function refreshAgentUsage() {
   try {
     await AgentUsageIPC.refresh()
   } catch {
-    $agentUsage.setKey('error', 'Could not refresh usage. Try again.')
+    $agentUsage.setKey('error', "Couldn't refresh usage. Try again.")
   }
 }
 

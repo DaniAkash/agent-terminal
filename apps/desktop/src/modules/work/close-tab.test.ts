@@ -27,10 +27,9 @@ const PROJECT: Project = {
   id: 'p1',
   name: 'control-center',
   path: '/p1',
-  pinned: false,
   tabs: [
-    { id: 't1', label: 'first', cmd: '', pinned: false },
-    { id: 't2', label: 'busy', cmd: '', pinned: false },
+    { id: 't1', label: 'first', cmd: '' },
+    { id: 't2', label: 'busy', cmd: '' },
   ],
 }
 

@@ -116,6 +116,7 @@ export interface TabSummary {
    * sleeping tab.
    */
   last_cwd?: string
+  /** Always false, like `ProjectSummary::pinned`. */
   pinned?: boolean
   /**
    * Set to true when the user explicitly renamed on desktop. Blocks
@@ -177,6 +178,10 @@ export interface ProjectSummary {
   project_id: string
   name: string
   path?: string
+  /**
+   * Always false. Pinning was removed; the field stays for one release
+   * so a companion built before that still reads the tree.
+   */
   pinned?: boolean
   is_expanded: boolean
   tabs: TabSummary[]
@@ -425,6 +430,12 @@ export type ClientFrame =
         body: ReorderTabsBody
       }
     }
+  /**
+   * Pinning was removed. Kept for one release so a companion built
+   * before that can still send it: the desktop acknowledges it and
+   * changes nothing. Remove with `SetProjectPinned` and the `pinned`
+   * fields on the summaries.
+   */
   | {
       op: 'set_tab_pinned'
       body: {
@@ -432,6 +443,7 @@ export type ClientFrame =
         body: SetTabPinnedBody
       }
     }
+  /** Acknowledged without effect, like `SetTabPinned`. */
   | {
       op: 'set_project_pinned'
       body: {

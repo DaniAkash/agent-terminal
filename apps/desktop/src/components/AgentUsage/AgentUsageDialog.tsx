@@ -1,14 +1,11 @@
 import { useStore } from '@nanostores/react'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useReducer } from 'react'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
+import { SegmentedControl } from '@/components/SegmentedControl'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { FOCUS_RING } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
   $agentUsage,
@@ -17,6 +14,11 @@ import {
 } from '@/modules/agent-usage/store'
 import { AgentUsageMeters } from './AgentUsageMeters'
 import { AgentUsageSettings } from './AgentUsageSettings'
+
+const VIEWS = [
+  { value: 'usage', label: 'Usage' },
+  { value: 'settings', label: 'Settings' },
+] as const
 
 export function AgentUsageDialog({
   priorityProviderId,
@@ -37,39 +39,24 @@ export function AgentUsageDialog({
       onOpenChange={(next) => $agentUsage.setKey('open', next)}
     >
       <DialogContent
-        className="agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]"
-        style={{ fontFamily: 'var(--font-ui)' }}
+        className={cn(
+          'agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0',
+          DIALOG_WIDTH.wide,
+        )}
       >
-        <div className="agent-usage-header agent-usage-dialog-header">
-          <DialogHeader className="flex-row items-center gap-3">
-            <div>
-              <DialogTitle className="text-lg font-semibold tracking-tight">
-                Agent Usage limits
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-xs">
-                {view === 'settings' ? 'Settings' : 'Usage'}
-              </DialogDescription>
-            </div>
-          </DialogHeader>
-          <div className="agent-usage-header-actions">
-            <div className="flex gap-1">
-              {(['usage', 'settings'] as const).map((tab) => (
-                <Button
-                  key={tab}
-                  variant={view === tab ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-8 px-3 text-xs capitalize"
-                  aria-pressed={view === tab}
-                  onClick={() => $agentUsage.setKey('view', tab)}
-                >
-                  {tab}
-                </Button>
-              ))}
-            </div>
+        {/* Right padding clears the dialog's close button. */}
+        <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b py-4 pr-14 pl-5">
+          <DialogTitle>Usage limits</DialogTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedControl
+              options={VIEWS}
+              value={view}
+              onChange={(next) => $agentUsage.setKey('view', next)}
+            />
             <Button
               size="sm"
               variant="ghost"
-              className="text-muted-foreground h-8 gap-1.5 text-xs"
+              className="text-muted-foreground text-label h-7 gap-1.5"
               disabled={
                 loading ||
                 saving ||
@@ -86,20 +73,20 @@ export function AgentUsageDialog({
                   snapshot?.refreshing && 'motion-safe:animate-spin',
                 )}
               />
-              {snapshot?.refreshing ? 'Refreshing' : 'Refresh'}
+              {snapshot?.refreshing ? 'Refreshing…' : 'Refresh'}
             </Button>
           </div>
         </div>
         {problem && (
           <div
             role="alert"
-            className="border-border/60 bg-muted/50 text-destructive shrink-0 border-b px-5 py-3 text-xs leading-relaxed"
+            className="border-border/60 bg-muted/50 text-destructive text-label shrink-0 border-b px-5 py-3 leading-relaxed"
           >
             {problem}
             {!snapshot && (
               <button
                 type="button"
-                className="ml-2 underline"
+                className={cn('ml-2 rounded-xs underline', FOCUS_RING)}
                 onClick={() => void startAgentUsage()}
               >
                 Retry
@@ -112,8 +99,8 @@ export function AgentUsageDialog({
           aria-busy={loading || saving}
         >
           {loading && (
-            <p className="text-muted-foreground py-8 text-center text-[12px]">
-              Loading Agent Usage limits…
+            <p className="text-muted-foreground text-label py-8 text-center">
+              Loading usage limits…
             </p>
           )}
           {snapshot &&
@@ -126,12 +113,14 @@ export function AgentUsageDialog({
               />
             ))}
         </div>
-        <div className="border-border/60 text-muted-foreground flex shrink-0 items-center justify-between border-t px-5 py-2.5 text-[11px]">
+        <div className="border-border/60 text-muted-foreground text-caption flex shrink-0 items-center justify-between border-t px-5 py-2.5">
           <span>
             {snapshot?.preferences.providers.length ?? 0} providers selected
           </span>
           <span aria-live="polite">
-            {saving ? 'Saving…' : 'Account limits · includes other devices'}
+            {saving
+              ? 'Saving…'
+              : 'Limits are per account and include other devices'}
           </span>
         </div>
       </DialogContent>

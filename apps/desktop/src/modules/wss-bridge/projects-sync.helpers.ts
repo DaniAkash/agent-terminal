@@ -5,7 +5,7 @@ import type {
   AgentChild,
   TabMeta,
 } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { makeTabKey, runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /**
@@ -78,7 +78,7 @@ export function stampAgentStates(
   const next: Record<string, AgentStateStamp> = {}
   for (const project of projects) {
     for (const tab of project.tabs) {
-      const key = makeTabKey(project.id, tab.id)
+      const key = runtimeKeyOf(project.id, tab)
       const state = resolveSyncAgentState(meta[key])
       if (state === undefined) continue
       const prior = previous[key]
@@ -126,6 +126,10 @@ function agentReportFor(meta: TabMeta | undefined): Partial<SyncTab> {
 /**
  * Merge the renderer-only stores into the tree sent to Rust. Pure so the
  * merge is testable without a Tauri host.
+ *
+ * Runtime state is read by the tab's runtime key and recency by its place.
+ * A moved tab's `runtimeKey` rides along on the spread, which is how Rust
+ * finds the terminal behind the tab's new place.
  */
 export function buildSyncPayload(
   projects: Project[],
@@ -136,13 +140,13 @@ export function buildSyncPayload(
   return projects.map((project) => ({
     ...project,
     tabs: project.tabs.map((tab) => {
-      const key = makeTabKey(project.id, tab.id)
+      const key = runtimeKeyOf(project.id, tab)
       const tabMeta = meta[key]
       return {
         ...tab,
         agentState: resolveSyncAgentState(tabMeta),
         agentStateAt: agentStateStamps[key]?.at,
-        lastActiveAt: recencyTimes[key],
+        lastActiveAt: recencyTimes[makeTabKey(project.id, tab.id)],
         ...resolveSyncAgentIdentity(tabMeta),
         ...agentReportFor(tabMeta),
       }

@@ -28,10 +28,9 @@ const project: Project = {
   id: 'p1',
   name: 'control-center',
   path: '/p1',
-  pinned: false,
   tabs: [
-    { id: 't1', label: 'release notes', cmd: '', pinned: false },
-    { id: 't2', label: 'idle shell', cmd: '', pinned: false },
+    { id: 't1', label: 'release notes', cmd: '' },
+    { id: 't2', label: 'idle shell', cmd: '' },
   ],
 }
 
@@ -159,8 +158,7 @@ describe('collectActiveWork', () => {
       id: 'p2',
       name: 'agent-terminal',
       path: '/p2',
-      pinned: false,
-      tabs: [{ id: 't3', label: 'cargo test', cmd: '', pinned: false }],
+      tabs: [{ id: 't3', label: 'cargo test', cmd: '' }],
     }
     const found = collectActiveWork([project, other], {
       'p1:t1': meta({ agentState: 'in-progress' }),

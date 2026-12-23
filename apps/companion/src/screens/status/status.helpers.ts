@@ -85,7 +85,7 @@ export function sessionStatus(
       // fill. Omitted rather than "not set" for the same reason: an agent
       // that does not speak the protocol has no activity to be missing.
       ...(activity === undefined ? [] : [field('Activity', activity)]),
-      field('Workspace', project?.name),
+      field('Project', project?.name),
       field('Directory', state?.cwd ?? tab.last_cwd ?? tab.cwd, true),
       field('Agent', state?.agent ?? tab.agent_id),
       field('Branch', state?.git_branch, true),

@@ -79,7 +79,7 @@ fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, CollectionError> {
     let mut bytes = Vec::new();
     file.take(limit as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| missing("The provider credential file could not be read."))?;
+        .map_err(|_| missing("The provider credential file couldn't be read."))?;
     if bytes.len() > limit {
         return Err(missing("The provider credential file is too large."));
     }
@@ -250,7 +250,7 @@ pub fn claude_keychain_session() -> Result<(Value, &'static str), CollectionErro
     match held_claude_keychain() {
         Some(json) => Ok((json, "Claude Code Keychain session")),
         None => Err(missing(
-            "Claude Code keeps its session in Keychain. Click Authorize Keychain access to let Agent Usage limits read it.",
+            "Claude Code keeps its session in Keychain. Click Authorize Keychain access to let Agent Terminal read it.",
         )),
     }
 }
@@ -306,7 +306,7 @@ fn read_claude_keychain() -> Result<Value, CollectionError> {
         .search()
         .map_err(|error| {
             eprintln!("[usage] Claude Keychain search failed: OSStatus {}", error.code());
-            missing("Claude Code's Keychain session is unavailable to Agent Usage limits. Use a readable Claude profile credential file or authorize Keychain access for Agent Terminal.")
+            missing("Agent Terminal can't read Claude Code's Keychain session. Use a readable Claude profile credential file or authorize Keychain access for Agent Terminal.")
         })?;
     match results.into_iter().next() {
         Some(SearchResult::Data(bytes)) if bytes.len() <= 1024 * 1024 => {

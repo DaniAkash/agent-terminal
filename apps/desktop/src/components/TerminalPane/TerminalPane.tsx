@@ -9,13 +9,12 @@ import {
   registerTerminalHandle,
   unregisterTerminalHandle,
 } from '@/modules/stores/$activeTerminal'
+import {
+  $openingTabs,
+  markOpened,
+  markOpening,
+} from '@/modules/stores/$openingTabs'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
-
-// Tracks in-flight openTab calls per tabKey. Prevents concurrent calls
-// (e.g. React StrictMode firing onReady twice when WASM is cached) from
-// spawning two ptys and showing a double prompt.
-const pendingOpens = new Set<string>()
 
 /**
  * The line a tab shows when it had a record and came back as a shell anyway.
@@ -36,6 +35,8 @@ function dimLine(text: string): string {
 }
 
 type Props = {
+  /** The key the terminal runs under; it stays put when the tab moves. */
+  tabKey: string
   projectId: string
   tabId: string
   /** Where the tab last was. May name a directory that no longer exists;
@@ -49,13 +50,13 @@ type Props = {
 }
 
 export const TerminalPane = React.memo(function TerminalPane({
+  tabKey,
   projectId,
   tabId,
   cwd,
   projectPath,
   isActive,
 }: Props) {
-  const tabKey = makeTabKey(projectId, tabId)
   const handleRef = useRef<WTermHandle | null>(null)
   // Reactive read — flips on the next render whenever ClaudeCodeMod /
   // CodexMod sets or clears `type === 'agent'` for this tab. The
@@ -107,13 +108,18 @@ export const TerminalPane = React.memo(function TerminalPane({
       handleRef.current = handle
       registerTerminalHandle(tabKey, handle)
 
-      if (pendingOpens.has(tabKey)) return
-      pendingOpens.add(tabKey)
+      // In-flight opens are tracked per tab so a second call (React
+      // StrictMode firing onReady twice when WASM is cached) cannot spawn
+      // two ptys and show a double prompt, and so the tab cannot be moved
+      // while its open is still working from the place it had.
+      if ($openingTabs.get().has(tabKey)) return
+      markOpening(tabKey)
 
       const open = async () => {
         // Spends the tab's one resume attempt and writes it down before
         // anything is spawned, and gives it back if the record is refused.
         const opened = await openResumedTab(
+          tabKey,
           projectId,
           tabId,
           cwd,
@@ -141,7 +147,7 @@ export const TerminalPane = React.memo(function TerminalPane({
       open()
         .catch(() => {})
         .finally(() => {
-          pendingOpens.delete(tabKey)
+          markOpened(tabKey)
         })
     },
     [tabKey, projectId, tabId, cwd, projectPath],

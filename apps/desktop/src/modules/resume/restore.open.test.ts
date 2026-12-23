@@ -40,7 +40,7 @@ function record(): ResumeRecord {
 }
 
 function tab(id: string, overrides: Partial<Tab> = {}): Tab {
-  return { id, label: id, cmd: '', pinned: false, ...overrides }
+  return { id, label: id, cmd: '', ...overrides }
 }
 
 function seed(tabs: Tab[]): void {
@@ -48,7 +48,6 @@ function seed(tabs: Tab[]): void {
     id: 'p1',
     name: 'work',
     path: '/work',
-    pinned: false,
     tabs,
   }
   $projects.set([structuredClone(project)])
@@ -59,7 +58,14 @@ describe('openResumedTab', () => {
 
   test('a tab that comes back keeps its attempt spent', async () => {
     seed([tab('t1', { resume: record() })])
-    const opened = await openResumedTab('p1', 't1', '/work', '/work', noData)
+    const opened = await openResumedTab(
+      'p1:t1',
+      'p1',
+      't1',
+      '/work',
+      '/work',
+      noData,
+    )
     expect(opened.resumeRefused).toBeUndefined()
     expect(IPC.openTab).toHaveBeenLastCalledWith(
       'p1:t1',
@@ -76,6 +82,7 @@ describe('openResumedTab', () => {
   test('a refusal on open gives the attempt back', async () => {
     seed([tab('refused', { resume: record() })])
     const opened = await openResumedTab(
+      'p1:refused',
       'p1',
       'refused',
       '/work',
@@ -90,7 +97,7 @@ describe('openResumedTab', () => {
 
   test('a tab with nothing to claim opens as a shell and changes nothing', async () => {
     seed([tab('t2')])
-    await openResumedTab('p1', 't2', '/work', '/work', noData)
+    await openResumedTab('p1:t2', 'p1', 't2', '/work', '/work', noData)
     expect(IPC.openTab).toHaveBeenLastCalledWith(
       'p1:t2',
       '/work',

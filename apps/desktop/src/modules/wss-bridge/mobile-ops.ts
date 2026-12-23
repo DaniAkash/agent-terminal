@@ -24,8 +24,6 @@ import {
   renameProject,
   renameTab,
   reorderTabs,
-  setProjectPinned,
-  setTabPinned,
 } from '@/modules/stores/$projects'
 import { bumpTabRecency } from '@/modules/stores/$tabRecency'
 import { makeTabKey } from '@/screens/workspace/workspace.helpers'
@@ -148,16 +146,11 @@ function applyOp(op: string, rawBody: unknown): void {
       reorderTabs(b.project_id, b.old_index, b.new_index)
       return
     }
-    case 'set_tab_pinned': {
-      const b = body as { project_id: string; tab_id: string; pinned: boolean }
-      setTabPinned(b.project_id, b.tab_id, b.pinned)
+    // Pinning was removed. A companion built before that still sends these,
+    // so they are acknowledged without effect rather than failed.
+    case 'set_tab_pinned':
+    case 'set_project_pinned':
       return
-    }
-    case 'set_project_pinned': {
-      const b = body as { project_id: string; pinned: boolean }
-      setProjectPinned(b.project_id, b.pinned)
-      return
-    }
     case 'bump_recency': {
       const b = body as { project_id: string; tab_id: string }
       bumpTabRecency(makeTabKey(b.project_id, b.tab_id))

@@ -4,6 +4,7 @@ import {
   deriveTabVisual,
   doneExpiresAt,
   hasDangerFlag,
+  markInk,
 } from './agent.helpers'
 import { AGENT_MARKS } from './agent.marks'
 import { AGENT_BRANDS, FULL_PERMISSION_FLAGS } from './agent.registry'
@@ -204,6 +205,39 @@ describe('the agent registry and the mark table stay in step', () => {
         expect(d, `${id} path commands`).toMatch(/[0-9]/)
         expect(d, `${id} is geometry, not markup`).not.toContain('<')
       }
+    }
+  })
+})
+
+/** WCAG contrast of an opaque `#rrggbb` colour against white. */
+function contrastOnWhite(hex: string): number {
+  const channel = (i: number) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const l = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+  return 1.05 / (l + 0.05)
+}
+
+describe('markInk', () => {
+  test('a pale mark uses its light ink on the light theme only', () => {
+    const codex = AGENT_BRANDS.codex
+    if (!codex) throw new Error('registry is missing codex')
+    expect(markInk(codex, 'light')).toBe('#3b3f45')
+    expect(markInk(codex, 'dark')).toBe(codex.color)
+  })
+
+  test('a mark without a light ink keeps its brand colour on both themes', () => {
+    const claude = AGENT_BRANDS['claude-code']
+    if (!claude) throw new Error('registry is missing claude-code')
+    expect(markInk(claude, 'light')).toBe(claude.color)
+    expect(markInk(claude, 'dark')).toBe(claude.color)
+  })
+
+  test('every mark reads at 3:1 or better on the light surface', () => {
+    for (const [id, brand] of Object.entries(AGENT_BRANDS)) {
+      const ratio = contrastOnWhite(markInk(brand, 'light'))
+      expect({ id, readable: ratio >= 3 }).toEqual({ id, readable: true })
     }
   })
 })

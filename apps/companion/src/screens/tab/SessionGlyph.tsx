@@ -1,12 +1,10 @@
-import type { AgentArt, TabVisual } from '@agent-terminal/core-ui'
+import { type AgentArt, markInk, type TabVisual } from '@agent-terminal/core-ui'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { Animated, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { Icon } from '@/components/ui/Icon'
-import { usePalette } from '@/modules/theme/theme.hooks'
+import { usePalette, useScheme } from '@/modules/theme/theme.hooks'
 import { dotClass } from './tab-status.helpers'
-
-const AWAITING_AMBER = '#e0af68'
 
 /**
  * The same icon the desktop sidebar draws, in React Native.
@@ -61,7 +59,9 @@ function AgentMark({
   art: AgentArt
   size: number
 }) {
-  const { color } = art.brand
+  const scheme = useScheme()
+  // A pale brand colour switches to its light ink, as on the desktop.
+  const color = markInk(art.brand, scheme)
   const { viewBox, fillRule, paths } = art.mark
   const badge = Math.max(7, Math.round(size * 0.46))
   const markSize = markSizeFor(visual.state, size)
@@ -194,11 +194,12 @@ function CornerBadge({
 
 /** Green circle with a tick. */
 function CompletedBadge({ size }: { size: number }) {
+  const palette = usePalette()
   return (
     <CornerBadge tint="bg-success" size={size}>
       <Path
         d="M20 6 9 17l-5-5"
-        stroke="#0e0f10"
+        stroke={palette.background}
         strokeWidth={3.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -211,9 +212,7 @@ function CompletedBadge({ size }: { size: number }) {
 /**
  * Red circle with an exclamation.
  *
- * Static where `awaiting` breathes: an error is not waiting on you. The
- * mark is tinted from the palette rather than a literal, so unlike the
- * two badges beside it this one is correct in the light theme too.
+ * Static where `awaiting` breathes: an error is not waiting on you.
  */
 function ErrorBadge({ size }: { size: number }) {
   const palette = usePalette()
@@ -244,6 +243,7 @@ function ErrorBadge({ size }: { size: number }) {
 /** Amber chat bubble, top-right, breathing. */
 function AwaitingBadge({ size }: { size: number }) {
   const opacity = usePulse(true)
+  const palette = usePalette()
   return (
     <Animated.View
       style={{
@@ -256,11 +256,11 @@ function AwaitingBadge({ size }: { size: number }) {
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Path
           d="M3.2 4.5 A 1.8 1.8 0 0 1 5 2.7 h 14 A 1.8 1.8 0 0 1 20.8 4.5 v 10 A 1.8 1.8 0 0 1 19 16.3 H 10.3 l -4.6 3.8 a 0.5 0.5 0 0 1 -0.8 -0.4 v -3.4 H 5 A 1.8 1.8 0 0 1 3.2 14.5 z"
-          fill={AWAITING_AMBER}
+          fill={palette.warning}
         />
-        <Circle cx={8} cy={9.5} r={1.3} fill="#0e0f10" />
-        <Circle cx={12} cy={9.5} r={1.3} fill="#0e0f10" />
-        <Circle cx={16} cy={9.5} r={1.3} fill="#0e0f10" />
+        <Circle cx={8} cy={9.5} r={1.3} fill={palette.background} />
+        <Circle cx={12} cy={9.5} r={1.3} fill={palette.background} />
+        <Circle cx={16} cy={9.5} r={1.3} fill={palette.background} />
       </Svg>
     </Animated.View>
   )

@@ -1,19 +1,17 @@
 import {
   type AgentReport,
   deriveTabVisual,
-  makeTabKey,
+  hasDangerFlag,
   resolveTabLabel,
   type SessionNode,
 } from '@agent-terminal/core-ui'
-import { tabVisualInput } from '@/components/agent.helpers'
+import { tabVisualInput, tabWireState } from '@/components/agent.helpers'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
+import { makeTabKey, runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /** The project fields a session node reads, which is not the whole tree. */
-export type SessionProject = Pick<
-  Project,
-  'id' | 'name' | 'pinned' | 'isExpanded'
->
+export type SessionProject = Pick<Project, 'id' | 'name' | 'isExpanded'>
 
 /**
  * What the agent said about its own turn, or nothing.
@@ -54,21 +52,19 @@ export function toSessionNodes(args: {
   now: number
 }): SessionNode[] {
   const activeTabId = args.activeTabIds[args.activeProjectId]
-  const activeKey = activeTabId
-    ? makeTabKey(args.activeProjectId, activeTabId)
-    : ''
 
   const nodes: SessionNode[] = []
   for (const project of args.projects) {
     for (const tab of project.tabs) {
-      const key = makeTabKey(project.id, tab.id)
       nodes.push(
         sessionNode({
           project,
           tab,
-          meta: args.tabMeta[key],
-          isCurrent: key === activeKey,
-          lastActiveAt: args.recencyTimes[key],
+          meta: args.tabMeta[runtimeKeyOf(project.id, tab)],
+          isCurrent:
+            project.id === args.activeProjectId && tab.id === activeTabId,
+          // Recency is kept by place, which is what survives a restart.
+          lastActiveAt: args.recencyTimes[makeTabKey(project.id, tab.id)],
           now: args.now,
         }),
       )
@@ -98,20 +94,53 @@ export function sessionNode(args: {
 }): SessionNode {
   const { project, tab, meta, isCurrent } = args
   return {
-    key: makeTabKey(project.id, tab.id),
+    // The runtime key: every surface reads `$tabMeta` with it.
+    key: runtimeKeyOf(project.id, tab),
     projectId: project.id,
     projectName: project.name,
-    projectPinned: project.pinned,
     // undefined pre-dates the field, and those projects were expanded.
     projectExpanded: project.isExpanded !== false,
     tabId: tab.id,
     // Resolved here so every surface shows one string for one tab.
     label: resolveTabLabel(tab, meta?.cwd),
-    pinned: tab.pinned,
     lastActiveAt: args.lastActiveAt,
     isCurrent,
     visual: deriveTabVisual(tabVisualInput(meta, isCurrent), args.now),
     cwd: meta?.cwd,
     report: agentReport(meta),
   }
+}
+
+/** What a collapsed project row summarises about the tabs it hides. */
+export type ProjectSignals = {
+  awaiting: boolean
+  running: boolean
+  danger: boolean
+}
+
+/**
+ * The aggregate a collapsed project row shows in place of its tabs.
+ *
+ * `awaiting` goes through the same wire state the tab's own glyph and the
+ * phone use, so the row never claims a question the tab icon does not show.
+ */
+export function projectSignals(
+  project: Pick<Project, 'id' | 'tabs'>,
+  tabMeta: Record<string, TabMeta>,
+): ProjectSignals {
+  const signals: ProjectSignals = {
+    awaiting: false,
+    running: false,
+    danger: false,
+  }
+  for (const tab of project.tabs) {
+    const meta = tabMeta[runtimeKeyOf(project.id, tab)]
+    if (!meta) continue
+    if (tabWireState(meta) === 'awaiting') signals.awaiting = true
+    if (meta.status === 'running') signals.running = true
+    if (meta.type === 'agent' && hasDangerFlag(meta.agentCmd)) {
+      signals.danger = true
+    }
+  }
+  return signals
 }

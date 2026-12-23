@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { TabSummary } from '@/modules/wss/protocol.gen'
-import { pinnedFirst, reorderMove } from './workspace-edit.helpers'
+import { reorderMove } from './workspace-edit.helpers'
 
-function tab(id: string, pinned = false): TabSummary {
-  return { tab_id: id, label: id, pinned } as TabSummary
+function tab(id: string): TabSummary {
+  return { tab_id: id, label: id } as TabSummary
 }
 
 const BEFORE = [tab('a'), tab('b'), tab('c'), tab('d')]
@@ -112,27 +112,5 @@ describe('reorderMove refuses rather than guessing', () => {
 
   test('handles an empty list without throwing', () => {
     expect(reorderMove([], [])).toBeNull()
-  })
-})
-
-describe('pinnedFirst', () => {
-  test('lifts pinned tabs without shuffling either group', () => {
-    const tabs = [tab('a'), tab('b', true), tab('c'), tab('d', true)]
-    expect(pinnedFirst(tabs).map((t) => t.tab_id)).toEqual(['b', 'd', 'a', 'c'])
-  })
-
-  test('leaves a list with no pins exactly as it was', () => {
-    expect(pinnedFirst(BEFORE).map((t) => t.tab_id)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ])
-  })
-
-  test('does not mutate its input', () => {
-    const tabs = [tab('a'), tab('b', true)]
-    pinnedFirst(tabs)
-    expect(tabs.map((t) => t.tab_id)).toEqual(['a', 'b'])
   })
 })

@@ -3,7 +3,7 @@ import { AgentGlyph } from '@/components/AgentGlyph'
 import { RunningDot } from '@/components/RunningDot'
 
 /**
- * Status indicator for tab pills and sidebar rows.
+ * Status indicator for sidebar rows, the title strip and the palette.
  *
  * Every decision is already made: `visual` comes from the shared
  * package's `deriveTabVisual`, which the companion also calls, so the
@@ -16,7 +16,7 @@ import { RunningDot } from '@/components/RunningDot'
  *   done ────► static green dot, for ten seconds from the transition
  *   error ───► static red dot, which does not expire, because a failure
  *              stays actionable until something else happens
- *   idle ────► dim static dot
+ *   idle ────► static grey dot, quieter than every colour above
  *
  * ── Agent ────────────────────────────────────────────────────────────────
  *
@@ -31,7 +31,7 @@ export function TabStatusIcon({
   visual: TabVisual
   /**
    * Icon size in pixels for the AgentGlyph. Default 14 matches the
-   * current uniform density across sidebar / tab bar / command palette.
+   * current uniform density across sidebar / title strip / command palette.
    */
   size?: number
 }) {
@@ -42,18 +42,14 @@ export function TabStatusIcon({
   if (visual.dot === 'running') return <RunningDot />
 
   if (visual.dot === 'done') {
-    return (
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-400 opacity-70" />
-    )
+    return <span className="bg-status-done h-1.5 w-1.5 shrink-0 rounded-full" />
   }
 
   if (visual.dot === 'error') {
     return (
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400 opacity-70" />
+      <span className="bg-status-error h-1.5 w-1.5 shrink-0 rounded-full" />
     )
   }
 
-  return (
-    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-35" />
-  )
+  return <span className="bg-status-idle h-1.5 w-1.5 shrink-0 rounded-full" />
 }

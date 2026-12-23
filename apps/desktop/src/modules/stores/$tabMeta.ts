@@ -128,8 +128,8 @@ export type TabMeta = {
   /**
    * Epoch-ms timestamp when status most recently became "done". Drives
    * the transient green dot in TabStatusIcon. Lives in the store (not
-   * component-local) so every render of the icon — sidebar, tab bar,
-   * Cmd+P palette — agrees on whether the dot is currently lit. Cleared
+   * component-local) so every render of the icon (sidebar, title strip,
+   * Cmd+P palette) agrees on whether the dot is currently lit. Cleared
    * by the mod-listener's per-tab 10s timer or when the user navigates
    * to the tab (acknowledgement).
    */

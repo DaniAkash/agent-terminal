@@ -1,5 +1,5 @@
 import { PreviewCard as BasePreviewCard } from '@base-ui/react/preview-card'
-import type { ReactElement, ReactNode } from 'react'
+import { type ReactElement, type ReactNode, useRef, useState } from 'react'
 
 /**
  * A hover card, with the parameters the agent-usage button proved.
@@ -13,11 +13,19 @@ import type { ReactElement, ReactNode } from 'react'
  * dragging the pointer down a list of twenty sessions does not flash
  * twenty cards, and closing slowly enough that the pointer can cross the
  * gap between the row and the card it opened.
+ *
+ * A part of the trigger marked `data-preview-quiet` has a hint of its own,
+ * so the card stays shut while the pointer is over it.
+ *
+ * `disabled` keeps it shut, which matters beyond looks: an open card takes
+ * Escape on its trigger and stops it there, so a keyboard drag of the row
+ * would not see it.
  */
 export function PreviewCard({
   render,
   children,
   content,
+  disabled = false,
 }: {
   /** The element the trigger's props merge onto. */
   render: ReactElement
@@ -25,10 +33,28 @@ export function PreviewCard({
   children: ReactNode
   /** What the card shows. */
   content: ReactNode
+  /** Keeps the card shut, for example while its row is dragged. */
+  disabled?: boolean
 }) {
+  const [open, setOpen] = useState(false)
+  const overQuiet = useRef(false)
+
   return (
-    <BasePreviewCard.Root>
-      <BasePreviewCard.Trigger render={render} delay={200} closeDelay={200}>
+    <BasePreviewCard.Root
+      open={open && !disabled}
+      onOpenChange={(next) => setOpen(next && !overQuiet.current && !disabled)}
+    >
+      <BasePreviewCard.Trigger
+        render={render}
+        delay={200}
+        closeDelay={200}
+        onPointerOver={(e) => {
+          overQuiet.current =
+            e.target instanceof Element &&
+            e.target.closest('[data-preview-quiet]') !== null
+          if (overQuiet.current) setOpen(false)
+        }}
+      >
         {children}
       </BasePreviewCard.Trigger>
       <BasePreviewCard.Portal>
@@ -40,7 +66,7 @@ export function PreviewCard({
           className="z-50"
         >
           <BasePreviewCard.Popup
-            className="bg-popover border-border text-popover-foreground rounded-lg border p-2 shadow-lg outline-none"
+            className="bg-popover text-popover-foreground shadow-popover rounded-md p-2 outline-none"
             style={{ width: 'min(340px, calc(100vw - 24px))' }}
           >
             {content}

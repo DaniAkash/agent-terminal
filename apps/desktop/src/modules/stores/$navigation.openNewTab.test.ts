@@ -33,8 +33,7 @@ function singleTabProject(lastCwd?: string): Project[] {
       id: 'p',
       name: 'p',
       path: '~/start',
-      pinned: false,
-      tabs: [{ id: 'a', label: 'a', cmd: '', pinned: false, lastCwd }],
+      tabs: [{ id: 'a', label: 'a', cmd: '', lastCwd }],
     },
   ]
 }

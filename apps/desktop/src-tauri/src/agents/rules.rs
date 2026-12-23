@@ -882,7 +882,7 @@ mod tests {
                 written,
                 serde_json::json!({
                     "program": "npm", "cwd": "/work", "recordedAt": 1,
-                    "refusal": "`--api-key` cannot be applied a second time",
+                    "refusal": "--api-key can't be applied twice",
                 }),
             );
         }
@@ -924,7 +924,7 @@ mod tests {
             serde_json::json!({
                 "program": "claude", "agentId": "claude-code", "sessionId": "sess-1",
                 "cwd": "/work", "recordedAt": 1,
-                "refusal": "`-p` cannot be applied a second time",
+                "refusal": "-p can't be applied twice",
             }),
         );
         let stored: ResumeRecord = serde_json::from_value(written).unwrap();

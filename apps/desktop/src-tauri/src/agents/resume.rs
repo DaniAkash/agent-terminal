@@ -111,26 +111,26 @@ impl Refusal {
     pub fn reason(&self) -> String {
         match self {
             Refusal::NoProgram => "nothing was recorded for this tab".to_string(),
-            Refusal::NoRecipe(agent) => format!("`{agent}` has no way to come back yet"),
+            Refusal::NoRecipe(agent) => format!("{agent} doesn't support resuming yet"),
             Refusal::NoRule(program) => {
-                format!("`{program}` is not a program this can start again")
+                format!("{program} can't be restarted automatically")
             }
-            Refusal::Shell(shell) => format!("`{shell}` does not start a recorded program"),
-            Refusal::NoCwd(cwd) => format!("`{cwd}` is gone"),
-            Refusal::Subcommand(name) => format!("`{name}` is not a conversation"),
-            Refusal::Flag(flag) => format!("`{flag}` cannot be applied a second time"),
-            Refusal::Argument => "an argument after the command makes it a different command".to_string(),
-            Refusal::Disabled(name) => format!("`{name}` is turned off in resume-rules.json"),
+            Refusal::Shell(shell) => format!("{shell} doesn't start a recorded program"),
+            Refusal::NoCwd(cwd) => format!("the folder {cwd} no longer exists"),
+            Refusal::Subcommand(name) => format!("{name} isn't a saved conversation"),
+            Refusal::Flag(flag) => format!("{flag} can't be applied twice"),
+            Refusal::Argument => "extra arguments would change the command".to_string(),
+            Refusal::Disabled(name) => format!("resuming {name} is turned off in resume-rules.json"),
             Refusal::Directory(cwd) => {
-                format!("`{cwd}` is outside the directories this program may come back in")
+                format!("{cwd} is outside the folders this program can resume in")
             }
             Refusal::NoSession => "the conversation this tab was in is gone".to_string(),
             Refusal::NoRecordedSession => "no conversation was recorded for this tab".to_string(),
             Refusal::SessionTaken(tab) => {
-                format!("another tab was in this conversation more recently ({tab})")
+                format!("tab {tab} used this conversation more recently")
             }
             Refusal::Recorded(reason) => reason.clone(),
-            Refusal::Unstable => "the rebuilt command would not read back as the same command".to_string(),
+            Refusal::Unstable => "the command couldn't be rebuilt exactly".to_string(),
         }
     }
 }
@@ -451,6 +451,34 @@ mod tests {
             .resume
             .as_ref()
             .expect("claude-code has a recipe")
+    }
+
+    /// Each reason is the tail of a dim line in the terminal, which renders
+    /// backticks as they are and has no use for a dash.
+    #[test]
+    fn every_reason_reads_as_a_plain_sentence() {
+        let every = [
+            Refusal::NoProgram,
+            Refusal::NoRecipe("aider".into()),
+            Refusal::NoRule("python".into()),
+            Refusal::Shell("fish".into()),
+            Refusal::NoCwd("/work/gone".into()),
+            Refusal::Subcommand("mcp".into()),
+            Refusal::Flag("-p".into()),
+            Refusal::Argument,
+            Refusal::Disabled("claude-code".into()),
+            Refusal::Directory("/tmp".into()),
+            Refusal::NoSession,
+            Refusal::NoRecordedSession,
+            Refusal::SessionTaken("p:b".into()),
+            Refusal::Unstable,
+        ];
+        for refusal in every {
+            let reason = refusal.reason();
+            assert!(!reason.contains('`'), "{reason}");
+            assert!(!reason.contains(['\u{2013}', '\u{2014}']), "{reason}");
+        }
+        assert_eq!(Refusal::NoRule("python".into()).reason(), "python can't be restarted automatically");
     }
 
     #[test]

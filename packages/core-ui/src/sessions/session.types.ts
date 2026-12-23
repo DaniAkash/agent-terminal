@@ -19,12 +19,10 @@ export interface SessionNode {
   key: string
   projectId: string
   projectName: string
-  projectPinned: boolean
   projectExpanded: boolean
   /** Raw id with the project prefix off, which is what routes want. */
   tabId: string
   label: string
-  pinned: boolean
   /** Epoch ms, or absent for a session never opened in the tracked window. */
   lastActiveAt?: number | undefined
   isCurrent: boolean
@@ -51,7 +49,6 @@ export interface SessionRow extends SessionNode {
 export interface WorkspaceGroup {
   projectId: string
   projectName: string
-  pinned: boolean
   expanded: boolean
   /** 1-based display position, which the desktop also uses for Cmd+N. */
   position: number

@@ -1,4 +1,4 @@
-import { atom } from 'nanostores'
+import { atom, computed } from 'nanostores'
 
 export type UpdaterState =
   | { kind: 'idle' }
@@ -24,10 +24,9 @@ export const $hasCheckedThisSession = atom<boolean>(false)
  * the pending update here is what makes Later a deferral rather than an
  * erasure.
  */
-export const $deferredUpdate = atom<{
-  version: string
-  staged: boolean
-} | null>(null)
+export const $deferredUpdate = atom<DeferredUpdate | null>(null)
+
+export type DeferredUpdate = { version: string; staged: boolean }
 
 export function deferUpdate(version: string, staged: boolean): void {
   $deferredUpdate.set({ version, staged })
@@ -44,3 +43,31 @@ export function resumeDeferredUpdate(): void {
       : { kind: 'available', version: deferred.version, notes: '' },
   )
 }
+
+/** The status bar's quiet update notice. */
+export type UpdatePill =
+  | { kind: 'deferred'; version: string; staged: boolean }
+  | { kind: 'downloading'; percent: number }
+
+/**
+ * Whether the status bar shows an update pill, and which.
+ *
+ * Only the states that need no answer get one. Available and ready to
+ * restart are the dialog's while it is open; once put off they come back
+ * here, and a download in progress stays here so it never blocks the
+ * terminal.
+ */
+export function updatePillFor(
+  state: UpdaterState,
+  deferred: DeferredUpdate | null,
+): UpdatePill | null {
+  if (state.kind === 'downloading') {
+    return { kind: 'downloading', percent: Math.round(state.progress * 100) }
+  }
+  if (state.kind === 'idle' && deferred) {
+    return { kind: 'deferred', ...deferred }
+  }
+  return null
+}
+
+export const $updatePill = computed([$updater, $deferredUpdate], updatePillFor)

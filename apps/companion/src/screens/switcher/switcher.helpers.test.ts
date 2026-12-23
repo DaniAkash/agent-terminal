@@ -136,12 +136,14 @@ describe('recentSessions', () => {
 })
 
 describe('workspaceGroups', () => {
-  test('pinned workspace leads and sessions keep tree order under it', () => {
+  // The fixture still carries `pinned: true`, as a desktop built before
+  // pinning was removed sends it. The order must ignore it.
+  test('workspaces and sessions keep the order the desktop sent', () => {
     const groups = workspaceGroups(nodes())
-    expect(groups.map((g) => g.projectName)).toEqual(['apps', 'browseros'])
-    expect(groups[1]?.sessions.map((s) => s.tabId)).toEqual([
-      'shell',
+    expect(groups.map((g) => g.projectName)).toEqual(['browseros', 'apps'])
+    expect(groups[0]?.sessions.map((s) => s.tabId)).toEqual([
       'claude',
+      'shell',
       'never',
     ])
   })
@@ -161,9 +163,11 @@ describe('switcherItems', () => {
 
   test('a workspace the desktop folded contributes only its header', () => {
     const items = switcherItems(nodes(), 'workspaces', new Set())
-    // p2 is pinned so it leads, and is_expanded is false on the wire.
-    expect(items[0]).toMatchObject({ type: 'workspace' })
-    expect(items[1]).toMatchObject({ type: 'workspace' })
+    // p2 comes last, and is_expanded is false on the wire.
+    expect(items.at(-1)).toMatchObject({
+      type: 'workspace',
+      group: { projectName: 'apps' },
+    })
   })
 
   test('the recent view keeps never-opened sessions out, workspaces keeps them in', () => {
@@ -280,18 +284,11 @@ describe('the spoken age in a row label', () => {
 })
 
 describe('rowSpokenLabel', () => {
-  const pinnedShell = () => {
-    const node = nodes().find((n) => n.key === 'p1:shell')
-    if (!node) throw new Error('fixture missing the pinned shell')
-    return node
-  }
-
-  // The pin is drawn only in the Workspaces view, because Recent orders
-  // by recency and a pin there would describe a rule it does not use. A
-  // row that shows no pin must not speak one either.
-  test('speaks the pin only where the row draws one', () => {
-    expect(rowSpokenLabel(pinnedShell(), '', true)).toContain(', pinned')
-    expect(rowSpokenLabel(pinnedShell(), '10m', false)).not.toContain('pinned')
+  test('never speaks a pin, even when an older desktop still sends one', () => {
+    const shell = nodes().find((n) => n.key === 'p1:shell')
+    if (!shell) throw new Error('fixture missing the shell')
+    expect(rowSpokenLabel(shell, '')).not.toContain('pinned')
+    expect(rowSpokenLabel(shell, '10m')).not.toContain('pinned')
   })
 
   test('names the agent and its permissions before the workspace', () => {

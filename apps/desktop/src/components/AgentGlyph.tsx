@@ -1,6 +1,13 @@
-import type { AgentVisual } from '@agent-terminal/core-ui'
+import {
+  type AgentBrand,
+  type AgentGlyphState,
+  type AgentVisual,
+  markInk,
+} from '@agent-terminal/core-ui'
 import { Sparkles } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import { AgentMarkSvg } from '@/components/AgentMarkSvg'
+import { cn } from '@/lib/utils'
 
 /* ---------------------------------------------------------------------------
  * Fallback for an agent this build has no brand entry for.
@@ -24,7 +31,7 @@ function SparkleFallback({
         width: size,
         height: size,
         flexShrink: 0,
-        color: monochrome ? 'var(--foreground)' : '#c4b5fd',
+        color: monochrome ? 'var(--foreground)' : 'var(--fg-2)',
         opacity: visual.dimmed ? 0.5 : 0.9,
       }}
       aria-hidden="true"
@@ -67,15 +74,14 @@ export function AgentGlyph({
       <SparkleFallback visual={visual} size={size} monochrome={monochrome} />
     )
 
-  const { color, glow } = visual.art.brand
+  const { brand } = visual.art
   const state = visual.state
-
-  const markFilter =
-    state === 'idle'
-      ? 'saturate(0.6)'
-      : state === 'in-progress'
-        ? `drop-shadow(0 0 5px ${glow})`
-        : 'none'
+  // Both inks go down as custom properties so the theme switch stays in CSS.
+  const inks = {
+    '--agent-ink-light': markInk(brand, 'light'),
+    '--agent-ink-dark': markInk(brand, 'dark'),
+    '--agent-glow': brand.glow,
+  } as CSSProperties
   // Shrink the mark slightly when a corner badge needs room
   const hasBadge =
     state === 'completed' || state === 'awaiting' || state === 'error'
@@ -84,6 +90,7 @@ export function AgentGlyph({
   return (
     <span
       style={{
+        ...inks,
         position: 'relative',
         display: 'inline-flex',
         alignItems: 'center',
@@ -95,23 +102,27 @@ export function AgentGlyph({
     >
       {visual.pulses && (
         <span
+          className="animate-[pulse-ring_1.6s_ease-out_infinite] border border-(--agent-ink-light) motion-reduce:animate-none dark:border-(--agent-ink-dark)"
           style={{
             position: 'absolute',
             inset: -3,
             borderRadius: '50%',
-            border: `1px solid ${color}`,
             opacity: 0.4,
-            animation: 'pulse-ring 1.6s ease-out infinite',
             pointerEvents: 'none',
           }}
         />
       )}
 
       <span
+        className={cn(
+          monochrome
+            ? 'text-foreground'
+            : 'text-(--agent-ink-light) dark:text-(--agent-ink-dark)',
+          markGlowClass(state, brand),
+        )}
         style={{
-          color: monochrome ? 'var(--foreground)' : color,
           opacity: visual.dimmed ? 0.45 : 1,
-          filter: markFilter,
+          filter: markFilter(state, brand),
           transform: `scale(${hasBadge ? 0.82 : 1})`,
           transformOrigin: hasBadge ? '30% 30%' : '50% 50%',
           transition: 'opacity 180ms, filter 220ms, transform 220ms',
@@ -130,6 +141,25 @@ export function AgentGlyph({
   )
 }
 
+/**
+ * A pale mark's glow is a near-white halo on the light theme, so such a
+ * mark glows on dark only, through `markGlowClass`; its light ink and ring
+ * carry the state on light. Every other mark glows inline on both themes.
+ */
+function markFilter(state: AgentGlyphState, brand: AgentBrand) {
+  if (state === 'idle') return 'saturate(0.6)'
+  if (state !== 'in-progress') return 'none'
+  return brand.inkOnLight === undefined
+    ? `drop-shadow(0 0 5px ${brand.glow})`
+    : undefined
+}
+
+function markGlowClass(state: AgentGlyphState, brand: AgentBrand) {
+  return state === 'in-progress' && brand.inkOnLight !== undefined
+    ? 'dark:[filter:drop-shadow(0_0_5px_var(--agent-glow))]'
+    : undefined
+}
+
 /** Green check, bottom-right. */
 function CompletedBadge({ size }: { size: number }) {
   const tick = Math.round(size * 0.65)
@@ -142,7 +172,7 @@ function CompletedBadge({ size }: { size: number }) {
         width: size,
         height: size,
         borderRadius: size,
-        background: 'var(--running-dot)',
+        background: 'var(--status-done)',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -190,7 +220,7 @@ function ErrorBadge({ size }: { size: number }) {
         width: size,
         height: size,
         borderRadius: size,
-        background: 'var(--destructive)',
+        background: 'var(--status-error)',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -225,6 +255,7 @@ function ErrorBadge({ size }: { size: number }) {
 function AwaitingBadge({ size }: { size: number }) {
   return (
     <span
+      className="animate-[agent-breathe_1.8s_ease-in-out_infinite] motion-reduce:animate-none"
       style={{
         position: 'absolute',
         right: -Math.round(size * 0.2),
@@ -234,14 +265,13 @@ function AwaitingBadge({ size }: { size: number }) {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        animation: 'agent-breathe 1.8s ease-in-out infinite',
       }}
     >
       <svg
         width={size}
         height={size}
         viewBox="0 0 24 24"
-        fill="#e0af68"
+        fill="var(--status-awaiting)"
         stroke="var(--background)"
         strokeWidth="1.4"
         strokeLinejoin="round"

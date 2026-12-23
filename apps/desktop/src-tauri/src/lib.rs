@@ -62,6 +62,7 @@ pub mod mdns;
 // 127.0.0.1:0 with an in-process client).
 mod usage;
 pub mod wss_server;
+mod window_drag;
 
 use hook_config::{ensure_hooks_installed, migrate_away_from_hooks};
 use hook_server::start_hook_server;
@@ -357,6 +358,8 @@ pub fn run() {
             if let Err(e) = install_app_menu(app) {
                 eprintln!("[agent-terminal] menu setup failed: {e}");
             }
+
+            window_drag::install(app.handle());
 
             // Without this the close button would put the window somewhere
             // with no way back, so a failure here is logged loudly.
@@ -751,6 +754,7 @@ pub fn run() {
             commands::get_pairing_qr_payload,
             commands::list_paired_devices,
             commands::revoke_paired_device,
+            window_drag::arm_window_drag,
             notifications::notif_set_projects,
             notifications::notif_set_active_tab,
             notifications::notif_set_app_focus,

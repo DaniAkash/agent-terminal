@@ -3,7 +3,7 @@ import { useStore } from '@nanostores/react'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { WTerm } from '@wterm/dom'
 import { GhosttyCore } from '@wterm/ghostty'
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   createWTermHandle,
   type WTermHandle,
@@ -54,6 +54,7 @@ export const WTermTerminal = React.memo(function WTermTerminal({
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<WTerm | null>(null)
   const fontSize = useStore($fontSize)
+  const [failed, setFailed] = useState(false)
 
   const onReadyRef = useRef(onReady)
   const onDataRef = useRef(onData)
@@ -208,8 +209,9 @@ export const WTermTerminal = React.memo(function WTermTerminal({
     }
 
     boot().catch((err: unknown) => {
-      // biome-ignore lint/suspicious/noConsole: a failed core load leaves an empty pane, which needs a breadcrumb in devtools
+      // biome-ignore lint/suspicious/noConsole: the pane only says it failed, so devtools keeps the cause
       console.error('[WTermTerminal] wterm boot failed:', err)
+      if (!disposed) setFailed(true)
     })
 
     return () => {
@@ -268,15 +270,25 @@ export const WTermTerminal = React.memo(function WTermTerminal({
   }, [fontSize])
 
   return (
-    <div
-      ref={containerRef}
-      className={className ?? 'h-full min-h-0 w-full'}
-      style={
-        {
-          '--terminal-user-font-size': `${fontSize}px`,
-          '--term-line-height': '1.2',
-        } as React.CSSProperties
-      }
-    />
+    <>
+      <div
+        ref={containerRef}
+        className={className ?? 'h-full min-h-0 w-full'}
+        style={
+          {
+            '--terminal-user-font-size': `${fontSize}px`,
+            '--term-line-height': '1.2',
+          } as React.CSSProperties
+        }
+      />
+      {failed && (
+        <p
+          role="alert"
+          className="text-body text-fg-2 absolute inset-x-0 top-0 px-2.5 pt-2.5"
+        >
+          This terminal couldn't start. Close the tab and open a new one.
+        </p>
+      )}
+    </>
   )
 })
