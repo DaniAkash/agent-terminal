@@ -62,6 +62,9 @@ export function SidebarTabItem({
   const tabKey = runtimeKeyOf(projectId, tab)
   const tabMeta = allTabMeta[tabKey]
   const [renaming, setRenaming] = useState(false)
+  // A held row showed the selected fill, not :active, in the app's webview,
+  // so the pressed layer follows the pointer directly.
+  const [pressed, setPressed] = useState(false)
   const node = sessionNode({
     project,
     tab,
@@ -121,12 +124,18 @@ export function SidebarTabItem({
             data-tab-key={tabKey}
             {...safeAttributes}
             {...listeners}
+            onPointerDown={(e) => {
+              if (e.button === 0) setPressed(true)
+              listeners?.onPointerDown?.(e)
+            }}
+            onPointerUp={() => setPressed(false)}
+            onPointerCancel={() => setPressed(false)}
+            onPointerLeave={() => setPressed(false)}
             className={cn(
-              'group active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
+              'group relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
               FOCUS_RING_INSET,
-              isActive
-                ? 'bg-sidebar-active text-sidebar-fg-strong'
-                : 'text-sidebar-fg hover:bg-sidebar-hover',
+              isActive ? 'text-sidebar-fg-strong' : 'text-sidebar-fg',
+              rowFill(pressed, isActive),
               // The slot the row was lifted from keeps its place, empty.
               isDragging &&
                 'border-border border border-dashed bg-transparent *:invisible hover:bg-transparent',
@@ -201,6 +210,12 @@ export function SidebarTabItem({
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+/** Pressed wins over hover and selected, so a held selected row reads as held. */
+function rowFill(pressed: boolean, selected: boolean): string {
+  if (pressed) return 'bg-pressed hover:bg-pressed'
+  return selected ? 'bg-sidebar-active' : 'hover:bg-sidebar-hover'
 }
 
 /* ---------------------------------------------------------------------------
