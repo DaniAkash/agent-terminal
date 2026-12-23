@@ -21,7 +21,10 @@ import {
 import { resumeEnabled } from '@/modules/resume/preferences'
 import { clearResumeAttempt, markResumeAttempt } from '@/modules/resume/store'
 import { $projects } from '@/modules/stores/$projects'
-import { runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
+import {
+  placeOfRuntimeKey,
+  runtimeKeyOf,
+} from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /** One tab's record, in the shape the Rust side reads. */
@@ -125,17 +128,24 @@ export async function openResumedTab(
  * they are all recorded in.
  */
 export async function restoreEagerTabs(): Promise<void> {
-  for (const project of $projects.get()) {
-    for (const tab of project.tabs) {
-      if (!tab.resumeEager) continue
-      const records = await claimResume(project.id, tab.id)
-      if (!records) continue
-      const tabKey = runtimeKeyOf(project.id, tab)
-      const refused = await IPC.resumeTab(tabKey, records).catch(() => null)
-      // Nothing started, so nothing can have crashed, and the reason is only
-      // readable on the path that opens the tab. Give the attempt back.
-      if (refused) clearResumeAttempt(tabKey)
-      else startedAtLaunch.add(tabKey)
-    }
+  const queued = $projects
+    .get()
+    .flatMap((project) =>
+      project.tabs
+        .filter((tab) => tab.resumeEager)
+        .map((tab) => runtimeKeyOf(project.id, tab)),
+    )
+  for (const tabKey of queued) {
+    // A queued tab can be moved to another project before its turn; its
+    // runtime key stays fixed, so look up where it is now.
+    const place = placeOfRuntimeKey($projects.get(), tabKey)
+    if (!place) continue
+    const records = await claimResume(place.projectId, place.tabId)
+    if (!records) continue
+    const refused = await IPC.resumeTab(tabKey, records).catch(() => null)
+    // Nothing started, so nothing can have crashed, and the reason is only
+    // readable on the path that opens the tab. Give the attempt back.
+    if (refused) clearResumeAttempt(tabKey)
+    else startedAtLaunch.add(tabKey)
   }
 }
