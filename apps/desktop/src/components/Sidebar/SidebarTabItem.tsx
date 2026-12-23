@@ -104,7 +104,7 @@ export function SidebarTabItem({
           <button
             type="button"
             className={cn(
-              'active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
+              'active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-2 rounded-sm pr-2 pl-[20px] text-left',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -116,7 +116,7 @@ export function SidebarTabItem({
             }}
           >
             {isActive && (
-              <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-sm" />
+              <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-xs" />
             )}
 
             {/* Keeps the label in line with the project name above it.

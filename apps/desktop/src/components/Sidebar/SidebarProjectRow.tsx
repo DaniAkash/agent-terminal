@@ -121,7 +121,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
            */}
           <div
             className={cn(
-              'active:bg-pressed mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-md',
+              'active:bg-pressed mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm',
               isActive
                 ? 'bg-sidebar-active text-sidebar-fg-strong'
                 : 'text-sidebar-fg hover:bg-sidebar-hover',
@@ -134,7 +134,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
               aria-label={isOpen ? 'Collapse project' : 'Expand project'}
               aria-expanded={isOpen}
               className={cn(
-                'flex h-full w-6 shrink-0 items-center justify-center rounded-md',
+                'flex h-full w-6 shrink-0 items-center justify-center rounded-sm',
                 FOCUS_RING_INSET,
               )}
               onClick={(e) => {
@@ -144,7 +144,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             >
               <span
                 className={cn(
-                  'flex h-5 w-5 items-center justify-center rounded transition-transform duration-[140ms]',
+                  'flex h-5 w-5 items-center justify-center rounded-xs transition-transform duration-(--dur-base) ease-(--ease-standard)',
                   isOpen && 'rotate-90',
                 )}
               >
@@ -155,7 +155,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
             <button
               type="button"
               className={cn(
-                'text-label flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-md pr-1.5 text-left select-none',
+                'text-label flex h-full flex-1 cursor-grab items-center gap-1.5 rounded-sm pr-1.5 text-left select-none',
                 FOCUS_RING_INSET,
               )}
               onClick={() => {
@@ -202,7 +202,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                 type="button"
                 title="New terminal"
                 className={cn(
-                  'ml-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded opacity-50 hover:opacity-100',
+                  'ml-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-sm opacity-50 hover:opacity-100',
                   FOCUS_RING,
                 )}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -256,7 +256,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
       </ContextMenu>
 
       <div
-        className="overflow-hidden transition-[max-height] duration-[220ms] ease-[cubic-bezier(.4,.1,.2,1)]"
+        className="overflow-hidden transition-[max-height] duration-(--dur-collapse) ease-[cubic-bezier(.4,.1,.2,1)]"
         style={{ maxHeight: isOpen ? project.tabs.length * ROW_HEIGHT + 8 : 0 }}
       >
         <DndContext

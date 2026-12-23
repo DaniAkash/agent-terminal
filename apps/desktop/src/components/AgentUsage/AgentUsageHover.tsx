@@ -33,7 +33,7 @@ export function AgentUsageHover({
         provider.status === 'available',
     ) ?? []
   return (
-    <div className="agent-usage-surface agent-usage-hover-strip border-border text-popover-foreground rounded-lg border p-2 shadow-lg">
+    <div className="agent-usage-surface agent-usage-hover-strip text-popover-foreground shadow-popover rounded-md p-2">
       {providers.length ? (
         prioritizeProvider(providers, priorityProviderId).map((provider) => (
           <ProviderGauge key={provider.id} provider={provider} />

@@ -91,7 +91,7 @@ export function SidebarWorkspaces() {
         type="button"
         onClick={handleAddProject}
         className={cn(
-          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-md px-3 opacity-70 hover:opacity-100',
+          'text-sidebar-fg hover:bg-sidebar-hover active:bg-pressed text-label mx-1.5 mt-1 flex h-(--h-row) w-[calc(100%-12px)] items-center gap-1.5 rounded-sm px-3 opacity-70 hover:opacity-100',
           FOCUS_RING_INSET,
         )}
       >

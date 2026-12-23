@@ -102,13 +102,12 @@ export function AgentGlyph({
     >
       {visual.pulses && (
         <span
-          className="border border-(--agent-ink-light) dark:border-(--agent-ink-dark)"
+          className="animate-[pulse-ring_1.6s_ease-out_infinite] border border-(--agent-ink-light) motion-reduce:animate-none dark:border-(--agent-ink-dark)"
           style={{
             position: 'absolute',
             inset: -3,
             borderRadius: '50%',
             opacity: 0.4,
-            animation: 'pulse-ring 1.6s ease-out infinite',
             pointerEvents: 'none',
           }}
         />
@@ -256,6 +255,7 @@ function ErrorBadge({ size }: { size: number }) {
 function AwaitingBadge({ size }: { size: number }) {
   return (
     <span
+      className="animate-[agent-breathe_1.8s_ease-in-out_infinite] motion-reduce:animate-none"
       style={{
         position: 'absolute',
         right: -Math.round(size * 0.2),
@@ -265,7 +265,6 @@ function AwaitingBadge({ size }: { size: number }) {
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        animation: 'agent-breathe 1.8s ease-in-out infinite',
       }}
     >
       <svg

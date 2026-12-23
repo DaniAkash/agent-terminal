@@ -78,12 +78,18 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Radius scale */
+  /* Radius scale, the only one: Tailwind's defaults are cleared so an
+     off-scale step cannot creep back in. Something nested in a padded
+     container takes the outer radius minus the padding. */
+  --radius-*: initial;
   --radius-xs: 4px;
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Elevation (values are per theme, below) */
+  --shadow-popover: var(--elevation-popover);
+  --shadow-dialog: var(--elevation-dialog);
 
   /* Type scale */
   --text-caption: 11px;
@@ -171,6 +177,12 @@
   --h-strip: 28px;
   --h-statusbar: 24px;
   --w-traffic-lights: 80px;
+
+  /* Motion: colour and hover; menus and chevrons; the project collapse. */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-collapse: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* ─── Light theme ───────────────────────────────────────────── */
@@ -180,7 +192,7 @@
   /* Roles. Everything below the roles derives from them. */
   --surface-0: #ffffff;
   --surface-1: #fafafa;
-  --surface-raised: var(--surface-1);
+  --surface-raised: var(--surface-0);
   --fg-1: rgba(20, 22, 25, 0.9);
   --fg-2: rgba(20, 22, 25, 0.68);
   --fg-3: rgba(20, 22, 25, 0.6);
@@ -192,6 +204,10 @@
   --primary-foreground: #ffffff;
   --primary-soft: oklch(0.5 0.16 228 / 0.1);
   --destructive: #c23648;
+  --elevation-popover:
+    0 0 0 1px var(--window-border), 0 8px 24px rgba(20, 22, 25, 0.12);
+  --elevation-dialog:
+    var(--elevation-popover), 0 24px 60px rgba(20, 22, 25, 0.18);
 
   /* Status: graphic values match STATE_COLORS in packages/core-ui; the
      -text variants are darker so status colour used as text clears AA. */
@@ -272,7 +288,6 @@
   --border: var(--window-border);
   --input: var(--tab-border);
   --ring: var(--primary);
-  --radius: 0.5rem;
 }
 
 /* ─── Forced dark theme via data-theme attribute ──────────────────────────
@@ -286,7 +301,7 @@
   /* Roles */
   --surface-0: #0e0f10;
   --surface-1: #141517;
-  --surface-raised: var(--surface-1);
+  --surface-raised: #1b1c1f;
   --fg-1: rgba(230, 232, 235, 0.92);
   --fg-2: rgba(230, 232, 235, 0.66);
   --fg-3: rgba(230, 232, 235, 0.52);
@@ -298,6 +313,9 @@
   --primary-foreground: #000000;
   --primary-soft: oklch(0.68 0.15 225 / 0.14);
   --destructive: #f7768e;
+  --elevation-popover:
+    0 0 0 1px var(--window-border), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --elevation-dialog: var(--elevation-popover), 0 24px 60px rgba(0, 0, 0, 0.55);
 
   /* Status */
   --status-running: #9ece6a;
@@ -347,13 +365,18 @@
     color-scheme: dark;
     --surface-0: #0e0f10;
     --surface-1: #141517;
-    --surface-raised: #141517;
+    --surface-raised: #1b1c1f;
     --fg-1: rgba(230, 232, 235, 0.92);
     --fg-2: rgba(230, 232, 235, 0.66);
     --fg-3: rgba(230, 232, 235, 0.52);
     --hover: rgba(230, 232, 235, 0.05);
     --selected: rgba(230, 232, 235, 0.09);
     --pressed: rgba(230, 232, 235, 0.12);
+    --window-border: rgba(255, 255, 255, 0.08);
+    --elevation-popover:
+      0 0 0 1px var(--window-border), 0 12px 32px rgba(0, 0, 0, 0.5);
+    --elevation-dialog:
+      var(--elevation-popover), 0 24px 60px rgba(0, 0, 0, 0.55);
   }
 }
 

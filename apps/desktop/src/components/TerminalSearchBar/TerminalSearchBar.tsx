@@ -40,7 +40,7 @@ export function TerminalSearchBar() {
   if (!search) return null
 
   return (
-    <div className="border-border bg-popover absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md border px-2 py-1 shadow-md">
+    <div className="bg-popover shadow-popover absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md px-2 py-1">
       <input
         ref={inputRef}
         value={search.query}
@@ -66,7 +66,7 @@ export function TerminalSearchBar() {
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchPrevious()}
         className={cn(
-          'hover:bg-hover active:bg-pressed text-label rounded px-1',
+          'hover:bg-hover active:bg-pressed text-label rounded-xs px-1',
           FOCUS_RING,
         )}
         title="Previous (⇧⏎)"
@@ -78,7 +78,7 @@ export function TerminalSearchBar() {
         type="button"
         onClick={() => getActiveTerminalHandle()?.searchNext()}
         className={cn(
-          'hover:bg-hover active:bg-pressed text-label rounded px-1',
+          'hover:bg-hover active:bg-pressed text-label rounded-xs px-1',
           FOCUS_RING,
         )}
         title="Next (⏎)"
@@ -93,7 +93,7 @@ export function TerminalSearchBar() {
           getActiveTerminalHandle()?.focus()
         }}
         className={cn(
-          'hover:bg-hover active:bg-pressed text-label rounded px-1',
+          'hover:bg-hover active:bg-pressed text-label rounded-xs px-1',
           FOCUS_RING,
         )}
         title="Close (Esc)"

@@ -69,7 +69,7 @@ export function AgentUsageSettings({ snapshot }: { snapshot: UsageSnapshot }) {
             <DropdownMenuTrigger
               disabled={saving || !prefs.enabled}
               aria-label="Refresh interval"
-              className="border-input bg-popover text-popover-foreground focus-visible:ring-ring text-mono-caption flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 font-mono whitespace-nowrap outline-none focus-visible:ring-2 disabled:opacity-50"
+              className="border-input bg-popover text-popover-foreground focus-visible:ring-ring text-mono-caption flex shrink-0 items-center gap-2 rounded-sm border px-2.5 py-1.5 font-mono whitespace-nowrap outline-none focus-visible:ring-2 disabled:opacity-50"
             >
               {
                 INTERVALS.find(

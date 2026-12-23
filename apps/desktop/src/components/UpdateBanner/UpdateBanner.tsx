@@ -34,7 +34,7 @@ export function UpdateBanner() {
 
   return (
     <div
-      className="border-border bg-popover text-label pointer-events-auto absolute right-3 bottom-9 z-20 flex max-w-md items-start gap-3 rounded-md border px-3 py-2 shadow-lg"
+      className="bg-popover shadow-popover text-label pointer-events-auto absolute right-3 bottom-9 z-20 flex max-w-md items-start gap-3 rounded-md px-3 py-2"
       role="status"
       aria-live="polite"
     >
@@ -43,7 +43,7 @@ export function UpdateBanner() {
           type="button"
           onClick={resumeDeferredUpdate}
           className={cn(
-            'flex items-center gap-2 rounded hover:underline',
+            'flex items-center gap-2 rounded-xs hover:underline',
             FOCUS_RING,
           )}
         >
@@ -60,7 +60,7 @@ export function UpdateBanner() {
             Downloading update {Math.round(state.progress * 100)}%
           </div>
           <div
-            className="bg-muted mt-1 h-1 w-full overflow-hidden rounded"
+            className="bg-muted mt-1 h-1 w-full overflow-hidden rounded-full"
             role="progressbar"
             aria-valuenow={Math.round(state.progress * 100)}
             aria-valuemin={0}
@@ -83,7 +83,7 @@ export function UpdateBanner() {
             type="button"
             onClick={() => $updater.set({ kind: 'idle' })}
             className={cn(
-              'hover:bg-hover active:bg-pressed -mr-1 rounded p-1',
+              'hover:bg-hover active:bg-pressed -mr-1 rounded-xs p-1',
               FOCUS_RING,
             )}
             aria-label="Dismiss"
@@ -107,7 +107,7 @@ export function UpdateBanner() {
             type="button"
             onClick={() => $updater.set({ kind: 'idle' })}
             className={cn(
-              'hover:bg-hover active:bg-pressed -mr-1 rounded p-1',
+              'hover:bg-hover active:bg-pressed -mr-1 rounded-xs p-1',
               FOCUS_RING,
             )}
             aria-label="Dismiss"

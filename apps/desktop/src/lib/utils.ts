@@ -1,9 +1,9 @@
 import { type ClassValue, clsx } from 'clsx'
 import { extendTailwindMerge } from 'tailwind-merge'
 
-// The type scale in index.css adds font sizes tailwind-merge has never heard
-// of; unregistered, it files `text-caption` under colours and drops
-// whichever colour class shares the element.
+// The type scale and elevations in index.css are names tailwind-merge has
+// never heard of; unregistered, it files `text-caption` under colours and
+// drops whichever colour class shares the element.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
@@ -16,6 +16,7 @@ const twMerge = extendTailwindMerge({
         'mono-label',
         'mono-caption',
       ],
+      shadow: ['popover', 'dialog'],
     },
   },
 })

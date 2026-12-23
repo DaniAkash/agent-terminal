@@ -40,7 +40,7 @@ export function PreviewCard({
           className="z-50"
         >
           <BasePreviewCard.Popup
-            className="bg-popover border-border text-popover-foreground rounded-lg border p-2 shadow-lg outline-none"
+            className="bg-popover text-popover-foreground shadow-popover rounded-md p-2 outline-none"
             style={{ width: 'min(340px, calc(100vw - 24px))' }}
           >
             {content}

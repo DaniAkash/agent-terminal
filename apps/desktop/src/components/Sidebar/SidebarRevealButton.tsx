@@ -43,7 +43,7 @@ export function SidebarRevealButton() {
               // so clicks toggle instead of moving the window.
               data-tauri-drag-region={undefined}
               className={cn(
-                'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active active:bg-pressed -mb-px flex h-7 w-7 shrink-0 items-center justify-center rounded',
+                'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active active:bg-pressed -mb-px flex h-7 w-7 shrink-0 items-center justify-center rounded-sm',
                 FOCUS_RING,
               )}
             >

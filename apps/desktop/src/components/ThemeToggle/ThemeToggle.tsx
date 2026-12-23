@@ -70,7 +70,7 @@ export function ThemeToggle() {
               size={12}
               aria-hidden="true"
               className={cn(
-                'origin-center opacity-60 transition-transform duration-150',
+                'origin-center opacity-60 transition-transform duration-(--dur-base) ease-(--ease-standard)',
                 'group-data-[popup-open]:rotate-180',
               )}
             />
@@ -82,7 +82,7 @@ export function ThemeToggle() {
         align="end"
         side="bottom"
         sideOffset={8}
-        className="min-w-32 p-0.5"
+        className="min-w-32"
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel className="text-caption px-1.5 pt-1 pb-0.5 font-medium">

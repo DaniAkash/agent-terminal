@@ -15,4 +15,8 @@ describe('cn', () => {
     expect(cn('text-sm', 'text-caption')).toBe('text-caption')
     expect(cn('text-body', 'text-mono-caption')).toBe('text-mono-caption')
   })
+
+  test('an elevation replaces a stock shadow', () => {
+    expect(cn('shadow-lg', 'shadow-popover')).toBe('shadow-popover')
+  })
 })

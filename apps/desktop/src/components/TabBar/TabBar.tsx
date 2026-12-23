@@ -115,7 +115,7 @@ function TabItem({ tab, projectId }: { tab: Tab; projectId: string }) {
             <button
               type="button"
               className={cn(
-                'hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded opacity-40 hover:opacity-100',
+                'hover:bg-sidebar-hover mr-1.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs opacity-40 hover:opacity-100',
                 FOCUS_RING,
               )}
               onPointerDown={(e) => e.stopPropagation()}
@@ -231,7 +231,7 @@ export function TabBar({ project }: { project: Project }) {
         type="button"
         data-tauri-drag-region={undefined}
         className={cn(
-          'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active -mb-px flex h-7 w-6 shrink-0 items-center justify-center rounded',
+          'text-tab-fg hover:bg-sidebar-hover hover:text-tab-fg-active -mb-px flex h-7 w-6 shrink-0 items-center justify-center rounded-xs',
           FOCUS_RING,
         )}
         onClick={handleAddTab}
