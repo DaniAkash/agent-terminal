@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { focusTabRow } from '@/components/Sidebar/sidebar-dnd.helpers'
+import { focusMovedTab } from '@/components/Sidebar/sidebar-dnd.helpers'
 import {
   ContextMenuItem,
   ContextMenuSub,
@@ -32,7 +32,7 @@ export function TabMoveSubmenu({
 
   function moveTo(toProjectId: string) {
     const key = moveTabAndAnnounce({ projectId, tabId: tab.id }, toProjectId)
-    if (key) focusTabRow(key)
+    if (key) focusMovedTab(key)
   }
 
   return (

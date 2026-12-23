@@ -128,6 +128,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
 
               <button
                 type="button"
+                data-project-id={project.id}
                 className={cn(
                   'text-label flex h-full min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-sm pr-1.5 text-left select-none',
                   FOCUS_RING_INSET,

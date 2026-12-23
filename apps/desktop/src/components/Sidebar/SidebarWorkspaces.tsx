@@ -22,7 +22,7 @@ import { createPortal } from 'react-dom'
 import { PROJECT_ANNOUNCEMENTS } from '@/components/Sidebar/sidebar-dnd.announcements'
 import {
   dragItemOf,
-  focusTabRow,
+  focusMovedTab,
   ghostBelowTarget,
   overOf,
   projectDndId,
@@ -273,7 +273,7 @@ function finishTabDrag(finished: TabDrag, byKeyboard: boolean) {
     announce(notMovedCopy(labelOf(finished)))
     return
   }
-  if (byKeyboard) focusTabRow(key)
+  if (byKeyboard) focusMovedTab(key)
 }
 
 function labelOf(tab: { projectId: string; tabId: string }): string {

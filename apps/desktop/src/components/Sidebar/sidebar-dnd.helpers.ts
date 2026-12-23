@@ -7,8 +7,13 @@ import {
   type Modifier,
   pointerWithin,
 } from '@dnd-kit/core'
+import { $projects } from '@/modules/stores/$projects'
 import type { DragItem } from '@/modules/tab-move/drop-target.helpers'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import {
+  makeTabKey,
+  placeOfRuntimeKey,
+} from '@/screens/workspace/workspace.helpers'
+import type { Project } from '@/screens/workspace/workspace.types'
 
 // Project and tab ids share one drag and drop context, and a tab id is only
 // unique within its project, so every id carries its kind and place.
@@ -79,18 +84,41 @@ export const ghostBelowTarget: Modifier = ({
   return { ...transform, y: transform.y + shift }
 }
 
+export type MoveFocusTarget =
+  | { kind: 'tab'; runtimeKey: string }
+  | { kind: 'project'; projectId: string }
+
 /**
- * Put keyboard focus back on a tab's row after a keyboard move. The row is
- * drawn again in its new project, as a new element, on the next frames.
+ * Where keyboard focus goes after a tab moves: its own row, unless its new
+ * project stayed collapsed, where the row is mounted but clipped out of
+ * sight, so the project row takes focus instead.
  */
-export function focusTabRow(runtimeKey: string): void {
+export function moveFocusTarget(
+  projects: readonly Project[],
+  runtimeKey: string,
+): MoveFocusTarget | null {
+  const place = placeOfRuntimeKey(projects, runtimeKey)
+  if (!place) return null
+  const project = projects.find((p) => p.id === place.projectId)
+  return project?.isExpanded === false
+    ? { kind: 'project', projectId: place.projectId }
+    : { kind: 'tab', runtimeKey }
+}
+
+/**
+ * Put keyboard focus back after a keyboard move. The row is drawn again in
+ * its new project, as a new element, on the next frames.
+ */
+export function focusMovedTab(runtimeKey: string): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLElement>(
-          `[data-tab-key="${CSS.escape(runtimeKey)}"]`,
-        )
-        ?.focus()
+      const target = moveFocusTarget($projects.get(), runtimeKey)
+      if (!target) return
+      const selector =
+        target.kind === 'tab'
+          ? `[data-tab-key="${CSS.escape(target.runtimeKey)}"]`
+          : `[data-project-id="${CSS.escape(target.projectId)}"]`
+      document.querySelector<HTMLElement>(selector)?.focus()
     }),
   )
 }

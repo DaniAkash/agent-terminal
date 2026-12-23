@@ -5,8 +5,13 @@ import {
   closestCenter,
   type DroppableContainer,
 } from '@dnd-kit/core'
-import { overOf, tabDndId } from '@/components/Sidebar/sidebar-dnd.helpers'
+import {
+  moveFocusTarget,
+  overOf,
+  tabDndId,
+} from '@/components/Sidebar/sidebar-dnd.helpers'
 import type { DragItem } from '@/modules/tab-move/drop-target.helpers'
+import type { Project } from '@/screens/workspace/workspace.types'
 
 const ROW = 26
 
@@ -74,5 +79,40 @@ describe('what a drag is over', () => {
     expect(
       overOf([{ id: unmeasured.id, data: { droppableContainer: unmeasured } }]),
     ).toBeNull()
+  })
+})
+
+describe('moveFocusTarget', () => {
+  const moved = {
+    id: 'shell-x1',
+    label: 'shell',
+    cmd: '',
+    runtimeKey: 'a:shell',
+  }
+  const project = (isExpanded?: boolean): Project[] => [
+    { id: 'a', name: 'a', path: '', tabs: [] },
+    { id: 'b', name: 'b', path: '', tabs: [moved], isExpanded },
+  ]
+
+  test('focuses the moved row when its new project is open', () => {
+    expect(moveFocusTarget(project(true), 'a:shell')).toEqual({
+      kind: 'tab',
+      runtimeKey: 'a:shell',
+    })
+  })
+
+  test('treats a project without the field as open', () => {
+    expect(moveFocusTarget(project(undefined), 'a:shell')?.kind).toBe('tab')
+  })
+
+  test('focuses the project row when the new project stayed collapsed', () => {
+    expect(moveFocusTarget(project(false), 'a:shell')).toEqual({
+      kind: 'project',
+      projectId: 'b',
+    })
+  })
+
+  test('has nothing to focus once the tab is gone', () => {
+    expect(moveFocusTarget(project(true), 'a:missing')).toBeNull()
   })
 })
