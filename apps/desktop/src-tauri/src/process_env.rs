@@ -215,7 +215,16 @@ mod tests {
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        let found = initial_env(child.id(), &["AT_KEEP_THIS", crate::program_resume::TOKEN_VAR]);
+        // Linux resumes the parent before the child's exec has mapped its new
+        // environment, so `/proc/<pid>/environ` can read empty for a moment.
+        let names = ["AT_KEEP_THIS", crate::program_resume::TOKEN_VAR];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let mut found = initial_env(child.id(), &names);
+        while found.as_ref().is_some_and(BTreeMap::is_empty) && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            found = initial_env(child.id(), &names);
+        }
         child.kill().unwrap();
         let _ = child.wait();
         assert_eq!(
