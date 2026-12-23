@@ -2,16 +2,7 @@ import { useStore } from '@nanostores/react'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import {
@@ -76,59 +67,29 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
   }
 
   return (
-    <AlertDialog
-      open
+    <ConfirmDialog
+      width="interrupt"
+      tile={{ icon: TriangleAlert, tone: 'warning' }}
+      title={copy.title}
+      description={copy.description}
+      cancelLabel={copy.cancel}
+      confirmLabel={copy.confirm}
+      onConfirm={onConfirm}
+      destructive
+      pending={pending}
+      error={error}
       onOpenChange={(open) => {
         if (!open && !pending) dismissInterrupt()
       }}
     >
-      <AlertDialogContent className="flex max-h-[min(32rem,calc(100vh-4rem))] flex-col gap-0 sm:max-w-md">
-        <AlertDialogHeader className="flex shrink-0 flex-row items-start gap-3 space-y-0 text-left">
-          <span
-            aria-hidden
-            className="bg-muted text-status-warning mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md"
-          >
-            <TriangleAlert size={17} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-            <AlertDialogDescription className="mt-1.5">
-              {copy.description}
-            </AlertDialogDescription>
-          </span>
-        </AlertDialogHeader>
-
-        {/* The number of busy tabs is unbounded, so the list is the only
-            thing that scrolls and the buttons stay reachable. */}
-        {work.length > 0 && (
-          <div className="-mx-1 mt-3.5 min-h-0 flex-1 overflow-y-auto px-1">
-            <ul className="divide-border border-border divide-y overflow-hidden rounded-md border">
-              {work.map((item) => (
-                <WorkRow key={`${item.projectId}:${item.tabId}`} work={item} />
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <AlertDialogFooter className="mt-4 shrink-0">
-          <AlertDialogCancel disabled={pending}>
-            {copy.cancel}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={pending}
-            variant="destructive"
-            onClick={onConfirm}
-          >
-            {copy.confirm}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-        {error && (
-          <p role="alert" className="text-destructive text-body mt-3">
-            {error}
-          </p>
-        )}
-      </AlertDialogContent>
-    </AlertDialog>
+      {work.length > 0 && (
+        <ul className="divide-border border-border divide-y overflow-hidden rounded-md border">
+          {work.map((item) => (
+            <WorkRow key={`${item.projectId}:${item.tabId}`} work={item} />
+          ))}
+        </ul>
+      )}
+    </ConfirmDialog>
   )
 }
 

@@ -1,14 +1,10 @@
 import { useStore } from '@nanostores/react'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useReducer } from 'react'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
+import { SegmentedControl } from '@/components/SegmentedControl'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { FOCUS_RING } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
@@ -18,6 +14,11 @@ import {
 } from '@/modules/agent-usage/store'
 import { AgentUsageMeters } from './AgentUsageMeters'
 import { AgentUsageSettings } from './AgentUsageSettings'
+
+const VIEWS = [
+  { value: 'usage', label: 'Usage' },
+  { value: 'settings', label: 'Settings' },
+] as const
 
 export function AgentUsageDialog({
   priorityProviderId,
@@ -37,37 +38,25 @@ export function AgentUsageDialog({
       open={open}
       onOpenChange={(next) => $agentUsage.setKey('open', next)}
     >
-      <DialogContent className="agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
-        <div className="agent-usage-header agent-usage-dialog-header">
-          <DialogHeader className="flex-row items-center gap-3">
-            <div>
-              <DialogTitle className="text-title">
-                Agent Usage limits
-              </DialogTitle>
-              <DialogDescription className="text-label mt-1">
-                {view === 'settings' ? 'Settings' : 'Usage'}
-              </DialogDescription>
-            </div>
-          </DialogHeader>
-          <div className="agent-usage-header-actions">
-            <div className="flex gap-1">
-              {(['usage', 'settings'] as const).map((tab) => (
-                <Button
-                  key={tab}
-                  variant={view === tab ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="text-label h-8 px-3 capitalize"
-                  aria-pressed={view === tab}
-                  onClick={() => $agentUsage.setKey('view', tab)}
-                >
-                  {tab}
-                </Button>
-              ))}
-            </div>
+      <DialogContent
+        className={cn(
+          'agent-usage-surface flex max-h-[min(760px,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0',
+          DIALOG_WIDTH.wide,
+        )}
+      >
+        {/* Right padding clears the dialog's close button. */}
+        <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b py-4 pr-14 pl-5">
+          <DialogTitle>Agent Usage limits</DialogTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedControl
+              options={VIEWS}
+              value={view}
+              onChange={(next) => $agentUsage.setKey('view', next)}
+            />
             <Button
               size="sm"
               variant="ghost"
-              className="text-muted-foreground text-label h-8 gap-1.5"
+              className="text-muted-foreground text-label h-7 gap-1.5"
               disabled={
                 loading ||
                 saving ||

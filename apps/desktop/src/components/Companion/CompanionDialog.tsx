@@ -2,16 +2,8 @@ import { useStore } from '@nanostores/react'
 import { Smartphone, Tablet, XCircle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -49,7 +41,7 @@ export function CompanionDialog() {
     // asynchronously with the unlisten fn. If the dialog closes
     // before that resolves, the previous cleanup runs while
     // `unlisten` is still undefined, and the listener registers
-    // later with no way to remove it — one leaked subscription per
+    // later with no way to remove it: one leaked subscription per
     // fast open/close cycle. The `cancelled` flag closes the gap:
     // cleanup flips it, and either the pending .then() disposes the
     // listener immediately on arrival OR the cleanup calls the
@@ -67,6 +59,24 @@ export function CompanionDialog() {
     }
   }, [open])
 
+  async function onRevokeConfirmed() {
+    const target = confirmRevokeId
+    setConfirmRevokeId(null)
+    if (target === null) return
+    try {
+      await revokeDevice(target)
+      // A stale message from an earlier action should not linger.
+      $companion.setKey('error', null)
+    } catch (e) {
+      // Inline, so a failed revoke is visible rather than the confirm
+      // simply disappearing.
+      $companion.setKey(
+        'error',
+        `Revoke failed: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+  }
+
   const confirmTarget =
     confirmRevokeId !== null
       ? devices.find((d) => d.id === confirmRevokeId)
@@ -82,7 +92,7 @@ export function CompanionDialog() {
           }
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className={DIALOG_WIDTH.wide}>
           <DialogHeader>
             <DialogTitle>Pair a mobile device</DialogTitle>
             <DialogDescription>
@@ -93,7 +103,7 @@ export function CompanionDialog() {
 
           <PairingSection payload={payload} error={error} loading={loading} />
 
-          <div className="border-border/60 mt-4 border-t pt-3">
+          <div className="border-border/60 border-t pt-3">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-fg-3 text-caption font-medium">
                 Paired devices
@@ -121,54 +131,19 @@ export function CompanionDialog() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmTarget !== undefined}
         onOpenChange={(next) => {
           if (!next) setConfirmRevokeId(null)
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Revoke {confirmTarget?.device_name ?? 'this device'}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This disconnects the device immediately. It won't be able to
-              reconnect without pairing again from the QR here.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmRevokeId(null)}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={async () => {
-                const target = confirmRevokeId
-                setConfirmRevokeId(null)
-                if (target === null) return
-                try {
-                  await revokeDevice(target)
-                  // Clear any prior error surface on success so a
-                  // stale message from a previous action does not
-                  // linger in the dialog.
-                  $companion.setKey('error', null)
-                } catch (e) {
-                  // Surface the failure inline via the existing
-                  // $companion.error field so the user sees a real
-                  // "revoke failed" instead of the confirm dialog
-                  // just disappearing silently.
-                  $companion.setKey(
-                    'error',
-                    `Revoke failed: ${e instanceof Error ? e.message : String(e)}`,
-                  )
-                }
-              }}
-            >
-              Revoke
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Revoke ${confirmTarget?.device_name ?? 'this device'}?`}
+        description="This disconnects the device immediately. It won't be able to reconnect without pairing again from the QR here."
+        cancelLabel="Cancel"
+        onCancel={() => setConfirmRevokeId(null)}
+        confirmLabel="Revoke"
+        destructive
+        onConfirm={() => void onRevokeConfirmed()}
+      />
     </>
   )
 }

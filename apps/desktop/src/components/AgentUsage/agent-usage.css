@@ -1,11 +1,11 @@
 .agent-usage-surface {
   --agent-usage-empty-dot: color-mix(
     in srgb,
-    var(--muted-foreground) 22%,
-    var(--popover)
+    var(--fg-2) 22%,
+    var(--surface-raised)
   );
   font-family: var(--font-ui);
-  background: var(--popover);
+  background: var(--surface-raised);
 }
 
 .agent-usage-hover-popup {
@@ -28,36 +28,14 @@
 }
 
 .agent-usage-hover-strip > figure:not(:nth-of-type(3n + 1)) {
-  border-left: 1px solid var(--border);
-}
-
-.agent-usage-header {
-  background: var(--popover);
+  border-left: 1px solid var(--window-border);
 }
 
 .agent-usage-card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--window-border);
+  border-radius: var(--radius-md);
   padding: 14px;
-  background: color-mix(in srgb, var(--muted) 28%, var(--popover));
-}
-
-.agent-usage-dialog-header {
-  display: flex;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 56px 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.agent-usage-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
+  background: color-mix(in srgb, var(--hover) 28%, var(--surface-raised));
 }
 
 .agent-usage-quota-notice {
@@ -66,11 +44,15 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--status-warning) 25%, transparent);
-  border-radius: 8px;
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--status-warning) 5%, var(--popover));
-  font-size: 12px;
-  line-height: 1.5;
+  border-radius: var(--radius-md);
+  color: var(--fg-1);
+  background: color-mix(
+    in srgb,
+    var(--status-warning) 5%,
+    var(--surface-raised)
+  );
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
 }
 
 .agent-usage-quota-notice > svg {
@@ -79,11 +61,11 @@
 }
 
 .agent-usage-provider {
-  --agent-usage-status-color: var(--muted-foreground);
+  --agent-usage-status-color: var(--fg-3);
   position: relative;
   overflow: hidden;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .agent-usage-provider[data-status="available"] {
@@ -105,7 +87,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--window-border);
 }
 
 .agent-usage-provider-status {
@@ -113,8 +95,9 @@
   flex-shrink: 0;
   align-items: center;
   gap: 5px;
-  color: var(--muted-foreground);
-  font-size: 11px;
+  color: var(--fg-3);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
 }
 
 .agent-usage-status-dot {
@@ -134,12 +117,12 @@
 }
 
 .agent-usage-window + .agent-usage-window {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--window-border);
 }
 
 .agent-usage-reading {
   font-family: var(--font-mono);
-  font-size: 22px;
+  font-size: var(--text-display);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -156,9 +139,10 @@
 
 .agent-usage-provider-updated {
   padding: 9px 16px;
-  border-top: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 11px;
+  border-top: 1px solid var(--window-border);
+  color: var(--fg-3);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
 }
 
 /* Usage cards and settings stack vertically in the dialog. */
@@ -200,57 +184,4 @@
   aspect-ratio: 1;
   border-radius: 50%;
   justify-self: center;
-}
-
-.agent-usage-switch {
-  appearance: none;
-  position: relative;
-  width: 30px;
-  height: 18px;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--muted);
-  cursor: pointer;
-}
-
-.agent-usage-switch::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-}
-
-.agent-usage-switch:checked {
-  background: color-mix(in srgb, var(--foreground) 12%, var(--popover));
-  border-color: var(--foreground);
-}
-
-.agent-usage-switch:checked::after {
-  transform: translateX(12px);
-  background: var(--foreground);
-}
-
-.agent-usage-switch:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
-.agent-usage-switch:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .agent-usage-switch,
-  .agent-usage-switch::after {
-    transition:
-      background 140ms,
-      border-color 140ms,
-      transform 140ms;
-  }
 }

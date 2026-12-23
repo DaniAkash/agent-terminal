@@ -2,6 +2,7 @@ import { orderByRecency, type SessionRow } from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
 import { toSessionNodes } from '@/components/Sidebar/sidebar.helpers'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
@@ -122,7 +123,7 @@ export function TabSwitcher() {
       // the sidebar is doing; anchoring it to the terminal area meant a
       // resizable sidebar dragged the switcher around, and a hidden one
       // left it offset by half a sidebar that was not on screen.
-      className="top-16 sm:max-w-[600px]"
+      className={cn('top-16', DIALOG_WIDTH.palette)}
     >
       {/* shouldFilter=false: we own the filter (filterSwitcherRows) so we
           can preserve recency order among matches. cmdk's default filter

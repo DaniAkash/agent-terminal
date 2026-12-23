@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { ChevronDown, Timer } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { AgentGlyph } from '@/components/AgentGlyph'
 import { agentBrandVisual } from '@/components/agent.helpers'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import { AgentUsageIPC } from '@/modules/agent-usage/api'
 import { installationLabel, STATUS_LABEL } from '@/modules/agent-usage/helpers'
 import {
@@ -192,8 +193,12 @@ function Toggle({
   disabled: boolean
   onChange: (checked: boolean) => void
 }) {
+  const id = useId()
   return (
-    <label className="flex w-full cursor-pointer items-center justify-between gap-4">
+    <label
+      htmlFor={id}
+      className="flex w-full cursor-pointer items-center justify-between gap-4"
+    >
       <span className="min-w-0">
         <span className="text-body block font-medium">{label}</span>
         {status && (
@@ -208,12 +213,11 @@ function Toggle({
           {description}
         </span>
       </span>
-      <input
-        type="checkbox"
+      <Switch
+        id={id}
         checked={checked}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="agent-usage-switch"
+        onCheckedChange={(next) => onChange(next)}
       />
     </label>
   )
