@@ -4,6 +4,13 @@ import { pushClosedTab } from '@/modules/stores/$closedTabs'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { forgetTabRecency } from '@/modules/stores/$tabRecency'
 import {
+  freeProjectId,
+  freeTabId,
+  type MovedTab,
+  moveTabInTree,
+  type TabMove,
+} from '@/modules/tab-move/tab-move.helpers'
+import {
   dedupeLabel,
   makeTabKey,
   placeOfRuntimeKey,
@@ -63,6 +70,19 @@ export function reorderTabs(
     )
   $projects.set(updated)
   persist(updated)
+}
+
+/**
+ * Move a tab to another project. Its terminal, and whatever is running in it,
+ * carries on untouched; navigation and recency are the caller's to follow
+ * (see `moveTabToProject`).
+ */
+export function moveTab(move: TabMove): MovedTab | null {
+  const moved = moveTabInTree($projects.get(), move)
+  if (!moved) return null
+  $projects.set(moved.projects)
+  persist(moved.projects)
+  return moved
 }
 
 export function removeProject(projectId: string): void {
@@ -125,7 +145,7 @@ export function addTab(projectId: string, inheritCwd?: string): Tab | null {
   if (!project) return null
   const label = dedupeLabel(project.tabs.map((t) => t.label))
   const newTab: Tab = {
-    id: `${label}-${randomSuffix()}`,
+    id: freeTabId(projects, projectId, `${label}-${randomSuffix()}`),
     label,
     cmd: '',
     lastCwd: inheritCwd || undefined,
@@ -141,7 +161,7 @@ export function addTab(projectId: string, inheritCwd?: string): Tab | null {
 export function addProject(inheritCwd?: string): Project {
   const projects = $projects.get()
   const name = `Project ${projects.length + 1}`
-  const id = `${slugify(name)}-${randomSuffix()}`
+  const id = freeProjectId(projects, slugify(name))
   const project: Project = {
     id,
     name,
