@@ -19,7 +19,9 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ROW_HEIGHT } from '@/constants/layout'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
+import { devicesInProject } from '@/modules/mobile-activity/mobile-activity.helpers'
 import { $metaHeld } from '@/modules/stores/$keyboard'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
 import {
   $activeProjectId,
   navigateToProject,
@@ -60,6 +62,7 @@ export function SidebarProjectRow({ project }: { project: Project }) {
   } = useProjectDnd(project.id)
 
   const signals = projectSignals(project, allTabMeta)
+  const phones = devicesInProject(useStore($activeMobileTabs), project)
   const showSignals = !isOpen && !renaming && !isDropTarget
 
   function handleRename(newName: string) {
@@ -163,7 +166,9 @@ export function SidebarProjectRow({ project }: { project: Project }) {
                   onSave={handleRename}
                   onCancel={() => setRenaming(false)}
                 />
-                {showSignals && <CollapsedSignals signals={signals} />}
+                {showSignals && (
+                  <CollapsedSignals signals={signals} phones={phones} />
+                )}
                 {isDropTarget && <MoveHereHint />}
               </button>
 

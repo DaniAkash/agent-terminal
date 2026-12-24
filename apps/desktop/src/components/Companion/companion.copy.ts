@@ -73,3 +73,34 @@ export function approvalNoticeCopy(reason: string): string | null {
 export function approvalErrorCopy(cause: unknown): string {
   return `Couldn't answer the request: ${cause instanceof Error ? cause.message : String(cause)}`
 }
+
+/** A phone's presence status, in the words the phone itself uses. */
+export function presenceStatusCopy(status: 'online' | 'idle'): string {
+  return status === 'online' ? 'Online' : 'Idle'
+}
+
+/** The paired-device row's presence line, for example "Online on api". */
+export function devicePresenceCopy(
+  status: 'online' | 'idle',
+  tabLabel: string | null,
+): string {
+  if (status === 'idle') return 'Idle, no terminal open for a minute'
+  return tabLabel ? `Online on ${tabLabel}` : 'Online'
+}
+
+/** The status bar companion button's hover hint. */
+export function companionButtonHintCopy(
+  devices: { device_name: string; status: 'online' | 'idle' }[],
+): string {
+  if (devices.length === 0) return 'Pair a mobile device'
+  return devices
+    .map(
+      (d) => `${d.device_name}, ${presenceStatusCopy(d.status).toLowerCase()}`,
+    )
+    .join(' · ')
+}
+
+/** The accessible name of the phone indicator on a tab or project row. */
+export function phoneIndicatorLabelCopy(anyOnline: boolean): string {
+  return anyOnline ? 'A paired phone is on this' : 'A paired phone is idle here'
+}
