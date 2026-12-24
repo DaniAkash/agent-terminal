@@ -18,16 +18,21 @@ mod mod_engine;
 #[doc(hidden)]
 pub use mod_engine::{CwdTable, ModEngineHandle};
 mod notifications;
+pub mod program_resume;
+pub mod program_status;
 pub mod push;
 // pub so integration tests can construct a bare PtyMap without a full
 // PtyHandle harness (tests only need the map's shape for ServerState).
 pub mod pty_manager;
 pub mod session_label;
 mod shell_integration;
+pub mod resume_job;
+mod spawn_cwd;
 // pub so integration tests can drive a SidecarClient instance directly
 // without going through the full Tauri startup path.
 pub mod sidecar_client;
 mod host_env;
+pub mod process_env;
 #[cfg(target_os = "linux")]
 mod linux_path;
 // pub for the same reason — tests construct StreamHub directly.
@@ -57,13 +62,15 @@ pub mod mdns;
 // 127.0.0.1:0 with an in-process client).
 mod usage;
 pub mod wss_server;
+mod window_drag;
 
-use hook_config::ensure_hooks_installed;
+use hook_config::{ensure_hooks_installed, migrate_away_from_hooks};
 use hook_server::start_hook_server;
 use mod_engine::{
     ModEngine,
     mods::{
         AgentIdentityMod,
+        AgentSessionMod,
         AgentStateMod,
         DirTrackerMod,
         GitMonitorMod,
@@ -159,19 +166,27 @@ async fn try_spawn_sidecar(app: &tauri::AppHandle) -> Option<SidecarClient> {
 /// lands with the dev-client migration.
 fn build_tls_sans() -> Vec<String> {
     let mut sans = vec!["localhost".to_string(), "127.0.0.1".to_string()];
-    // The names and addresses below are exactly what the pairing QR
-    // advertises. A name the phone dials must be a SAN, or iOS and
-    // Android reject the handshake before we get to the PAIRING: auth
-    // exchange; that matches openssl's "no matching subjectAltName".
-    let net::Advertised {
-        local_host,
-        tailscale_host,
-        ips,
-    } = net::advertised();
-    let names = local_host.into_iter().chain(tailscale_host);
-    for san in names.chain(ips.iter().map(ToString::to_string)) {
-        if !sans.contains(&san) {
-            sans.push(san);
+    // Include the `.local` mDNS hostname so the mobile client's
+    // fast-path attempt (`wss://<host>.local:<port>/stream`) passes
+    // TLS name verification. Without this SAN, iOS + Android reject
+    // the handshake before we get to the PAIRING: auth exchange —
+    // matches openssl's "no matching subjectAltName" behaviour.
+    if let Some(host) = net::local_hostname() {
+        if !sans.contains(&host) {
+            sans.push(host);
+        }
+    }
+    let Ok(ifaces) = local_ip_address::list_afinet_netifas() else {
+        return sans;
+    };
+    for (_, ip) in ifaces {
+        if let std::net::IpAddr::V4(v4) = ip {
+            if v4.is_private() {
+                let s = v4.to_string();
+                if !sans.contains(&s) {
+                    sans.push(s);
+                }
+            }
         }
     }
     sans
@@ -344,6 +359,8 @@ pub fn run() {
                 eprintln!("[agent-terminal] menu setup failed: {e}");
             }
 
+            window_drag::install(app.handle());
+
             // Without this the close button would put the window somewhere
             // with no way back, so a failure here is logged loudly.
             if let Err(e) = install_tray(app) {
@@ -365,9 +382,18 @@ pub fn run() {
                 eprintln!("[agent-terminal] shell integration setup failed: {e}");
             }
 
+            // Resume rules are read off the main thread, at launch and
+            // whenever the file changes.
+            agents::rules::spawn_watcher();
+
             // Silently install/verify agent hook configs at every launch.
             // Runs in the background — never blocks startup, never crashes the app.
             tauri::async_runtime::spawn(ensure_hooks_installed());
+
+            // Retire the hook entries of the agents that now report their own
+            // state over OSC 7501. One pass per install, same background
+            // contract as the installer.
+            tauri::async_runtime::spawn(migrate_away_from_hooks());
 
             // Notification service — single owner of OS notifications.
             // Backend swaps at compile time: tauri-plugin-notification in dev
@@ -381,6 +407,7 @@ pub fn run() {
                 .with_mod(DirTrackerMod::new())
                 .with_mod(ProcessTrackerMod::new())
                 .with_mod(AgentIdentityMod::new())
+                .with_mod(AgentSessionMod::new())
                 .with_mod(ShellProcessMod::new())
                 .with_mod(GitMonitorMod::new())
                 .with_mod(AgentStateMod::new().with_notifications(notification_service.clone()));
@@ -482,11 +509,9 @@ pub fn run() {
                         // ws://, which would silently drop the pin
                         // enforcement the mobile client requires.
                         let tls_dir = dir.join("tls");
-                        let tls_bundle = tls::TlsMaterial::load_or_generate_with(&tls_dir, || {
-                            let sans = build_tls_sans();
-                            eprintln!("[wss] TLS SANs: {sans:?}");
-                            sans
-                        })
+                        let sans = build_tls_sans();
+                        eprintln!("[wss] TLS SANs: {sans:?}");
+                        let tls_bundle = tls::TlsMaterial::load_or_generate(&tls_dir, sans)
                             .map_err(|e| e.to_string())
                             .and_then(|mat| {
                                 let server_cfg = mat.to_server_config().map_err(|e| e.to_string())?;
@@ -501,20 +526,17 @@ pub fn run() {
                             .map(|(fp, _)| fp.clone());
 
                         // Paired-tokens + pairing-window shared handles.
-                        // Load or init the Keychain-backed map; dev
-                        // namespace so a dev build does not read prod
-                        // paired devices.
+                        // Dev namespace so a dev build does not read prod
+                        // paired devices. Nothing here touches the
+                        // Keychain: a read that raises a prompt on the
+                        // main thread keeps the window from ever painting,
+                        // so the load runs on its own thread, and only
+                        // when a phone may be paired.
                         let dev_ns = cfg!(feature = "dev-instance");
-                        let paired_tokens = match PairedTokens::load(dev_ns) {
-                            Ok(pt) => Arc::new(pt),
-                            Err(e) => {
-                                eprintln!(
-                                    "[wss] paired tokens load failed: {e}. \
-                                     Starting with an empty in-memory store."
-                                );
-                                Arc::new(PairedTokens::new_ephemeral())
-                            }
-                        };
+                        let paired_tokens = Arc::new(PairedTokens::open_keychain(dev_ns, &dir));
+                        if paired_tokens.needs_startup_load() {
+                            paired_tokens.begin_load();
+                        }
                         let pairing_window = Arc::new(PairingWindow::new());
                         let paired_conns = Arc::new(PairedConnMap::new());
                         let pairing_approvals = Arc::new(pairing::PairingApprovals::new());
@@ -720,6 +742,7 @@ pub fn run() {
         .manage(pty_map)
         .invoke_handler(tauri::generate_handler![
             commands::open_tab,
+            commands::resume_tab,
             commands::write_pty,
             commands::resize_pty,
             commands::close_tab,
@@ -736,6 +759,7 @@ pub fn run() {
             commands::list_paired_devices,
             commands::revoke_paired_device,
             commands::respond_pairing_approval,
+            window_drag::arm_window_drag,
             notifications::notif_set_projects,
             notifications::notif_set_active_tab,
             notifications::notif_set_app_focus,

@@ -2,6 +2,7 @@ import { orderByRecency, type SessionRow } from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
 import { toSessionNodes } from '@/components/Sidebar/sidebar.helpers'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
@@ -26,7 +27,11 @@ import {
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
+import {
+  $tabSwitcherOpen,
+  setTabSwitcherOpen,
+  toggleTabSwitcher,
+} from '@/modules/stores/$tabSwitcher'
 
 /* ---------------------------------------------------------------------------
  * TabSwitcher — Cmd+P quick-switch palette.
@@ -41,17 +46,16 @@ import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
  * no cap, unlike the sidebar's 1..10 ambient badge.
  * -------------------------------------------------------------------------*/
 
-// Owns its own open state and Cmd+P hotkey so consumers (WorkspaceLayout)
-// can just render `<TabSwitcher />`. Keeps `WorkspaceLayout` short and
-// makes future call sites trivial.
+// Owns its Cmd+P hotkey so WorkspaceLayout can just render `<TabSwitcher />`.
+// The open state lives in `$tabSwitcherOpen` so other chrome can open it.
 const hotkeyOpts = { preventDefault: true, enableOnFormTags: true } as const
 
 export function TabSwitcher() {
-  const [open, setOpen] = useState(false)
+  const open = useStore($tabSwitcherOpen)
 
   // ⌘P — toggle. Matches VS Code / Cursor / Sublime quick-switcher.
   // preventDefault suppresses the webview's default print dialog.
-  useHotkeys(`${Mod.Meta}+${Keys.P}`, () => setOpen((v) => !v), hotkeyOpts)
+  useHotkeys(`${Mod.Meta}+${Keys.P}`, toggleTabSwitcher, hotkeyOpts)
 
   const projects = useStore($projects)
   const recencyTimes = useStore($tabRecencyTimes)
@@ -99,7 +103,7 @@ export function TabSwitcher() {
   )
 
   function handleSelect(row: SessionRow): void {
-    setOpen(false)
+    setTabSwitcherOpen(false)
     if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
   }
 
@@ -111,7 +115,7 @@ export function TabSwitcher() {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={setTabSwitcherOpen}
       title="Tab switcher"
       description="Jump to a recently active tab"
       // VS Code-style placement: pinned near the top. Horizontal centring
@@ -119,7 +123,7 @@ export function TabSwitcher() {
       // the sidebar is doing; anchoring it to the terminal area meant a
       // resizable sidebar dragged the switcher around, and a hidden one
       // left it offset by half a sidebar that was not on screen.
-      className="top-16 sm:max-w-[600px]"
+      className={cn('top-16', DIALOG_WIDTH.palette)}
     >
       {/* shouldFilter=false: we own the filter (filterSwitcherRows) so we
           can preserve recency order among matches. cmdk's default filter
@@ -131,8 +135,8 @@ export function TabSwitcher() {
           onValueChange={setQuery}
         />
         <CommandList className="max-h-[380px] p-1.5">
-          <CommandEmpty className="py-8 text-sm opacity-60">
-            No matching tabs.
+          <CommandEmpty className="text-body py-8 opacity-60">
+            No matching tabs
           </CommandEmpty>
           {filtered.map((row, idx) => (
             <CommandItem
@@ -151,13 +155,13 @@ export function TabSwitcher() {
                 // Layout: comfortably padded row, fixed-rhythm gap.
                 'group/row relative my-0.5 flex items-center gap-3 px-3 py-2.5',
                 // Visible selected/hover state (cmdk sets data-selected
-                // on both keyboard nav and mouseover) — accent-soft is the
-                // colored 10-14% wash that pairs with the accent rail.
-                'data-[selected=true]:bg-[var(--accent-soft)]',
+                // on both keyboard nav and mouseover): primary-soft is the
+                // colored 10-14% wash that pairs with the primary rail.
+                'data-[selected=true]:bg-primary-soft',
                 'data-[selected=true]:text-foreground',
-                // Left accent bar — invisible by default, accent when selected.
+                // Left bar, invisible by default, primary when selected.
                 "before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded-r before:bg-transparent before:content-['']",
-                'data-[selected=true]:before:bg-accent',
+                'data-[selected=true]:before:bg-primary',
                 'before:transition-colors',
                 row.isCurrent && 'opacity-55',
               )}
@@ -165,8 +169,7 @@ export function TabSwitcher() {
               {/* Rank — fixed-width column so digits line up across rows. */}
               <span
                 aria-hidden="true"
-                className="w-5 shrink-0 text-right tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
-                style={{ fontFamily: MONO_FONT, fontSize: 10.5 }}
+                className="text-mono-caption w-5 shrink-0 text-right font-mono tabular-nums opacity-45 group-data-[selected=true]/row:opacity-80"
               >
                 {row.rank > 0 ? row.rank : ''}
               </span>
@@ -187,18 +190,17 @@ export function TabSwitcher() {
 
               {/* Label + meta — two lines, comfortable leading. */}
               <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2 text-[13px] leading-snug">
-                  <span className="truncate">{row.label}</span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-mono-label truncate font-mono">
+                    {row.label}
+                  </span>
                   {row.isCurrent && (
-                    <span className="shrink-0 text-[10.5px] opacity-50">
+                    <span className="text-caption shrink-0 opacity-50">
                       (current)
                     </span>
                   )}
                 </div>
-                <div
-                  className="mt-1 truncate text-[11px] leading-snug opacity-55"
-                  style={{ fontFamily: MONO_FONT }}
-                >
+                <div className="text-mono-caption mt-1 truncate font-mono opacity-55">
                   <span className="opacity-90">{row.projectName}</span>
                   {tabMeta[row.key]?.cwd && (
                     <>

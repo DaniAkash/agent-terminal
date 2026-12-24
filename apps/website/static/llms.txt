@@ -27,7 +27,7 @@ Download macOS and experimental Linux packages from the [downloads page](https:/
 
 ## Agent support
 
-Claude Code, Codex CLI, and opencode are supported. Amp, Kilo Code, Kimi CLI, and Mastra are experimental. Cursor, GitHub Copilot CLI, Factory Droid, and Qoder are planned. Install an agent separately and launch it in an Agent Terminal tab.
+Claude Code, Codex CLI, and opencode are supported. Amp, Kilo Code, Kimi Code, and Mastra are experimental. Cursor, GitHub Copilot CLI, Factory Droid, and Qoder are planned. Install an agent separately and launch it in an Agent Terminal tab.
 
 ## Optional
 

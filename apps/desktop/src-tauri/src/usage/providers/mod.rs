@@ -84,7 +84,7 @@ pub async fn collect(provider: &'static Provider, client: &Client) -> Outcome {
             return Outcome {
                 owner: None,
                 result: Err(CollectionError::temporary(
-                    "Could not read the provider session.",
+                    "Couldn't read the provider session.",
                 )),
             }
         }
@@ -95,18 +95,6 @@ pub async fn collect(provider: &'static Provider, client: &Client) -> Outcome {
     } else {
         fetch(id, client, &credential).await
     };
-    // A login/account change while HTTP was in flight invalidates that reading.
-    let current =
-        tokio::task::spawn_blocking(move || credentials::resolve(id).map(|c| c.fingerprint()))
-            .await;
-    if !matches!(current, Ok(Ok(ref fingerprint)) if fingerprint == &owner) {
-        return Outcome {
-            owner: None,
-            result: Err(credentials::missing(
-                "The provider session changed. Refresh to read the current account.",
-            )),
-        };
-    }
     Outcome {
         owner: Some(owner),
         result,

@@ -90,8 +90,43 @@ describe('buildPairingAttemptUrls', () => {
     ])
   })
 
-  it('returns empty when the QR carries no addressable endpoint', () => {
-    expect(buildPairingAttemptUrls({ ...base, ips: [] })).toEqual([])
+  it('tries the Tailscale name first, then the .local name, then the IPs', () => {
+    const urls = buildPairingAttemptUrls({
+      ...base,
+      host: 'danis-macbook.local',
+      tailscale_host: 'desk.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.64.0.7'],
+    })
+    expect(urls).toEqual([
+      'wss://desk.tail1234.ts.net:47823/stream',
+      'wss://danis-macbook.local:47823/stream',
+      'wss://192.168.1.42:47823/stream',
+      'wss://100.64.0.7:47823/stream',
+    ])
+  })
+})
+
+describe('parsePairingQr with a Tailscale name', () => {
+  const qr = {
+    v: 1,
+    ips: ['192.168.1.42'],
+    port: 47823,
+    fingerprint: 'AB',
+    pairing_token: 'p',
+    device_hint: 'D',
+  }
+
+  it('accepts a string tailscale_host', () => {
+    const parsed = parsePairingQr(
+      JSON.stringify({ ...qr, tailscale_host: 'desk.tail1234.ts.net' }),
+    )
+    expect(parsed?.tailscale_host).toBe('desk.tail1234.ts.net')
+  })
+
+  it('rejects a tailscale_host that is not a string', () => {
+    expect(
+      parsePairingQr(JSON.stringify({ ...qr, tailscale_host: 7 })),
+    ).toBeNull()
   })
 })
 

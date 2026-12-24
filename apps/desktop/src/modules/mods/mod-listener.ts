@@ -1,9 +1,12 @@
 import { listen } from '@tauri-apps/api/event'
 import {
+  type AgentBlockedKind,
+  type AgentChild,
   type AgentTurnState,
   clearTabMeta,
   type GitInfo,
   type ProcessInfo,
+  type ReportedProgram,
   type TabStatus,
   type TabType,
   updateTabMeta,
@@ -58,6 +61,30 @@ export async function startModListener(): Promise<() => void> {
   })
 }
 
+type ProgramResumeChange =
+  | { state: 'record'; reported: ReportedProgram }
+  | { state: 'cleared'; pid: number }
+  | { state: 'gone' }
+
+/** What a verified OSC 7577 report, or its owner exiting, did to a tab. */
+function applyProgramResume(tabId: string, change: ProgramResumeChange): void {
+  if (change.state === 'record') {
+    updateTabMeta(tabId, {
+      reported: change.reported,
+      reportedGone: undefined,
+      resumeCleared: undefined,
+    })
+  } else if (change.state === 'cleared') {
+    updateTabMeta(tabId, {
+      reported: undefined,
+      reportedGone: undefined,
+      resumeCleared: { pid: change.pid, at: Date.now() },
+    })
+  } else {
+    updateTabMeta(tabId, { reportedGone: true })
+  }
+}
+
 function dispatch({
   tabId,
   modId: _modId,
@@ -90,11 +117,15 @@ function dispatch({
         agent_id: agentId,
         display_name: agentDisplayName,
         cmd,
+        env: agentEnv,
+        pid: agentPid,
       } = data as {
         type: TabType
         agent_id?: string
         display_name?: string
         cmd?: string
+        env?: Record<string, string>
+        pid?: number
       }
       if (type === 'shell') {
         updateTabMeta(tabId, {
@@ -102,16 +133,35 @@ function dispatch({
           agentId: undefined,
           agentDisplayName: undefined,
           agentCmd: undefined,
+          agentSessionId: undefined,
+          agentEnv: undefined,
+          agentPid: undefined,
           // Clear hook-driven state when the agent process exits.
           agentState: undefined,
           agentMessage: undefined,
         })
       } else {
         // agentDisplayName comes from the per-agent mod (which sources it
-        // from AGENT_HOOK_CONFIGS). We never look it up consumer-side —
+        // from the agent registry). We never look it up consumer-side,
         // adding a new agent must work with zero changes here.
-        updateTabMeta(tabId, { type, agentId, agentDisplayName, agentCmd: cmd })
+        updateTabMeta(tabId, {
+          type,
+          agentId,
+          agentDisplayName,
+          agentCmd: cmd,
+          agentEnv,
+          agentPid,
+        })
       }
+      break
+    }
+    case 'agent_session': {
+      const { session_id: agentSessionId } = data as { session_id: string }
+      updateTabMeta(tabId, { agentSessionId })
+      break
+    }
+    case 'program_resume': {
+      applyProgramResume(tabId, data as ProgramResumeChange)
       break
     }
     case 'cwd_changed': {
@@ -142,13 +192,25 @@ function dispatch({
       break
     }
     case 'agent_state_changed': {
-      const { state, message } = data as {
+      const { state, message, kind, title, progress, children } = data as {
         state: AgentTurnState
         message?: string
+        kind?: AgentBlockedKind
+        title?: string
+        progress?: number
+        children?: AgentChild[]
       }
+      // Every field is reset on each transition, including to undefined. A
+      // report replaces its record wholesale on the Rust side, so a value
+      // kept here because the next payload omitted it would outlive the
+      // record it came from.
       updateTabMeta(tabId, {
         agentState: state,
         agentMessage: message ?? undefined,
+        agentKind: kind ?? undefined,
+        agentTitle: title ?? undefined,
+        agentProgress: progress ?? undefined,
+        agentChildren: children ?? undefined,
       })
       break
     }

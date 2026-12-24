@@ -30,7 +30,7 @@ impl UsageService {
     pub fn new(app: tauri::AppHandle) -> Self {
         let loaded = preferences::config_path()
             .zip(preferences::legacy_config_path())
-            .ok_or_else(|| "Agent Usage limits settings location is unavailable.".to_string())
+            .ok_or_else(|| "The usage limits settings folder can't be found.".to_string())
             .and_then(|(path, legacy)| preferences::load_or_migrate(&path, &legacy));
         let (prefs, error) = match loaded {
             Ok(prefs) => (prefs, None),
@@ -114,7 +114,7 @@ impl UsageService {
     pub async fn scan_agents(&self) -> Result<(), String> {
         let found = tokio::task::spawn_blocking(super::discovery::scan)
             .await
-            .map_err(|_| "Could not scan installed agents.".to_string())?;
+            .map_err(|_| "Couldn't scan installed agents.".to_string())?;
         let changed = {
             let mut state = self.0.state.lock().unwrap();
             let mut changed = false;
@@ -148,11 +148,11 @@ impl UsageService {
     pub async fn set_preferences(&self, prefs: Preferences) -> Result<UsageSnapshot, String> {
         let prefs = preferences::validate(prefs)?;
         let _guard = self.0.save_lock.lock().await;
-        let path = preferences::config_path().ok_or("Agent Usage limits settings location is unavailable.")?;
+        let path = preferences::config_path().ok_or("The usage limits settings folder can't be found.")?;
         let saved = prefs.clone();
         tokio::task::spawn_blocking(move || preferences::save(&path, &saved))
             .await
-            .map_err(|_| "Could not save Agent Usage limits settings.")??;
+            .map_err(|_| "Couldn't save usage limits settings.")??;
         {
             let mut state = self.0.state.lock().unwrap();
             if state.snapshot.preferences == prefs && state.snapshot.settings_error.is_none() {

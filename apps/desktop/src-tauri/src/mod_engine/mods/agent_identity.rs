@@ -24,10 +24,15 @@ impl Mod for AgentIdentityMod {
         "agent_identity"
     }
 
-    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, cmd: &str, ctx: &ModContext) {
+    fn on_agent_detected(&mut self, agent: &str, _cwd: &str, cmd: &str, pid: u32, ctx: &ModContext) {
         let Some(profile) = agents::by_id(agent) else {
             return;
         };
+        // Only the names the agent's recipe keeps are read, and only from the
+        // agent's own start-time environment. An environment that cannot be
+        // read keeps nothing rather than borrowing this app's values.
+        let kept = profile.resume.as_ref().map_or(&[][..], |recipe| recipe.env_keep);
+        let env = crate::process_env::initial_env(pid, kept).unwrap_or_default();
         ctx.emit(
             "agent_identity",
             "tab_type_changed",
@@ -36,6 +41,8 @@ impl Mod for AgentIdentityMod {
                 "agent_id": profile.id,
                 "display_name": profile.display_name,
                 "cmd": cmd,
+                "env": env,
+                "pid": pid,
             }),
         );
     }

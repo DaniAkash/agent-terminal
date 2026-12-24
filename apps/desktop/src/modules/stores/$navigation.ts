@@ -1,9 +1,23 @@
 import { invoke } from '@tauri-apps/api/core'
 import { atom } from 'nanostores'
-import { $projects, addTab } from '@/modules/stores/$projects'
+import {
+  $projects,
+  addProject,
+  addTab,
+  moveTab,
+} from '@/modules/stores/$projects'
 import { $tabMeta, updateTabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
-import type { Tab } from '@/screens/workspace/workspace.types'
+import { renameTabRecency } from '@/modules/stores/$tabRecency'
+import {
+  type MovedTab,
+  neighbourAfterLeaving,
+} from '@/modules/tab-move/tab-move.helpers'
+import {
+  makeTabKey,
+  runtimeKeyFor,
+  runtimeKeyOf,
+} from '@/screens/workspace/workspace.helpers'
+import type { Project, Tab } from '@/screens/workspace/workspace.types'
 
 /**
  * Best-effort: clear any pending OS notification for the navigated tab.
@@ -15,7 +29,7 @@ import type { Tab } from '@/screens/workspace/workspace.types'
  * the composite the backend keys notifications by.
  */
 function dismissNotification(projectId: string, tabId: string): void {
-  const composite = makeTabKey(projectId, tabId)
+  const composite = runtimeKeyFor($projects.get(), projectId, tabId)
   invoke('notif_cancel', { tabId: composite }).catch(() => {
     /* ignored */
   })
@@ -53,7 +67,7 @@ export function navigateToTab(projectId: string, tabId: string): void {
 /**
  * Seeing a finished tab is acknowledging it, so the green dot goes out
  * everywhere at once rather than lingering for its remaining seconds in
- * the sidebar, the tab bar and the palette.
+ * the sidebar, the title strip and the palette.
  *
  * This sits beside `dismissNotification` because it is the same idea
  * applied to a different surface, and in the handler rather than in a
@@ -62,7 +76,7 @@ export function navigateToTab(projectId: string, tabId: string): void {
  * store write per rendered instance of the same tab.
  */
 function acknowledgeDone(projectId: string, tabId: string): void {
-  const key = makeTabKey(projectId, tabId)
+  const key = runtimeKeyFor($projects.get(), projectId, tabId)
   if ($tabMeta.get()[key]?.doneAt === undefined) return
   updateTabMeta(key, { doneAt: undefined })
 }
@@ -119,7 +133,7 @@ export function openNewTabInProject(projectId: string): Tab | null {
     (activeTabId && project.tabs.find((t) => t.id === activeTabId)) ??
     project.tabs[0]
   const inheritCwd = sourceTab
-    ? ($tabMeta.get()[makeTabKey(projectId, sourceTab.id)]?.cwd ??
+    ? ($tabMeta.get()[runtimeKeyOf(projectId, sourceTab)]?.cwd ??
       sourceTab.lastCwd)
     : undefined
   const newTab = addTab(projectId, inheritCwd || undefined)
@@ -138,4 +152,69 @@ export function initNavigation(): void {
     $activeProjectId.set(first.id)
     $activeTabId.set({ [first.id]: firstTabId })
   }
+}
+
+/**
+ * Adds a project with one shell tab and opens it. The shell starts where the
+ * active tab is, so a project made from a terminal lands in the same folder.
+ */
+export function openNewProject(): Project {
+  const projectId = $activeProjectId.get()
+  const tabId = $activeTabId.get()[projectId]
+  const cwd = tabId
+    ? ($tabMeta.get()[runtimeKeyFor($projects.get(), projectId, tabId)]?.cwd ??
+      '')
+    : ''
+  const project = addProject(cwd || undefined)
+  navigateToProject(project.id)
+  navigateToTab(project.id, 'shell')
+  return project
+}
+
+/**
+ * Move a tab to another project and keep everything that points at it
+ * pointing at it: the source project's remembered tab, the selection when
+ * the moved tab is the active one, and its recency.
+ *
+ * The active tab stays active, now in its new project, which opens so its
+ * row shows. The source project falls back to the tab it would show had the
+ * moved tab been closed.
+ */
+export function moveTabToProject(
+  fromProjectId: string,
+  tabId: string,
+  toProjectId: string,
+  toIndex?: number,
+): MovedTab | null {
+  const source = $projects.get().find((p) => p.id === fromProjectId)
+  if (!source) return null
+  const remembered = $activeTabId.get()[fromProjectId] === tabId
+  const wasActive = remembered && $activeProjectId.get() === fromProjectId
+  const fallback = neighbourAfterLeaving(source, tabId)
+
+  const moved = moveTab({
+    fromProjectId,
+    tabId,
+    toProjectId,
+    toIndex,
+    reveal: wasActive,
+  })
+  if (!moved) return null
+  renameTabRecency(
+    makeTabKey(fromProjectId, tabId),
+    makeTabKey(toProjectId, moved.tabId),
+  )
+
+  // Ordered so the active key never names another tab on the way: the
+  // destination learns its tab, then becomes active, and only then does the
+  // source pick its fallback. Anything watching the selection (recency,
+  // notification suppression) sees one change, to the moved tab.
+  if (wasActive) {
+    $activeTabId.set({ ...$activeTabId.get(), [toProjectId]: moved.tabId })
+    $activeProjectId.set(toProjectId)
+  }
+  if (remembered) {
+    $activeTabId.set({ ...$activeTabId.get(), [fromProjectId]: fallback })
+  }
+  return moved
 }

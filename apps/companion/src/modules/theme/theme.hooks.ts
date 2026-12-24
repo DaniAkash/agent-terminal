@@ -11,5 +11,10 @@ import { darkPalette, lightPalette, type Palette } from './palette'
  * that knows a hex value.
  */
 export function usePalette(): Palette {
-  return useColorScheme() === 'dark' ? darkPalette : lightPalette
+  return useScheme() === 'dark' ? darkPalette : lightPalette
+}
+
+/** The scheme the OS is currently in, for decisions shared with the desktop. */
+export function useScheme(): 'light' | 'dark' {
+  return useColorScheme() === 'dark' ? 'dark' : 'light'
 }

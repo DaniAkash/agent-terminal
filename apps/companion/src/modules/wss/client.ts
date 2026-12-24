@@ -17,8 +17,6 @@ import type {
   RenameTabBody,
   ReorderTabsBody,
   ServerFrame,
-  SetProjectPinnedBody,
-  SetTabPinnedBody,
   TabStateSummary,
 } from '@/modules/wss/protocol.gen'
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
@@ -488,20 +486,6 @@ export function sendRemoveProject(body: RemoveProjectBody): Promise<void> {
 export function sendRemoveTab(body: RemoveTabBody): Promise<void> {
   const op_id = nextOpId++
   const frame: ClientFrame = { op: 'remove_tab', body: { op_id, body } }
-  return sendPending(op_id, frame)
-}
-
-export function sendSetTabPinned(body: SetTabPinnedBody): Promise<void> {
-  const op_id = nextOpId++
-  const frame: ClientFrame = { op: 'set_tab_pinned', body: { op_id, body } }
-  return sendPending(op_id, frame)
-}
-
-export function sendSetProjectPinned(
-  body: SetProjectPinnedBody,
-): Promise<void> {
-  const op_id = nextOpId++
-  const frame: ClientFrame = { op: 'set_project_pinned', body: { op_id, body } }
   return sendPending(op_id, frame)
 }
 

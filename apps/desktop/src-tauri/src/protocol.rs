@@ -168,11 +168,16 @@ pub enum ClientFrame {
         body: ReorderTabsBody,
     },
 
+    /// Pinning was removed. Kept for one release so a companion built
+    /// before that can still send it: the desktop acknowledges it and
+    /// changes nothing. Remove with `SetProjectPinned` and the `pinned`
+    /// fields on the summaries.
     SetTabPinned {
         #[typeshare(serialized_as = "u32")]
         op_id: u64,
         body: SetTabPinnedBody,
     },
+    /// Acknowledged without effect, like `SetTabPinned`.
     SetProjectPinned {
         #[typeshare(serialized_as = "u32")]
         op_id: u64,
@@ -469,6 +474,8 @@ pub struct ProjectSummary {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// Always false. Pinning was removed; the field stays for one release
+    /// so a companion built before that still reads the tree.
     #[serde(default)]
     pub pinned: bool,
     #[serde(default = "default_true")]
@@ -520,6 +527,7 @@ pub struct TabSummary {
     /// sleeping tab.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_cwd: Option<String>,
+    /// Always false, like `ProjectSummary::pinned`.
     #[serde(default)]
     pub pinned: bool,
     /// Set to true when the user explicitly renamed on desktop. Blocks
@@ -546,6 +554,82 @@ pub struct TabSummary {
     #[typeshare(serialized_as = "Option<u32>")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_active_at: Option<u64>,
+    /// Why an `awaiting` agent is waiting: "permission", "question" or
+    /// "auth". Only the agents that report OSC 7501 program status can
+    /// say, so absent means "it did not name a reason", never "no
+    /// reason".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_kind: Option<String>,
+    /// The agent's own short label for what it is doing. A subagent
+    /// titles itself; a root agent usually does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_title: Option<String>,
+    /// One-line status in the agent's own words, truncated for the wire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_msg: Option<String>,
+    /// Completion percent, when the agent reports one.
+    #[typeshare(serialized_as = "Option<u32>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_progress: Option<u8>,
+    /// Subagents running under this tab, most recently updated first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_children: Vec<AgentChild>,
+    /// Whether the tab's record names something that can be started again.
+    /// Absent when the tab has no record at all, and false for a recorded
+    /// program nothing knows how to start, which is kept and shown rather
+    /// than forgotten.
+    ///
+    /// The verdict, never the record: a command line carries API keys and
+    /// absolute home paths, the same reason `full_permissions` crosses the
+    /// wire instead of the command it was read from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub will_resume: Option<bool>,
+    /// The key this tab's terminal runs under, when it is not `tab_id`.
+    ///
+    /// A terminal keeps the key it started with for as long as it lives: the
+    /// shell carries it in `AGENT_TERMINAL_TAB_ID`, agent hooks report back
+    /// with it and every runtime map is keyed by it. A tab moved to another
+    /// project gets a new `tab_id` from its new place while its terminal
+    /// keeps the old key. Never on the wire: the phone addresses tabs by
+    /// `tab_id` and the server looks the terminal up from it.
+    #[serde(skip)]
+    #[typeshare(skip)]
+    pub runtime_key: Option<String>,
+}
+
+impl TabSummary {
+    /// The key of the terminal behind this tab: the PTY map, the stream hub
+    /// and every mod are keyed by it.
+    pub fn stream_key(&self) -> &str {
+        self.runtime_key.as_deref().unwrap_or(&self.tab_id)
+    }
+}
+
+/// One subagent record under a tab.
+///
+/// Flat rather than nested: `id` is the agent's own slash-separated path,
+/// so depth is recoverable from the id and a renderer can group by it
+/// without the wire carrying a tree it would have to walk.
+#[typeshare]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentChild {
+    /// Slash-nested record id, as the agent sent it. Random per run for
+    /// Claude Code, structured for Codex, and never stable across turns.
+    pub id: String,
+    /// Same vocabulary as `TabSummary.agent_state`.
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub msg: Option<String>,
+    #[typeshare(serialized_as = "Option<u32>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u8>,
+    /// Epoch ms of the record's last report, so a client can show its age
+    /// without a clock of its own.
+    #[typeshare(serialized_as = "u32")]
+    #[serde(alias = "updatedAt")]
+    pub updated_at: u64,
 }
 
 #[typeshare]
@@ -664,6 +748,29 @@ mod tests {
             let b = serde_json::to_value(&back).unwrap();
             assert_eq!(a, b, "roundtrip diverged for {s}");
         }
+    }
+
+    /// A companion built before pinning was removed still sends these
+    /// frames, exactly as its client wrote them. They must keep parsing so
+    /// the desktop can acknowledge them instead of dropping the connection.
+    #[test]
+    fn pin_frames_from_an_older_companion_still_parse() {
+        let tab: ClientFrame = serde_json::from_value(json!({
+            "op": "set_tab_pinned",
+            "body": {
+                "op_id": 3,
+                "body": { "project_id": "p1", "tab_id": "p1:shell", "pinned": true }
+            }
+        }))
+        .expect("set_tab_pinned must parse");
+        assert!(matches!(tab, ClientFrame::SetTabPinned { op_id: 3, .. }));
+
+        let project: ClientFrame = serde_json::from_value(json!({
+            "op": "set_project_pinned",
+            "body": { "op_id": 4, "body": { "project_id": "p1", "pinned": false } }
+        }))
+        .expect("set_project_pinned must parse");
+        assert!(matches!(project, ClientFrame::SetProjectPinned { op_id: 4, .. }));
     }
 
     /// Every ServerFrame variant round-trips too.

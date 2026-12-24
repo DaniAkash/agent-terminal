@@ -35,6 +35,7 @@ import {
   $tabRecencyTimes,
   bumpTabRecency,
   forgetTabRecency,
+  renameTabRecency,
 } from '@/modules/stores/$tabRecency'
 
 beforeEach(() => {
@@ -135,6 +136,28 @@ describe('forgetTabRecency', () => {
     bumpTabRecency('p:t1')
     forgetTabRecency('')
     expect($tabRecency.get()).toEqual(['p:t1'])
+  })
+})
+
+/* ---------------------------------------------------------------------------
+ * renameTabRecency
+ * -------------------------------------------------------------------------*/
+
+describe('renameTabRecency', () => {
+  test('a moved tab keeps its rank and time under its new place', () => {
+    bumpTabRecency('a:shell')
+    bumpTabRecency('a:dev')
+    const at = $tabRecencyTimes.get()['a:shell']
+    renameTabRecency('a:shell', 'b:shell-1a2b')
+    expect($tabRecency.get()).toEqual(['a:dev', 'b:shell-1a2b'])
+    expect($tabRecencyTimes.get()['b:shell-1a2b']).toBe(at)
+    expect($tabRecencyTimes.get()['a:shell']).toBeUndefined()
+  })
+
+  test('a tab never visited stays out of the list', () => {
+    renameTabRecency('a:shell', 'b:shell')
+    expect($tabRecency.get()).toEqual([])
+    expect($tabRecencyTimes.get()).toEqual({})
   })
 })
 

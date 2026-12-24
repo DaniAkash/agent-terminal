@@ -2,16 +2,8 @@ import { useStore } from '@nanostores/react'
 import { Check, Smartphone, Tablet, X, XCircle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
+import { DIALOG_WIDTH } from '@/components/DialogFrame/dialog-frame.constants'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,6 +20,11 @@ import {
   type PendingPairingApproval,
   respondPairingApproval,
 } from '@/modules/stores/$pairingApproval'
+import {
+  revokeCopy,
+  revokeErrorCopy,
+  tailscaleBadgeCopy,
+} from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
@@ -57,7 +54,7 @@ export function CompanionDialog() {
     // asynchronously with the unlisten fn. If the dialog closes
     // before that resolves, the previous cleanup runs while
     // `unlisten` is still undefined, and the listener registers
-    // later with no way to remove it — one leaked subscription per
+    // later with no way to remove it: one leaked subscription per
     // fast open/close cycle. The `cancelled` flag closes the gap:
     // cleanup flips it, and either the pending .then() disposes the
     // listener immediately on arrival OR the cleanup calls the
@@ -75,10 +72,26 @@ export function CompanionDialog() {
     }
   }, [open])
 
+  async function onRevokeConfirmed() {
+    const target = confirmRevokeId
+    setConfirmRevokeId(null)
+    if (target === null) return
+    try {
+      await revokeDevice(target)
+      // A stale message from an earlier action should not linger.
+      $companion.setKey('error', null)
+    } catch (e) {
+      // Inline, so a failed revoke is visible rather than the confirm
+      // simply disappearing.
+      $companion.setKey('error', revokeErrorCopy(e))
+    }
+  }
+
   const confirmTarget =
     confirmRevokeId !== null
       ? devices.find((d) => d.id === confirmRevokeId)
       : undefined
+  const revoke = revokeCopy(confirmTarget?.device_name)
 
   return (
     <>
@@ -90,7 +103,7 @@ export function CompanionDialog() {
           }
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className={DIALOG_WIDTH.wide}>
           <DialogHeader>
             <DialogTitle>
               {pending
@@ -100,7 +113,7 @@ export function CompanionDialog() {
             <DialogDescription>
               {pending
                 ? 'Approve only if this is your phone and it shows the same fingerprint.'
-                : 'Scan the QR from Agent Terminal on your phone. Verify the fingerprint matches on both sides before confirming.'}
+                : 'Open Agent Terminal on your phone and scan this code. Check that the fingerprint matches on both screens before you confirm.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -113,12 +126,12 @@ export function CompanionDialog() {
             <PairingSection payload={payload} error={error} loading={loading} />
           )}
 
-          <div className="border-border/60 mt-4 min-w-0 border-t pt-3">
+          <div className="border-border/60 min-w-0 border-t pt-3">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-muted-foreground text-[11px] font-semibold tracking-[0.16em] uppercase">
-                Paired Devices
+              <h3 className="text-fg-3 text-caption font-medium">
+                Paired devices
               </h3>
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-muted-foreground text-caption">
                 {devices.length}
               </span>
             </div>
@@ -141,54 +154,19 @@ export function CompanionDialog() {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmTarget !== undefined}
         onOpenChange={(next) => {
           if (!next) setConfirmRevokeId(null)
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Revoke {confirmTarget?.device_name ?? 'this device'}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This disconnects the device immediately. It won't be able to
-              reconnect without pairing again from the QR here.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmRevokeId(null)}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={async () => {
-                const target = confirmRevokeId
-                setConfirmRevokeId(null)
-                if (target === null) return
-                try {
-                  await revokeDevice(target)
-                  // Clear any prior error surface on success so a
-                  // stale message from a previous action does not
-                  // linger in the dialog.
-                  $companion.setKey('error', null)
-                } catch (e) {
-                  // Surface the failure inline via the existing
-                  // $companion.error field so the user sees a real
-                  // "revoke failed" instead of the confirm dialog
-                  // just disappearing silently.
-                  $companion.setKey(
-                    'error',
-                    `Revoke failed: ${e instanceof Error ? e.message : String(e)}`,
-                  )
-                }
-              }}
-            >
-              Revoke
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={revoke.title}
+        description={revoke.description}
+        cancelLabel={revoke.cancel}
+        onCancel={() => setConfirmRevokeId(null)}
+        confirmLabel={revoke.confirm}
+        destructive
+        onConfirm={() => void onRevokeConfirmed()}
+      />
     </>
   )
 }
@@ -288,7 +266,7 @@ interface PairingSectionProps {
 function PairingSection({ payload, error, loading }: PairingSectionProps) {
   if (error) {
     return (
-      <div className="border-destructive/40 bg-destructive/10 text-destructive flex flex-col items-center gap-2 rounded-md border p-4 text-center text-[12px]">
+      <div className="border-destructive/40 bg-destructive/10 text-destructive text-label flex flex-col items-center gap-2 rounded-md border p-4 text-center">
         <XCircle size={20} aria-hidden="true" />
         <span>{error}</span>
       </div>
@@ -296,14 +274,15 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
   }
   if (loading || payload === null) {
     return (
-      <div className="text-muted-foreground flex h-[240px] items-center justify-center text-[12px]">
-        Preparing pairing session…
+      <div className="text-muted-foreground text-label flex h-[240px] items-center justify-center">
+        Preparing pairing…
       </div>
     )
   }
   const qrValue = JSON.stringify(payload)
   const isTailscaleActive =
     Boolean(payload.tailscale_host) || payload.ips.some(isCgnatIpv4)
+  const badge = tailscaleBadgeCopy(payload.tailscale_host)
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -311,20 +290,16 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
       {isTailscaleActive && (
-        <div className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-          <span className="size-1.5 rounded-full bg-emerald-500" />
-          <span>Tailscale mesh active</span>
-          {payload.tailscale_host && (
-            <span className="text-muted-foreground text-[10px]">
-              ({payload.tailscale_host})
-            </span>
+        <div className="bg-status-running/10 text-status-running-text text-caption flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium">
+          <span className="bg-status-running size-1.5 rounded-full" />
+          <span>{badge.label}</span>
+          {badge.host && (
+            <span className="text-fg-3 font-normal">{badge.host}</span>
           )}
         </div>
       )}
       <div className="w-full space-y-1 text-center">
-        <div className="text-muted-foreground text-[11px]">
-          Fingerprint (verify matches on your phone)
-        </div>
+        <div className="text-muted-foreground text-caption">Fingerprint</div>
         <Fingerprint value={payload.fingerprint} />
       </div>
     </div>
@@ -339,8 +314,11 @@ interface DevicesListProps {
 function DevicesList({ devices, onRevoke }: DevicesListProps) {
   if (devices.length === 0) {
     return (
-      <div className="border-border/40 text-muted-foreground rounded-md border border-dashed py-6 text-center text-[12px]">
-        No devices paired yet.
+      <div className="border-border/40 flex flex-col gap-0.5 rounded-md border border-dashed px-3 py-4">
+        <p className="text-fg-2 text-label">No paired devices</p>
+        <p className="text-fg-3 text-caption">
+          Scan the code above from your phone to add one.
+        </p>
       </div>
     )
   }
@@ -362,28 +340,30 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
   const Icon = device.platform === 'android' ? Tablet : Smartphone
   const address = addressLine(device.last_ip)
   return (
-    <li className="hover:bg-accent/40 flex items-center gap-3 rounded-md px-2 py-2">
+    <li className="hover:bg-hover flex items-center gap-3 rounded-sm px-2 py-2">
       <Icon size={18} className="text-muted-foreground shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px] font-medium">
+        <div className="text-label truncate font-medium">
           {device.device_name}
         </div>
-        <div className="text-muted-foreground truncate text-[11px]">
+        <div className="text-muted-foreground text-caption truncate">
           {deviceLine(device.platform, device.model)}
         </div>
         {address && (
-          <div className="text-muted-foreground truncate text-[11px]">
+          <div className="text-muted-foreground text-caption truncate">
             {address}
           </div>
         )}
-        <div className="text-muted-foreground truncate text-[11px]">
-          {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(device.last_seen)}`}
+        <div className="text-muted-foreground text-caption truncate">
+          {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
+            device.last_seen,
+          )}`}
         </div>
       </div>
       <Button
         variant="ghost"
         size="sm"
-        className="text-destructive/80 hover:text-destructive text-[11px]"
+        className="text-destructive/80 hover:text-destructive text-caption"
         onClick={() => onRevoke(device.id)}
       >
         Revoke
@@ -396,7 +376,7 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
  * Fingerprint block matching the Android pair screen's layout: eight
  * 4-pair blocks laid out in a wrapping flex row. On the desktop's
  * `max-w-md` dialog this settles into two rows of four (matching the
- * mobile side) at `text-xs` monospace; on narrower screens flex-wrap
+ * mobile side) at `text-label` monospace; on narrower screens flex-wrap
  * folds it to more rows of two rather than truncating.
  *
  * `whitespace-nowrap` on each span keeps a single block atomic (the
@@ -411,7 +391,7 @@ function Fingerprint({ value }: { value: string }) {
     blocks.push(pairs.slice(i, i + 4).join(':'))
   }
   return (
-    <output className="text-foreground/90 mx-auto block max-w-full font-mono text-[12px] tabular-nums">
+    <output className="text-foreground/90 text-mono-label mx-auto block max-w-full font-mono tabular-nums">
       <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
         {blocks.map((block) => (
           <span key={block} className="whitespace-nowrap">

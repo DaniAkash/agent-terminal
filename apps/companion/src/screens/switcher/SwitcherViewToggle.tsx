@@ -2,12 +2,12 @@ import type { SessionView } from '@agent-terminal/core-ui'
 import { Pressable, Text, View } from 'react-native'
 
 const OPTIONS: Array<{ value: SessionView; label: string }> = [
-  { value: 'workspaces', label: 'Workspaces' },
+  { value: 'workspaces', label: 'Projects' },
   { value: 'recent', label: 'Recent' },
 ]
 
 /**
- * Segmented Workspaces / Recent switch, the phone's copy of the
+ * Segmented Projects / Recent switch, the phone's copy of the
  * sidebar's `SidebarViewToggle`.
  *
  * Each button is self-labelled and carries its own `selected` state,

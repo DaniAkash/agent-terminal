@@ -12,8 +12,6 @@ import {
   sendRemoveProject,
   sendRemoveTab,
   sendReorderTabs,
-  sendSetProjectPinned,
-  sendSetTabPinned,
 } from '@/modules/wss/client'
 import type { TabSummary } from '@/modules/wss/protocol.gen'
 import { NewTabSheet } from '@/screens/projects/NewTabSheet'
@@ -22,7 +20,7 @@ import { sessionLabel } from '@/screens/tab/tab-label.helpers'
 import { reorderMove } from './workspace-edit.helpers'
 
 /**
- * Reorder, pin, rename and delete the sessions in one workspace.
+ * Reorder, rename and delete the sessions in one workspace.
  *
  * Everything here writes through the desktop rather than optimistically:
  * the resulting Projects frame is what redraws the list, so the phone can
@@ -54,26 +52,20 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
   function openTabMenu(tab: TabSummary) {
     showActionSheetWithOptions(
       {
-        options: [tab.pinned ? 'Unpin' : 'Pin', 'Rename', 'Delete', 'Cancel'],
-        destructiveButtonIndex: 2,
-        cancelButtonIndex: 3,
+        options: ['Rename', 'Delete', 'Cancel'],
+        destructiveButtonIndex: 1,
+        cancelButtonIndex: 2,
         title: sessionLabel(tab),
       },
       (idx) => {
         if (idx === 0) {
-          sendSetTabPinned({
-            project_id: projectId,
-            tab_id: tab.tab_id,
-            pinned: !tab.pinned,
-          }).catch((err) => Alert.alert('Pin failed', String(err)))
-        } else if (idx === 1) {
           setRenameTarget({
             kind: 'tab',
             projectId,
             tabId: tab.tab_id,
             currentLabel: tab.label,
           })
-        } else if (idx === 2) {
+        } else if (idx === 1) {
           Alert.alert('Delete session?', sessionLabel(tab), [
             { text: 'Cancel', style: 'cancel' },
             {
@@ -83,7 +75,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
                 sendRemoveTab({
                   project_id: projectId,
                   tab_id: tab.tab_id,
-                }).catch((err) => Alert.alert('Delete failed', String(err)))
+                }).catch((err) => Alert.alert("Couldn't delete", String(err)))
               },
             },
           ])
@@ -96,7 +88,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
     if (!project) return
     showActionSheetWithOptions(
       {
-        options: ['Rename', 'Delete workspace', 'Cancel'],
+        options: ['Rename', 'Delete project', 'Cancel'],
         destructiveButtonIndex: 1,
         cancelButtonIndex: 2,
         title: project.name,
@@ -110,7 +102,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
           })
         } else if (index === 1) {
           Alert.alert(
-            'Delete workspace?',
+            'Delete project?',
             `${project.name} and all its sessions will be removed.`,
             [
               { text: 'Cancel', style: 'cancel' },
@@ -119,7 +111,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
                 style: 'destructive',
                 onPress: () => {
                   sendRemoveProject({ project_id: projectId }).catch((err) =>
-                    Alert.alert('Delete failed', String(err)),
+                    Alert.alert("Couldn't delete", String(err)),
                   )
                 },
               },
@@ -134,11 +126,9 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
     const move = reorderMove(project?.tabs ?? [], after)
     if (!move) return
     sendReorderTabs({ project_id: projectId, ...move }).catch((err) =>
-      Alert.alert('Reorder failed', String(err)),
+      Alert.alert("Couldn't reorder", String(err)),
     )
   }
-
-  const pinned = project.pinned === true
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -157,19 +147,6 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
           )}
         </View>
         <Pressable
-          onPress={() =>
-            sendSetProjectPinned({
-              project_id: projectId,
-              pinned: !pinned,
-            }).catch((err) => Alert.alert('Pin failed', String(err)))
-          }
-          accessibilityRole="button"
-          accessibilityLabel={pinned ? 'Unpin workspace' : 'Pin workspace'}
-          className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
-        >
-          <Icon name={pinned ? 'pin-off' : 'pin'} size={13} tone="foreground" />
-        </Pressable>
-        <Pressable
           onPress={() => setShowNewTab(true)}
           accessibilityRole="button"
           className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
@@ -182,7 +159,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <Pressable
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
-          accessibilityLabel="Workspace options"
+          accessibilityLabel="Project options"
           className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
         >
           <Icon name="ellipsis-vertical" size={14} tone="foreground" />
@@ -247,7 +224,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         delayLongPress={350}
         disabled={isActive}
         accessibilityRole="button"
-        accessibilityLabel={`${sessionLabel(item)}${item.pinned ? ', pinned' : ''}${sleeping ? ', sleeping' : ''}. Long press for options.`}
+        accessibilityLabel={`${sessionLabel(item)}${sleeping ? ', sleeping' : ''}. Long press for options.`}
         className="flex-1 flex-row items-center gap-2 py-3 pr-3"
       >
         <Text
@@ -256,7 +233,6 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         >
           {sessionLabel(item)}
         </Text>
-        {item.pinned && <Icon name="pin" size={11} tone="foreground" />}
         {sleeping && (
           <Text className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] uppercase">
             sleeping

@@ -14,7 +14,7 @@ pub fn client() -> Result<Client, String> {
         .timeout(Duration::from_secs(15))
         .user_agent(concat!("AgentTerminal-Usage/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|_| "Agent Usage limits could not initialize its HTTPS client.".into())
+        .map_err(|_| "Couldn't start the HTTPS client for usage limits.".into())
 }
 
 pub async fn json(request: RequestBuilder) -> Result<Value, CollectionError> {
@@ -27,7 +27,7 @@ pub async fn opencode_json(request: RequestBuilder) -> Result<Value, CollectionE
 
 async fn read_json(request: RequestBuilder, opencode: bool) -> Result<Value, CollectionError> {
     let mut response = request.send().await.map_err(|_| {
-        CollectionError::temporary("Could not reach the provider. Check your connection and retry.")
+        CollectionError::temporary("Couldn't reach the provider. Check your connection and retry.")
     })?;
     let status = response.status().as_u16();
     match status {
@@ -35,7 +35,7 @@ async fn read_json(request: RequestBuilder, opencode: bool) -> Result<Value, Col
         403 if opencode => {} // Classify the bounded structured body below.
         401 | 403 => return Err(CollectionError::new(
             UsageStatus::NotConfigured,
-            "Usage access was rejected. Sign in again with the provider CLI, then refresh Agent Usage limits.",
+            "Usage access was rejected. Sign in again with the provider CLI, then refresh usage limits.",
         )),
         429 => {
             return Err(CollectionError::temporary(

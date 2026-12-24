@@ -2,6 +2,7 @@ import { AGENT_MARKS } from './agent.marks'
 import { AGENT_BRANDS, FULL_PERMISSION_FLAGS } from './agent.registry'
 import {
   type AgentArt,
+  type AgentBrand,
   type AgentGlyphState,
   DONE_LINGER_MS,
   type ShellDot,
@@ -39,15 +40,17 @@ function isFullPermissionFlag(token: string): boolean {
  * The badge an agent's mark wears, from the one state the wire carries.
  *
  * Nothing is lost collapsing through `WireTabState`: `running` is a turn
- * in flight, `awaiting` is a question on screen, and both `done` and
- * `error` are a finished turn. That last pair is deliberate. There is no
- * reliable way to tell a clean agent exit from a failed one at the OSC
- * 133 level, so claiming failure would be a guess dressed as a fact.
+ * in flight, `awaiting` is a question on screen, `done` is a turn that
+ * finished and `error` is one that did not. The last two were a single
+ * badge while OSC 133 was the only witness, which cannot tell a clean
+ * agent exit from a failed one. An agent reporting its own `error` can,
+ * so the guess is no longer necessary.
  */
 function agentStateFor(state: WireTabState): AgentGlyphState {
   if (state === 'awaiting') return 'awaiting'
   if (state === 'running') return 'in-progress'
-  if (state === 'done' || state === 'error') return 'completed'
+  if (state === 'error') return 'error'
+  if (state === 'done') return 'completed'
   return 'idle'
 }
 
@@ -86,12 +89,35 @@ export function agentArt(agentId: string): AgentArt | null {
   return brand && mark ? { brand, mark } : null
 }
 
-const LABELS: Record<WireTabState, string> = {
+/**
+ * The colour a mark and its in-progress ring are drawn in.
+ *
+ * One decision for both apps, so a pale mark that switches to its light
+ * ink on the desktop switches on the phone too.
+ */
+export function markInk(brand: AgentBrand, scheme: 'light' | 'dark'): string {
+  return scheme === 'light' ? (brand.inkOnLight ?? brand.color) : brand.color
+}
+
+/**
+ * The word for each badge state, which is also the word for the wire
+ * state that produces it.
+ *
+ * Keyed by the badge state rather than the wire one so a surface holding
+ * a subagent record, which never had a wire state, reads the same words
+ * as the session above it.
+ */
+const LABELS: Record<AgentGlyphState, string> = {
   awaiting: 'needs you',
-  running: 'running',
-  done: 'done',
+  'in-progress': 'running',
+  completed: 'done',
   error: 'failed',
   idle: 'idle',
+}
+
+/** The word a badge state is shown as. */
+export function glyphLabel(state: AgentGlyphState): string {
+  return LABELS[state]
 }
 
 /**
@@ -106,7 +132,7 @@ const LABELS: Record<WireTabState, string> = {
  * and the agent branch ignoring it, and it is now what mobile does too.
  */
 export function deriveTabVisual(input: TabVisualInput, now: number): TabVisual {
-  const label = LABELS[input.state]
+  const label = LABELS[agentStateFor(input.state)]
 
   if (input.agentId === undefined || input.agentId === '') {
     const dot = shellDotFor(input.state, input.stateAt, now)

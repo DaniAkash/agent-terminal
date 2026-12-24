@@ -4,7 +4,7 @@ import { atom } from 'nanostores'
  * Whether the sidebar is currently visible.
  *
  * Persisted to localStorage so the choice survives restarts. Toggled by
- * the reveal button in the TabBar and by the global Cmd+B hotkey.
+ * the sidebar header and title strip buttons and by the global Cmd+B hotkey.
  *
  * Follows the persistence pattern established by `$theme`:
  *   - `initSidebarVisibleFromStorage()` at app boot to hydrate.

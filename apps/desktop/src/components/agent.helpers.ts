@@ -33,8 +33,9 @@ export { hasDangerFlag }
  * arrived the fallback is deliberately shy: OSC 133 says the shell is
  * running, which is not the same as the agent producing output, so an
  * unhooked agent reads idle rather than claiming a turn it cannot see.
- * Both `done` and `error` collapse to a finished turn, because nothing at
- * the OSC 133 level distinguishes a clean agent exit from a failed one.
+ * An `error` the agent reported about itself is carried through; a
+ * `status` of error is not, because at the OSC 133 level a non-zero exit
+ * does not distinguish a failed turn from an agent the user quit.
  *
  * Shell tabs read from `status`, except that a `done` whose `doneAt` has
  * been cleared reads idle. Clearing is the acknowledgement: either the
@@ -46,6 +47,7 @@ function agentWireState(meta: TabMeta): WireTabState {
   if (turn === 'awaiting') return 'awaiting'
   if (turn === 'in-progress') return 'running'
   if (turn === 'completed') return 'done'
+  if (turn === 'error') return 'error'
   if (turn === 'idle') return 'idle'
   if (meta.status === 'done' || meta.status === 'error') return 'done'
   return 'idle'

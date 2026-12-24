@@ -55,6 +55,14 @@ Agent Terminal is a terminal that knows the difference between a shell and an ag
 ### Projects and tabs that survive
 Group tabs under projects (`my-app`, `notes`, `infra`). Switch projects without losing your place — every tab remembers its working directory and reopens there.
 
+### Tabs come back to what they were running
+
+Close the app, lose power, or kill it outright, and the next launch is not a row of empty shells. A tab that was running an agent comes back running that agent, in the directory it was in, with the conversation it was in reloaded. Tabs come back when you first open them, and any other program you trust in `resume-rules.json` can come back too, after asking you first.
+
+**A flag that skips an agent's permission prompts comes back with it.** A tab started with `--dangerously-skip-permissions` is still skipping them after a restart, and nothing asks you again. Turn restoring off from a project's context menu if that project should never come back with its guardrails down.
+
+See the [Terminal resume guide](docs/terminal-resume.md) for what comes back and what does not, the `resume-rules.json` reference, and the agents that report how to restart them.
+
 ### Agent Usage limits
 
 Open **Agent Usage limits** in the status bar to enable provider quota tracking,
@@ -77,23 +85,27 @@ Always-on context for the focused tab — refreshed every couple of seconds, nev
 
 ### Supported agents
 
-| Agent | Status |
-|---|---|
-| [Claude Code](https://claude.ai/code) | ✅ Supported |
-| [Codex CLI](https://github.com/openai/codex) | ✅ Supported |
-| [opencode](https://github.com/sst/opencode) | ✅ Supported |
-| [Amp](https://ampcode.com) | 🧪 Experimental |
-| [Kilo Code](https://kilo.ai) | 🧪 Experimental |
-| [Kimi CLI](https://www.kimi.com) | 🧪 Experimental |
-| [Mastra](https://mastra.ai) | 🧪 Experimental |
-| [Cursor](https://www.cursor.com) | 🔜 Planned |
-| [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned |
-| [Factory Droid](https://factory.ai) | 🔜 Planned |
-| [Qoder](https://qoder.com) | 🔜 Planned |
+Most agents now tell the terminal what they are doing. They emit the **OSC 7501 program status protocol** on the stream the terminal already owns, so Agent Terminal reads their state directly: nothing to install, no config file of yours to edit, nothing leaving your machine.
 
-**Status key:** ✅ Supported = primary, well tested. 🧪 Experimental = detection works, still being tested. 🔜 Planned = coming soon.
+| Agent | How state arrives | Comes back after a restart |
+|---|---|---|
+| [Claude Code](https://claude.ai/code) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [Codex CLI](https://github.com/openai/codex) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [opencode](https://github.com/sst/opencode) | ✅ Reports its own state | ➖ Plain shell |
+| [Amp](https://ampcode.com) | ✅ Reports its own state | ➖ Plain shell |
+| [Kimi Code](https://www.kimi.com) | ✅ Reports its own state | ✅ Reopens the conversation |
+| [Kilo Code](https://kilo.ai) | 🧪 Hook integration | ✅ Reopens the conversation |
+| [Mastra](https://mastra.ai) | 🧪 Hook integration | ➖ Plain shell |
+| [Cursor](https://www.cursor.com) | 🔜 Planned | 🔜 Planned |
+| [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned | 🔜 Planned |
 
-Want support for another agent? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
+**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet. In the last column, ➖ means the agent documents no way to ask for its last conversation from the command line, so a tab that was running it comes back as a plain shell rather than as a guess. Crush, Pi and Mistral Vibe are not in the table but come back too, through the restart command they report themselves: see [Programs that say how to restart them](docs/terminal-resume.md#programs-that-say-how-to-restart-them).
+
+**The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
+
+What being on the list adds is polish, not capability: the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. A brand mark is not on that list, because artwork is matched on the name a program reports and needs no entry here at all; several of the programs above already wear their own. Anything with no artwork falls back to a generic sparkle, which costs it nothing else.
+
+Want your agent on the list, or found one the badge gets wrong? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
 
 ### Find your way back
 `Cmd+P` opens a switcher for your recently used tabs — type a few letters, hit Enter, you're there.
@@ -138,11 +150,12 @@ If you're interested, [open an issue](https://github.com/DaniAkash/agent-termina
 Already shipped:
 - ✅ Project-scoped workspaces with persistent tabs
 - ✅ Live status bar (process, git, cwd, ports, model)
-- ✅ Claude Code, Codex, and opencode detection and agent badges
-- ✅ Agent turn detection (idle / in-progress / awaiting / done)
+- ✅ Agent detection and badges for any program that reports its own state
+- ✅ Agent turn detection (idle / in-progress / awaiting / done / error)
 - ✅ Keyboard shortcuts
 - ✅ Universal macOS binary (Apple Silicon + Intel)
 - ✅ Theme toggle with light / dark / system support
+- ✅ Tabs that come back as the programs they were running
 
 Coming next:
 - 🚧 More agent integrations (Cursor, and more)
