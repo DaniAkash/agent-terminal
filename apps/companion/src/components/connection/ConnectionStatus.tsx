@@ -8,16 +8,17 @@ import {
   connectionDetails,
 } from '@/modules/wss/connection-state.helpers'
 import { useConnection } from '@/modules/wss/connection.hooks'
-import type { Action } from './ActionBar'
-import { DetailCard } from './DetailCard'
-import { RoutePill } from './RoutePill'
-import { StateScreen } from './StateScreen'
+import type { Action } from '@/components/ui/ActionBar'
+import { DetailCard } from '@/components/ui/DetailCard'
+import { RoutePill } from '@/components/ui/RoutePill'
+import { StateScreen } from '@/components/ui/StateScreen'
 
 const DOT = {
   busy: 'bg-accent',
   ok: 'bg-success',
   warn: 'bg-warning',
   bad: 'bg-destructive',
+  info: 'bg-muted-foreground',
 } as const
 
 /** States whose full screen keeps the header with the desktop and the chip. */
@@ -26,7 +27,8 @@ const HAS_HEADER = {
   connected: true,
   reconnecting: true,
   unreachable: true,
-  removed: false,
+  disconnected: true,
+  revoked: false,
 } as const
 
 const BANNER = {

@@ -1,6 +1,6 @@
 import type { TabVisual } from '@agent-terminal/core-ui'
 import { Pressable, Text, View } from 'react-native'
-import { ConnectionStatus } from '@/components/ui/ConnectionStatus'
+import { ConnectionStatus } from '@/components/connection/ConnectionStatus'
 import { Icon } from '@/components/ui/Icon'
 import { agentName } from '@/screens/switcher/switcher.helpers'
 import { DangerBadge } from './DangerBadge'
