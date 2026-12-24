@@ -15,8 +15,9 @@ class DeviceNameModule : Module() {
 
     Function("get") {
       val resolver = appContext.reactContext?.contentResolver ?: return@Function null
+      // Global.DEVICE_NAME needs no permission. The Bluetooth name lives in
+      // Secure settings, which current target SDKs no longer let apps read.
       Settings.Global.getString(resolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
-        ?: Settings.Secure.getString(resolver, "bluetooth_name")?.takeIf { it.isNotBlank() }
     }
   }
 }
