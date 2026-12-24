@@ -4,6 +4,7 @@ import {
   formatFingerprintForVisualCompare,
   pairingRefusal,
   pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   parsePairingQr,
   shouldOfferPush,
@@ -237,6 +238,9 @@ describe('pairingRefusal', () => {
       'timeout',
     )
     expect(pairingRefusal('pairing_canceled: window closed')).toBe('canceled')
+    expect(
+      pairingRefusal('pairing_contested: another device used the same code'),
+    ).toBe('contested')
   })
 
   it('is null for failures that are worth another endpoint', () => {
@@ -245,5 +249,25 @@ describe('pairingRefusal', () => {
       pairingRefusal('socket closed before pairing_complete: 1006'),
     ).toBeNull()
     expect(pairingRefusal('pairing_start timeout: not received')).toBeNull()
+  })
+})
+
+describe('parsePairingCodeFrame', () => {
+  it('reads the code the desktop sends while it asks its user', () => {
+    expect(
+      parsePairingCodeFrame(
+        JSON.stringify({ op: 'pairing_code', body: { code: '482 913' } }),
+      ),
+    ).toBe('482 913')
+  })
+
+  it('is null for other frames and malformed input', () => {
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'auth_ok', body: {} })),
+    ).toBeNull()
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'pairing_code', body: {} })),
+    ).toBeNull()
+    expect(parsePairingCodeFrame('not json')).toBeNull()
   })
 })

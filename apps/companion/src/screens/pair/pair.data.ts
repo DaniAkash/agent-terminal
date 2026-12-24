@@ -7,6 +7,7 @@ import {
   buildPairingAttemptUrls,
   pairingRefusal,
   pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
 } from './pair.helpers'
 import type { PairingQrPayload } from './pair.types'
@@ -24,6 +25,7 @@ import type { PairingQrPayload } from './pair.types'
  */
 export async function completePairing(
   qr: PairingQrPayload,
+  onCode?: (code: string) => void,
 ): Promise<DeviceRecord> {
   // URL builder is a pure helper in pair.helpers so the branching is
   // testable without a WebSocket.
@@ -41,6 +43,7 @@ export async function completePairing(
         qr.pairing_token,
         qr.fingerprint,
         meta,
+        onCode,
       )
       const record: DeviceRecord = {
         token: token.device_token,
@@ -125,6 +128,7 @@ function runPairingSocket(
   pairingToken: string,
   fingerprint: string,
   meta: DeviceMeta,
+  onCode?: (code: string) => void,
 ): Promise<PairingReply> {
   return new Promise<PairingReply>((resolve, reject) => {
     let settled = false
@@ -165,6 +169,11 @@ function runPairingSocket(
       const complete = parsePairingCompleteFrame(raw)
       if (complete) {
         done(() => resolve(complete))
+        return
+      }
+      const code = parsePairingCodeFrame(raw)
+      if (code) {
+        onCode?.(code)
         return
       }
       let frame: { op?: string; body?: { reason?: string } }
