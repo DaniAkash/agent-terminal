@@ -1,11 +1,10 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
-import { TERMINAL_PADDING } from '@/constants/layout'
 import { $terminalRowHeight } from '@/modules/stores/$terminalRowHeight'
-import { dragStripHeight } from '@/modules/window-drag/drag-strip.helpers'
+import { topStripHeight } from '@/modules/window-drag/drag-strip.helpers'
 
-/** The strip's height for a minimum, sized to absorb the terminal's leftover rows. */
-export function useStripHeight(minHeight: number) {
+/** The strip's height for the sidebar's state, sized from the column and the terminal's row height. */
+export function useStripHeight(sidebarVisible: boolean) {
   const ref = useRef<HTMLDivElement>(null)
   const rowHeight = useStore($terminalRowHeight)
   const [columnHeight, setColumnHeight] = useState(0)
@@ -23,11 +22,6 @@ export function useStripHeight(minHeight: number) {
 
   return {
     ref,
-    height: dragStripHeight(
-      columnHeight,
-      rowHeight,
-      minHeight,
-      TERMINAL_PADDING.bottom,
-    ),
+    height: topStripHeight(sidebarVisible, columnHeight, rowHeight),
   }
 }

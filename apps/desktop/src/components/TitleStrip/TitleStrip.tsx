@@ -4,7 +4,6 @@ import { LinuxCloseButton } from '@/components/LinuxCloseButton'
 import { SidebarRevealButton } from '@/components/Sidebar/SidebarRevealButton'
 import { TabChip } from '@/components/TabChip/TabChip'
 import { useStripHeight } from '@/components/TitleStrip/title-strip.hooks'
-import { DRAG_STRIP_MIN, TITLE_STRIP_MIN } from '@/constants/layout'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import { isLinux } from '@/modules/platform'
@@ -24,8 +23,8 @@ import {
  * lights off the terminal, offer the way back to the sidebar and name the
  * active tab, whose label opens the ⌘P switcher. With the sidebar visible
  * its selected row names the tab, so the strip is a plain band in the
- * terminal's colour. Either way it also takes the pixels the terminal's
- * whole rows leave over, so that space drags instead of sitting empty.
+ * terminal's colour that also takes the pixels the terminal's whole rows
+ * leave over, so that space drags instead of sitting empty.
  */
 export function TitleStrip() {
   const sidebarVisible = useStore($sidebarVisible)
@@ -33,9 +32,7 @@ export function TitleStrip() {
   const activeProjectId = useStore($activeProjectId)
   const activeTabIds = useStore($activeTabId)
   const allTabMeta = useStore($tabMeta)
-  const { ref, height } = useStripHeight(
-    sidebarVisible ? DRAG_STRIP_MIN : TITLE_STRIP_MIN,
-  )
+  const { ref, height } = useStripHeight(sidebarVisible)
 
   if (sidebarVisible) {
     return (

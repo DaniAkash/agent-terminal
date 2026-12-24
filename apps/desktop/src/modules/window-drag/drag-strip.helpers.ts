@@ -1,3 +1,10 @@
+import {
+  DRAG_STRIP_MIN,
+  TERMINAL_PADDING,
+  TITLE_STRIP_GAP,
+  TITLE_STRIP_HEIGHT,
+} from '@/constants/layout'
+
 /**
  * Height of the draggable strip above the terminal.
  *
@@ -19,4 +26,24 @@ export function dragStripHeight(
   // cannot land one row short on a fractional row height.
   const leftover = columnHeight - bottomPadding - rows * rowHeight - 0.5
   return Math.max(minHeight, Math.floor(leftover))
+}
+
+/**
+ * Height of the strip above the terminal for the sidebar's state. With the
+ * sidebar shown it is a plain drag band that soaks up the rows' leftover.
+ * With it hidden the title bar already drags, so it keeps a fixed small gap
+ * and the leftover stays below the last row instead of stacking under it.
+ */
+export function topStripHeight(
+  sidebarVisible: boolean,
+  columnHeight: number,
+  rowHeight: number,
+): number {
+  if (!sidebarVisible) return TITLE_STRIP_HEIGHT + TITLE_STRIP_GAP
+  return dragStripHeight(
+    columnHeight,
+    rowHeight,
+    DRAG_STRIP_MIN,
+    TERMINAL_PADDING.bottom,
+  )
 }
