@@ -1,56 +1,101 @@
 import { useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { useStore } from '@nanostores/react'
-import { Pin } from 'lucide-react'
-import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { DangerBadge } from '@/components/DangerBadge'
+import { MobileSessionIndicator } from '@/components/MobileSessionIndicator'
+import { InsertionLine } from '@/components/Sidebar/InsertionLine'
+import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
+import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
+import {
+  type SessionProject,
+  sessionNode,
+} from '@/components/Sidebar/sidebar.helpers'
+import { tabDndId } from '@/components/Sidebar/sidebar-dnd.helpers'
+import { TabMoveSubmenu } from '@/components/Sidebar/TabMoveSubmenu'
 import { TabChip } from '@/components/TabChip/TabChip'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { PreviewCard } from '@/components/ui/preview-card'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
+import { devicesOnTab } from '@/modules/mobile-activity/mobile-activity.helpers'
+import { setTabResumeEager } from '@/modules/resume/store'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
 import {
   $activeProjectId,
   $activeTabId,
   navigateToTab,
 } from '@/modules/stores/$navigation'
-import { renameTab, toggleTabPin } from '@/modules/stores/$projects'
+import { renameTab } from '@/modules/stores/$projects'
+import { $sidebarDrag } from '@/modules/stores/$sidebarDrag'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { requestCloseTab } from '@/modules/work/close-tab'
 import {
-  MONO_FONT,
-  makeTabKey,
   resolveTabLabel,
+  runtimeKeyOf,
 } from '@/screens/workspace/workspace.helpers'
 import type { Tab } from '@/screens/workspace/workspace.types'
 
 export function SidebarTabItem({
   tab,
-  projectId,
+  project,
+  listed,
 }: {
   tab: Tab
-  projectId: string
+  /** Its project is expanded, so the row is on screen and can take a drop. */
+  listed: boolean
+  /**
+   * The whole project, not just its id: the hover card names the
+   * workspace a session belongs to, and the session it describes is built
+   * by the same function the flat recency list uses.
+   */
+  project: SessionProject
 }) {
+  const projectId = project.id
   const activeProjectId = useStore($activeProjectId)
   const activeTabsByProject = useStore($activeTabId)
   const allTabMeta = useStore($tabMeta)
   const isActive =
     activeProjectId === projectId && activeTabsByProject[projectId] === tab.id
-  const tabKey = makeTabKey(projectId, tab.id)
+  const tabKey = runtimeKeyOf(projectId, tab)
   const tabMeta = allTabMeta[tabKey]
+  const phones = devicesOnTab(useStore($activeMobileTabs), projectId, tab)
   const [renaming, setRenaming] = useState(false)
+  // A held row showed the selected fill, not :active, in the app's webview,
+  // so the pressed layer follows the pointer directly.
+  const [pressed, setPressed] = useState(false)
+  const node = sessionNode({
+    project,
+    tab,
+    meta: tabMeta,
+    isCurrent: isActive,
+    now: Date.now(),
+  })
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: tab.id })
+  const drag = useStore($sidebarDrag)
+  const line =
+    drag?.kind === 'tab' &&
+    drag.target?.kind === 'line' &&
+    drag.target.projectId === projectId &&
+    drag.target.tabId === tab.id
+      ? drag.target.edge
+      : null
+
+  // Rows do not shift aside while a tab is dragged: the dragged row leaves a
+  // placeholder and the drop point is an insertion line, so the sortable
+  // transform is never applied.
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } =
+    useSortable({
+      id: tabDndId(projectId, tab.id),
+      data: { type: 'tab', projectId, tabId: tab.id },
+      disabled: { droppable: drag?.kind !== 'tab' || !listed },
+    })
 
   // Strip role so Biome doesn't see a static role="button" on a div
   const { role: _role, ...safeAttributes } = attributes
@@ -64,115 +109,122 @@ export function SidebarTabItem({
     requestCloseTab(projectId, tab.id)
   }
 
+  // The 16px slot pinning used to take, so every label starts in one column.
+  const icon = (
+    <span className="flex w-4 shrink-0 items-center justify-center">
+      <TabChip tabId={tabKey} density="compact" active={isActive} />
+    </span>
+  )
+
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block">
-        <div
-          ref={setNodeRef}
-          style={{
-            transform: CSS.Transform.toString(transform),
-            transition,
-            opacity: isDragging ? 0.5 : 1,
-          }}
-          {...safeAttributes}
-          {...listeners}
+        <PreviewCard
+          content={<SessionPreviewCard node={node} />}
+          disabled={drag !== null}
+          render={<div ref={setNodeRef} className="relative" />}
         >
-          <button
-            type="button"
-            className={cn(
-              'relative mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md pr-2 pl-[20px] text-left',
-              isActive
-                ? 'bg-sidebar-active text-sidebar-fg-strong'
-                : 'text-sidebar-fg hover:bg-sidebar-hover',
-            )}
-            onClick={() => navigateToTab(projectId, tab.id)}
-            onDoubleClick={() => {
-              if (!renaming) setRenaming(true)
+          {line && (
+            <InsertionLine edge={line} className="right-2 left-[25px]" />
+          )}
+          <div
+            ref={setActivatorNodeRef}
+            data-tab-key={tabKey}
+            {...safeAttributes}
+            {...listeners}
+            onPointerDown={(e) => {
+              if (e.button === 0) setPressed(true)
+              listeners?.onPointerDown?.(e)
             }}
+            onPointerUp={() => setPressed(false)}
+            onPointerCancel={() => setPressed(false)}
+            onPointerLeave={() => setPressed(false)}
+            className={cn(
+              'group relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
+              FOCUS_RING_INSET,
+              isActive ? 'text-sidebar-fg-strong' : 'text-sidebar-fg',
+              rowFill(pressed, isActive),
+              // The slot the row was lifted from keeps its place, empty.
+              isDragging &&
+                'border-border border border-dashed bg-transparent *:invisible hover:bg-transparent',
+            )}
           >
             {isActive && (
-              <span className="bg-accent absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-sm" />
+              <span className="bg-primary absolute top-1.5 bottom-1.5 left-3.5 w-0.5 rounded-xs" />
             )}
 
-            {/*
-             * Left pin slot — fixed width so label text stays aligned across
-             * all rows regardless of pinned state. Only shows the icon when
-             * pinned; stays invisible otherwise. Hidden during inline rename
-             * so the input gets the full width.
-             */}
-            {!renaming && (
-              <span className="flex w-4 shrink-0 items-center justify-center">
-                {tab.pinned && (
-                  <span
-                    title="Unpin tab"
-                    className="opacity-50 hover:opacity-100"
-                    onPointerDown={(e) => {
-                      e.stopPropagation()
-                      e.preventDefault()
-                      toggleTabPin(projectId, tab.id)
-                    }}
-                  >
-                    <Pin size={9} />
-                  </span>
-                )}
-              </span>
-            )}
-
-            {/* Label / rename input */}
             {renaming ? (
-              <InlineEdit
-                value={tab.label}
-                onSave={handleRename}
-                onCancel={() => setRenaming(false)}
-                className="flex-1 bg-transparent outline-none"
-                style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
-              />
+              <div className="flex h-full min-w-0 flex-1 items-center gap-2 pr-1 pl-[20px]">
+                {icon}
+                <InlineEdit
+                  value={tab.label}
+                  onSave={handleRename}
+                  onCancel={() => setRenaming(false)}
+                  className="bg-surface-0 ring-ring text-mono-label -mx-1 h-5 min-w-0 flex-1 rounded-xs px-1 font-mono ring-[1.5px] outline-none"
+                />
+              </div>
             ) : (
-              <span
-                className={cn('flex-1 truncate', isActive && 'font-medium')}
-                style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
-              >
-                {resolveTabLabel(tab, tabMeta?.cwd)}
-              </span>
+              <>
+                <button
+                  type="button"
+                  className={cn(
+                    'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm pr-1 pl-[20px] text-left',
+                    FOCUS_RING_INSET,
+                  )}
+                  onClick={() => navigateToTab(projectId, tab.id)}
+                  onDoubleClick={() => setRenaming(true)}
+                >
+                  {icon}
+                  <span
+                    className={cn(
+                      'text-mono-label min-w-0 flex-1 truncate font-mono',
+                      isActive && 'font-medium',
+                    )}
+                  >
+                    {resolveTabLabel(tab, tabMeta?.cwd)}
+                  </span>
+                  {node.visual.showDanger && <DangerBadge />}
+                  <MobileSessionIndicator devices={phones} />
+                </button>
+                <SidebarTabClose active={isActive} onClose={handleClose} />
+              </>
             )}
-
-            {/*
-             * Right-side indicators, delegated to TabChip. The sidebar
-             * opts in to the DangerBadge (this is the trust surface);
-             * other surfaces omit it by default.
-             *
-             * Recency information (which tabs the user was just in) is
-             * now exclusively a Cmd+P concern. Earlier we surfaced 1..10
-             * rank digits here for ambient awareness; daily-use feedback
-             * found them distracting more than helpful. The header pill
-             * advertises the Cmd+P chord; the palette does the recall.
-             */}
-            {!renaming && (
-              <TabChip
-                tabId={tabKey}
-                density="compact"
-                showDanger
-                active={isActive}
-              />
-            )}
-          </button>
-        </div>
+          </div>
+        </PreviewCard>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-40 text-[12px]">
+      <ContextMenuContent className="w-40">
         <ContextMenuItem onClick={() => setRenaming(true)}>
           Rename
         </ContextMenuItem>
-        <ContextMenuItem onClick={() => toggleTabPin(projectId, tab.id)}>
-          {tab.pinned ? 'Unpin tab' : 'Pin tab'}
-        </ContextMenuItem>
-        {!tab.pinned && (
-          <ContextMenuItem onClick={handleClose} className="text-destructive">
-            Close tab
+        {/* Only where the tab can actually come back. A record is kept for
+            any program, including the ones nothing knows how to start again,
+            and offering to start one of those early would promise something
+            that cannot happen. */}
+        {tab.resume?.agentId && (
+          <ContextMenuItem
+            onClick={() =>
+              setTabResumeEager(projectId, tab.id, !tab.resumeEager)
+            }
+          >
+            {tab.resumeEager ? 'Restore when opened' : 'Restore at launch'}
           </ContextMenuItem>
         )}
+        <TabMoveSubmenu projectId={projectId} tab={tab} />
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onClick={handleClose}>
+          Close tab
+          {/* ⌘W closes the active tab, so the hint is only true on its row. */}
+          {isActive && <ContextMenuShortcut>⌘W</ContextMenuShortcut>}
+        </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+/** Pressed wins over hover and selected, so a held selected row reads as held. */
+function rowFill(pressed: boolean, selected: boolean): string {
+  if (pressed) return 'bg-pressed hover:bg-pressed'
+  return selected ? 'bg-sidebar-active' : 'hover:bg-sidebar-hover'
 }
 
 /* ---------------------------------------------------------------------------
@@ -184,13 +236,11 @@ function InlineEdit({
   onSave,
   onCancel,
   className,
-  style,
 }: {
   value: string
   onSave: (v: string) => void
   onCancel: () => void
   className?: string
-  style?: React.CSSProperties
 }) {
   const [draft, setDraft] = useState(value)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -219,7 +269,6 @@ function InlineEdit({
       }}
       onClick={(e) => e.stopPropagation()}
       className={className}
-      style={style}
     />
   )
 }

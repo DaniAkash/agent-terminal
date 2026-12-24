@@ -1,18 +1,23 @@
 import { atom, computed } from 'nanostores'
 import type { WTermHandle } from '@/components/WTermTerminal/wterm-terminal.handle'
 import { $activeProjectId, $activeTabId } from '@/modules/stores/$navigation'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { $projects } from '@/modules/stores/$projects'
+import { runtimeKeyFor } from '@/screens/workspace/workspace.helpers'
 
-/** Every mounted pane's handle, keyed by `${projectId}:${tabId}`. */
+/** Every mounted pane's handle, keyed by its tab's runtime key. */
 export const $terminalHandles = atom<Map<string, WTermHandle>>(new Map())
 
-/** Active tab key derived from navigation; null when nothing is selected. */
+/**
+ * The active tab's runtime key, derived from navigation; null when nothing
+ * is selected. `$projects` is an input because a moved tab keeps its key
+ * while its place changes.
+ */
 export const $activeTabKey = computed(
-  [$activeProjectId, $activeTabId],
-  (projectId, activeTabsByProject) => {
+  [$activeProjectId, $activeTabId, $projects],
+  (projectId, activeTabsByProject, projects) => {
     const tabId = activeTabsByProject[projectId]
     if (!projectId || !tabId) return null
-    return makeTabKey(projectId, tabId)
+    return runtimeKeyFor(projects, projectId, tabId)
   },
 )
 

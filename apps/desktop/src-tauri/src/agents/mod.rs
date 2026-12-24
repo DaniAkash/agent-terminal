@@ -10,18 +10,28 @@
 //! - **hooks**: how to install the agent's lifecycle hook and what each event
 //!   means (its `EventRole`),
 //! - **osc**: an optional pure function mapping the agent's OSC title/progress
-//!   to a coarse state, for the agents that emit it (Claude, Codex).
+//!   to a coarse state, for the agents that emit it (Claude, Codex),
+//! - **resume**: an optional recipe for starting the agent again after the app
+//!   went away, for the agents whose session can be found on disk.
 //!
 //! The state engine fuses the hook and OSC signals with an agent-agnostic
 //! process/prompt floor; see the agent-state mod.
 
 pub mod amp;
 pub mod claude_code;
+pub mod claude_registry;
 pub mod codex;
 pub mod kilo;
 pub mod kimi;
 pub mod mastracode;
 pub mod opencode;
+pub mod restore;
+pub mod reported;
+pub mod resume;
+pub mod rules;
+pub mod session;
+
+pub use resume::{FlagPolicy, Refusal, ResumeRecipe, SessionSource, resumable_flags};
 
 /// Coarse state derivable from an agent's OSC title/progress. Distinct from the
 /// engine's full state (which also has a hook-only `Completed`); this is only
@@ -70,7 +80,7 @@ pub enum EventRole {
     Working,
     Blocked,
     /// Return to the idle baseline without ending the session. Used by agents
-    /// whose hook reports a resolved `idle` state (Kimi, Mastra) rather than a
+    /// whose hook reports a resolved `idle` state (Mastra) rather than a
     /// `Stop`-style completion.
     Idle,
     Completed,
@@ -96,8 +106,13 @@ pub enum HookInstall {
         asset: &'static str,
     },
     /// Register hooks in an agent's TOML config via a managed block of
-    /// `[[hooks]]` tables (Kimi). The action hook script posts the resolved
-    /// state (the second tuple field) as the event.
+    /// `[[hooks]]` tables. The action hook script posts the resolved state (the
+    /// second tuple field) as the event.
+    ///
+    /// Kimi Code was the one agent that used it and now reports its own state,
+    /// so no profile carries this variant today. It stays supported, and
+    /// covered, because it is the shape any future TOML-config agent arrives
+    /// in, and because the migration still has to recognise the block it wrote.
     TomlBlock {
         config_tilde_path: &'static str,
         hooks_dir_tilde_path: &'static str,
@@ -144,6 +159,9 @@ pub struct AgentProfile {
     /// OSC title/progress signature, if the agent emits state via OSC. `None`
     /// for agents that do not (opencode).
     pub osc: Option<fn(&OscView) -> Option<OscState>>,
+    /// How this agent is started again after the app went away, if it can be.
+    /// `None` means a tab running it comes back as a plain shell.
+    pub resume: Option<ResumeRecipe>,
     /// True if a lone ESC or Ctrl-C ends the current turn without the agent
     /// firing its completion event, making the keypress the only signal that
     /// the turn is over. Opt-in per agent: an agent that does report its own
@@ -178,6 +196,30 @@ pub fn by_id(id: &str) -> Option<&'static AgentProfile> {
     AGENTS.iter().copied().find(|a| a.id == id)
 }
 
+/// The name to show for an agent id, including one this build has no profile
+/// for.
+///
+/// An id adopted from an OSC 7501 `app`, or from the name of an unrecognised
+/// process, reaches the sidebar and a notification subtitle exactly like a
+/// registered one, so it is title-cased rather than shown as the raw token it
+/// arrived as.
+pub fn display_name(id: &str) -> String {
+    if let Some(profile) = by_id(id) {
+        return profile.display_name.to_string();
+    }
+    id.split(['-', '_', '.'])
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Look up a profile by a foreground process basename (e.g. `"claude"`).
 pub fn by_process_name(name: &str) -> Option<&'static AgentProfile> {
     AGENTS.iter().copied().find(|a| a.process_names.contains(&name))
@@ -200,9 +242,22 @@ mod tests {
         assert_eq!(by_id("opencode").map(|a| a.id), Some("opencode"));
         assert_eq!(by_id("amp").map(|a| a.id), Some("amp"));
         assert_eq!(by_id("kilo").map(|a| a.display_name), Some("Kilo Code"));
-        assert_eq!(by_id("kimi").map(|a| a.display_name), Some("Kimi CLI"));
+        assert_eq!(by_id("kimi").map(|a| a.display_name), Some("Kimi Code"));
         assert_eq!(by_id("mastracode").map(|a| a.display_name), Some("Mastra"));
         assert!(by_id("nope").is_none());
+    }
+
+    #[test]
+    fn display_name_prefers_the_registry_then_reads_the_raw_id() {
+        assert_eq!(display_name("claude-code"), "Claude Code");
+        assert_eq!(display_name("kimi"), "Kimi Code");
+        // Ids this build has no profile for: an OSC 7501 `app` and the name of
+        // a process the scan could not place.
+        assert_eq!(display_name("crush"), "Crush");
+        assert_eq!(display_name("qwen-code"), "Qwen Code");
+        assert_eq!(display_name("copilot.cli"), "Copilot Cli");
+        assert_eq!(display_name("goose"), "Goose");
+        assert!(!display_name("pi").is_empty());
     }
 
     #[test]
@@ -245,13 +300,30 @@ mod tests {
 
     #[test]
     fn hook_event_roles_resolve() {
-        let claude = by_id("claude-code").unwrap();
-        assert_eq!(claude.event_role("SessionStart"), Some(EventRole::SessionStart));
-        assert_eq!(claude.event_role("Stop"), Some(EventRole::Completed));
-        assert_eq!(claude.event_role("Notification"), Some(EventRole::Blocked));
-        assert_eq!(claude.event_role("NotAnEvent"), None);
+        let kilo = by_id("kilo").unwrap();
+        assert_eq!(kilo.event_role("session_start"), Some(EventRole::SessionStart));
+        assert_eq!(kilo.event_role("working"), Some(EventRole::TurnStart));
+        assert_eq!(kilo.event_role("turn_end"), Some(EventRole::Completed));
+        assert_eq!(kilo.event_role("NotAnEvent"), None);
 
-        let codex = by_id("codex").unwrap();
-        assert_eq!(codex.event_role("PermissionRequest"), Some(EventRole::Blocked));
+        let mastra = by_id("mastracode").unwrap();
+        assert_eq!(mastra.event_role("blocked"), Some(EventRole::Blocked));
+
+        // A migrated agent has no hook spec, so no event name resolves at all.
+        assert_eq!(by_id("claude-code").unwrap().event_role("Stop"), None);
+    }
+
+    /// The agents that report their own state over OSC 7501 install no hook, so
+    /// nothing re-adds the entries the migration removes. The two that have no
+    /// 7501 support keep theirs: hooks are their only state source, and dropping
+    /// them would leave the badge with nothing to read.
+    #[test]
+    fn only_agents_without_program_status_still_install_hooks() {
+        for id in ["claude-code", "codex", "opencode", "amp", "kimi"] {
+            assert!(by_id(id).unwrap().hook.is_none(), "{id} should install no hook");
+        }
+        for id in ["kilo", "mastracode"] {
+            assert!(by_id(id).unwrap().hook.is_some(), "{id} still needs its hook");
+        }
     }
 }

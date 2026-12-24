@@ -50,6 +50,10 @@ export type PairingRefusal =
   | 'timed-out'
   /** The QR's token is no longer the open window's: QR expired. */
   | 'expired'
+  /** No pairing dialog is open on the desktop. */
+  | 'closed'
+  /** Another device sent a request with the same code, so neither paired. */
+  | 'contested'
   /** Any other answer from the desktop. */
   | 'refused'
 
@@ -64,14 +68,32 @@ export type PairingRefusal =
  * `pairing_flow`); the window errors are plain text.
  */
 export function pairingRefusal(reason: string): PairingRefusal {
-  const code = /pairing_(declined|timeout|canceled)\b/.exec(reason)?.[1]
+  const code = /pairing_(declined|timeout|canceled|contested)\b/.exec(
+    reason,
+  )?.[1]
   if (code === 'declined') return 'declined'
   if (code === 'canceled') return 'canceled'
   if (code === 'timeout') return 'timed-out'
-  if (/token mismatch|no pairing window|window expired/i.test(reason)) {
-    return 'expired'
-  }
+  if (code === 'contested') return 'contested'
+  if (/no pairing window/i.test(reason)) return 'closed'
+  if (/token mismatch|window expired/i.test(reason)) return 'expired'
   return 'refused'
+}
+
+/**
+ * The code in a `pairing_code` frame, which the desktop shows its user
+ * too so they can tell this phone's request from anyone else's. Null for
+ * any other frame. Older desktops never send it.
+ */
+export function parsePairingCodeFrame(raw: string): string | null {
+  try {
+    const frame = JSON.parse(raw)
+    if (frame?.op !== 'pairing_code') return null
+    const code = frame.body?.code
+    return typeof code === 'string' && code.length > 0 ? code : null
+  } catch {
+    return null
+  }
 }
 
 /** One address of the QR as the Reaching sheet shows it. */

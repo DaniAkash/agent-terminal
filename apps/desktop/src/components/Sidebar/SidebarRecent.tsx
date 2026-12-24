@@ -1,13 +1,12 @@
 import { orderByRecency, toRecentRows } from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { useMemo } from 'react'
+import { DangerBadge } from '@/components/DangerBadge'
+import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
+import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
 import { TabChip } from '@/components/TabChip/TabChip'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { PreviewCard } from '@/components/ui/preview-card'
+import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
 import {
   $activeProjectId,
@@ -17,7 +16,7 @@ import {
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $tabRecencyTimes } from '@/modules/stores/$tabRecency'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
+import { requestCloseTab } from '@/modules/work/close-tab'
 import { toSessionNodes } from './sidebar.helpers'
 
 /* ---------------------------------------------------------------------------
@@ -26,8 +25,8 @@ import { toSessionNodes } from './sidebar.helpers'
  * Same data source as the Cmd+P palette (`buildSwitcherRows`). The
  * palette optimizes for filtered search and shows rank / project /
  * cwd / relative time; the sidebar optimizes for at-a-glance recall
- * and shows only the tab label + TabChip, with the project name
- * available on hover via Tooltip.
+ * and shows only the status icon and tab label, with the workspace, the
+ * directory and whatever the agent is saying available on hover.
  *
  * Rows never visited during the tracked window are filtered out
  * (`toRecentSidebarRows`), so this view stays useful when the project
@@ -60,58 +59,68 @@ export function SidebarRecent() {
 
   if (rows.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
-        <p className="text-sidebar-fg text-[12px] opacity-60">
-          No recent tabs yet.
-        </p>
-        <p className="text-sidebar-fg text-[11px] opacity-40">
-          Switch between tabs to build up recency.
+      <div className="flex flex-col gap-0.5 px-4.5 pt-3 pb-1">
+        <p className="text-fg-2 text-label">No recent tabs</p>
+        <p className="text-fg-3 text-caption">
+          Tabs you switch to show up here.
         </p>
       </div>
     )
   }
 
   return (
-    <TooltipProvider delay={400}>
+    <>
       {rows.map((row) => (
-        <Tooltip key={row.key}>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                onClick={() => {
-                  if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
-                }}
-                className={cn(
-                  'mx-1.5 flex h-[26px] w-[calc(100%-12px)] items-center gap-2 rounded-md px-3 text-left',
-                  row.isCurrent
-                    ? 'bg-sidebar-active text-sidebar-fg-strong'
-                    : 'text-sidebar-fg hover:bg-sidebar-hover',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex-1 truncate',
-                    row.isCurrent && 'font-medium',
-                  )}
-                  style={{ fontFamily: MONO_FONT, fontSize: 11.5 }}
-                >
-                  {row.label}
-                </span>
-                <TabChip
-                  tabId={row.key}
-                  density="compact"
-                  showDanger
-                  active={row.isCurrent}
-                />
-              </button>
-            }
+        <PreviewCard
+          key={row.key}
+          content={<SessionPreviewCard node={row} />}
+          render={
+            <div
+              className={cn(
+                'group active:bg-pressed relative mx-1.5 flex h-(--h-row) w-[calc(100%-12px)] items-center rounded-sm pr-1',
+                row.isCurrent
+                  ? 'bg-sidebar-active text-sidebar-fg-strong'
+                  : 'text-sidebar-fg hover:bg-sidebar-hover',
+              )}
+            />
+          }
+        >
+          {row.isCurrent && (
+            <span className="bg-primary absolute top-1.5 bottom-1.5 left-1 w-0.5 rounded-xs" />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (!row.isCurrent) navigateToTab(row.projectId, row.tabId)
+            }}
+            className={cn(
+              'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm pr-1 pl-2.5 text-left',
+              FOCUS_RING_INSET,
+            )}
+          >
+            <span className="flex w-4 shrink-0 items-center justify-center">
+              <TabChip
+                tabId={row.key}
+                density="compact"
+                active={row.isCurrent}
+              />
+            </span>
+            <span
+              className={cn(
+                'text-mono-label min-w-0 flex-1 truncate font-mono',
+                row.isCurrent && 'font-medium',
+              )}
+            >
+              {row.label}
+            </span>
+            {row.visual.showDanger && <DangerBadge />}
+          </button>
+          <SidebarTabClose
+            active={row.isCurrent}
+            onClose={() => requestCloseTab(row.projectId, row.tabId)}
           />
-          <TooltipContent side="right" sideOffset={6}>
-            {row.projectName}
-          </TooltipContent>
-        </Tooltip>
+        </PreviewCard>
       ))}
-    </TooltipProvider>
+    </>
   )
 }

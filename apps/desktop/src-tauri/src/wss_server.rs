@@ -18,7 +18,7 @@
 
 use crate::auth_stub::AuthStub;
 use crate::mod_engine::{CwdTable, ModEngineHandle};
-use crate::pairing::{PairedTokens, PairingError, PairingWindow, PAIRING_PREFIX};
+use crate::pairing::{ApprovalAnswer, PairedTokens, PairingError, PairingWindow, PAIRING_PREFIX};
 use crate::projects_cache::ProjectsCache;
 use crate::protocol::{
     ClientFrame,
@@ -28,6 +28,7 @@ use crate::protocol::{
 };
 use tauri::Emitter;
 use crate::pty_manager::{spawn_pty_if_absent, PtyMap};
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, SubscriberId, Viewport};
 use axum::{
     Router,
@@ -162,6 +163,7 @@ fn handle_register_push(
         device_id,
         &body.token,
         &body.platform,
+        &body.app_version,
         body.delay_seconds,
         body.redact_names,
     ) {
@@ -395,7 +397,7 @@ pub async fn run_with_listener(
          Token in the companion-dev.json config file"
     );
 
-    tokio::spawn(sweep_mobile_presence(Arc::clone(&state)));
+    let _sweeper = spawn_presence_sweeper(&state);
     let app = Router::new()
         .route("/stream", get(handle_stream_upgrade))
         .with_state(state);
@@ -444,7 +446,7 @@ pub async fn run_with_tls_from_listener(
         "[wss] listening on wss://{addr} — LAN-exposed with self-signed \
          TLS. Fingerprint reachable via get_tls_fingerprint Tauri command"
     );
-    tokio::spawn(sweep_mobile_presence(Arc::clone(&state)));
+    let _sweeper = spawn_presence_sweeper(&state);
     let app = Router::new()
         .route("/stream", get(handle_stream_upgrade))
         .with_state(state);
@@ -532,39 +534,52 @@ async fn connection_task(
     // reflects the source the token was most recently used from. The
     // Companion dialog surfaces this for troubleshooting; without
     // this thread-through it stays `None` forever.
+    //
+    // A miss while the store is still loading would send AuthFail, which
+    // the companion treats as final, so wait for the load first.
     let peer_ip = peer.ip().to_string();
+    state.paired_tokens.settled().await;
+    let mut paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip.clone()));
+    // A token that is not the dev stub is a reason to look before refusing
+    // it: the marker can claim nobody is paired while the Keychain
+    // disagrees (a phone paired by an older build), and a load can start
+    // between the wait above and the lookup. On a loaded store this costs
+    // nothing: no read is claimed and the wait resolves at once.
+    if paired.is_none() && !state.auth.check(&token) {
+        state.paired_tokens.ensure_loaded().await;
+        paired = state.paired_tokens.check_and_touch(&token, Some(peer_ip.clone()));
+    }
     // `greeting_name` goes back to the phone in AuthOk. `device_name` is
     // what the desktop calls the phone. They are the same for a paired
     // device. A dev-token session has no record of the phone, and its
     // AuthOk carries the desktop's own name, which must not label the
     // phone in the desktop UI.
-    let (greeting_name, device_name, device_id, platform, model) =
-        match state.paired_tokens.check_and_touch(&token, Some(peer_ip.clone())) {
-            Some(dev) => (
-                dev.device_name.clone(),
-                dev.device_name,
-                Some(dev.id),
-                dev.platform,
-                dev.model,
-            ),
-            None if state.auth.check(&token) => (
-                state.auth.device_name.clone(),
-                "Mobile device".to_string(),
-                None,
-                "mobile".to_string(),
-                None,
-            ),
-            None => {
-                let _ = send_frame(
-                    &mut socket,
-                    &ServerFrame::AuthFail {
-                        reason: "bad token".to_string(),
-                    },
-                )
-                .await;
-                return;
-            }
-        };
+    let (greeting_name, device_name, device_id, platform, model) = match paired {
+        Some(dev) => (
+            dev.device_name.clone(),
+            dev.device_name,
+            Some(dev.id),
+            dev.platform,
+            dev.model,
+        ),
+        None if state.auth.check(&token) => (
+            state.auth.device_name.clone(),
+            "Mobile device".to_string(),
+            None,
+            "mobile".to_string(),
+            None,
+        ),
+        None => {
+            let _ = send_frame(
+                &mut socket,
+                &ServerFrame::AuthFail {
+                    reason: "bad token".to_string(),
+                },
+            )
+            .await;
+            return;
+        }
+    };
     let subscriber_info = MobileSubscriberInfo {
         connection_id,
         device_id: device_id.clone(),
@@ -573,7 +588,7 @@ async fn connection_task(
         model,
         peer_ip: Some(peer_ip),
         status: MobilePresenceStatus::Online,
-        last_active_at: crate::usage::now(),
+        last_active_at: crate::pairing::now_unix(),
     };
 
     // Step 3: auth-ok + immediate Projects push.
@@ -636,7 +651,7 @@ async fn connection_task(
     //   Projects frame to the outbox in response so the mobile UI's
     //   tab tree stays live-synced with the desktop's.
     let (outbox_tx, mut outbox_rx) = mpsc::unbounded_channel::<ServerFrame>();
-    let mut subscriptions: HashMap<String, SubscriberId> = HashMap::new();
+    let mut subscriptions: HashMap<String, Subscription> = HashMap::new();
     let mut changes = state.projects_cache.subscribe_changes();
     changes.mark_unchanged();
 
@@ -754,8 +769,8 @@ async fn connection_task(
     }
     state.mobile_op_inboxes.reap_connection(connection_id);
     emit_mobile_subscriptions(&state, state.mobile_tab_subs.remove_connection(connection_id));
-    for (tab_id, sub_id) in subscriptions {
-        state.hub.unsubscribe(&tab_id, sub_id);
+    for sub in subscriptions.into_values() {
+        state.hub.unsubscribe(&sub.stream, sub.id);
     }
 }
 
@@ -799,6 +814,8 @@ async fn pairing_flow(
         .await;
         return;
     }
+    // Overlap the Keychain read with the user confirming on the phone.
+    state.paired_tokens.begin_load();
 
     // Signal to the mobile that pair mode is active. Device name is a
     // placeholder; the actual device metadata arrives in PairingStart.
@@ -863,71 +880,56 @@ async fn pairing_flow(
     };
 
     let request_id = uuid::Uuid::new_v4().to_string();
+    let code = pairing_code();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    state.pairing_approvals.register(request_id.clone(), tx);
+    let registered = state
+        .pairing_approvals
+        .register(request_id.clone(), pairing_token, tx);
 
-    // Ask the desktop UI to approve (dialog + toast notification).
-    emit_event(
-        state,
-        "pairing:request_approval",
-        serde_json::json!({
-            "request_id": &request_id,
-            "device_name": &body.device_name,
-            "platform": &body.platform,
-            "model": &body.model,
-            // Where the request came from, so the person approving can
-            // tell their phone (and its route) from someone else's.
-            "peer_ip": peer.ip().to_string(),
-        }),
-    );
-
-    // Wait for the desktop's answer, and watch the socket meanwhile: a
-    // phone that gave up must not leave a request the user can still
-    // approve, because that would store a device whose token was never
-    // delivered.
-    let deadline = tokio::time::sleep(PAIRING_APPROVAL_TIMEOUT);
-    tokio::pin!(deadline);
-    let mut rx = rx;
-    let outcome = loop {
-        tokio::select! {
-            answer = &mut rx => break match answer {
-                Ok(true) => ApprovalOutcome::Approved,
-                Ok(false) => ApprovalOutcome::Declined,
-                // Sender dropped: superseded by a newer request, or the
-                // pairing window was closed or replaced.
-                Err(_) => ApprovalOutcome::Canceled,
-            },
-            _ = &mut deadline => break ApprovalOutcome::TimedOut,
-            msg = socket.recv() => match msg {
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
-                    break ApprovalOutcome::ClientGone
-                }
-                Some(Ok(_)) => {}
-            },
-        }
-    };
-    state.pairing_approvals.remove(&request_id);
-    if let Some(reason) = outcome.closed_reason() {
+    let outcome = if registered {
+        // Ask the desktop UI to approve. The code is shown on both screens.
         emit_event(
             state,
-            "pairing:approval_closed",
-            serde_json::json!({ "request_id": &request_id, "reason": reason }),
+            "pairing:request_approval",
+            serde_json::json!({
+                "request_id": &request_id,
+                "code": &code,
+                "device_name": &body.device_name,
+                "platform": &body.platform,
+                "model": &body.model,
+                // Where the request came from, a second hint besides the code.
+                "peer_ip": peer.ip().to_string(),
+                "timeout_ms": state.pairing_approvals.timeout().as_millis() as u64,
+            }),
         );
-    }
-
-    // The window may have been closed or replaced while the request was
-    // pending; an approval must not outlive the window it was made under.
-    let refusal = match outcome {
-        ApprovalOutcome::Approved => (!state.pairing_window.is_token_of_open_window(pairing_token))
-            .then_some("pairing_canceled: the pairing window was closed on the desktop"),
-        ApprovalOutcome::Declined => Some("pairing_declined: the request was declined on the desktop"),
-        ApprovalOutcome::TimedOut => {
-            Some("pairing_timeout: the request was not approved on the desktop in time")
+        request_attention(state);
+        let code_sent = !state.pairing_approvals.asks_a_person()
+            || send_frame(&mut socket, &ServerFrame::PairingCode { code: code.clone() })
+                .await
+                .is_ok();
+        if code_sent {
+            wait_for_answer(&mut socket, state, rx).await
+        } else {
+            ApprovalOutcome::ClientGone
         }
-        ApprovalOutcome::Canceled => Some("pairing_canceled: the request was canceled on the desktop"),
-        ApprovalOutcome::ClientGone => return,
+    } else {
+        ApprovalOutcome::Contested
     };
-    if let Some(reason) = refusal {
+    state.pairing_approvals.remove(&request_id);
+
+    // An approval must not outlive the window it was made under.
+    let outcome = match outcome {
+        ApprovalOutcome::Approved if !state.pairing_window.is_token_of_open_window(pairing_token) => {
+            ApprovalOutcome::Canceled
+        }
+        other => other,
+    };
+
+    if let Some(reason) = outcome.refusal() {
+        // A refused request ends its QR, so a photo of the code cannot be
+        // tried again. The desktop opens a fresh one on the closed event.
+        state.pairing_window.close_if_current(pairing_token);
+        emit_closed(state, &request_id, outcome.closed_reason());
         eprintln!("[wss] pairing request {request_id} refused: {reason}");
         let _ = send_frame(
             &mut socket,
@@ -938,6 +940,11 @@ async fn pairing_flow(
         .await;
         return;
     }
+    if matches!(outcome, ApprovalOutcome::ClientGone) {
+        state.pairing_window.close_if_current(pairing_token);
+        emit_closed(state, &request_id, outcome.closed_reason());
+        return;
+    }
 
     let device_name = body.device_name.clone();
     let info = crate::pairing::DeviceInfo {
@@ -946,14 +953,16 @@ async fn pairing_flow(
         model: body.model,
         peer_ip: Some(peer.ip().to_string()),
     };
+    state.paired_tokens.ensure_loaded().await;
     let (device_id, device_token) = match state.paired_tokens.insert(info) {
         Ok(v) => v,
         Err(e) => {
             eprintln!("[wss] pairing insert failed: {e}");
+            emit_closed(state, &request_id, "failed");
             let _ = send_frame(
                 &mut socket,
                 &ServerFrame::AuthFail {
-                    reason: format!("keychain write failed: {e}"),
+                    reason: format!("could not save the pairing: {e}"),
                 },
             )
             .await;
@@ -969,6 +978,7 @@ async fn pairing_flow(
     if let Err(e) = state.pairing_window.consume(pairing_token) {
         eprintln!("[wss] pair window not burned: {e:?}");
     }
+    emit_closed(state, &request_id, "paired");
 
     // Notify the desktop UI so the paired-devices list refreshes.
     emit_event(
@@ -1004,8 +1014,9 @@ async fn pairing_flow(
 /// drive the shell without the desktop having to visit the tab first.
 ///
 /// cwd chain: TabSummary.last_cwd (OSC 7-derived, persisted) →
-/// TabSummary.cwd → spawn_pty's HOME default. Shell comes from `cmd`
-/// when set, matching desktop's semantics.
+/// TabSummary.cwd → the project's path → the home directory, with every
+/// level checked for existence by `resolve_spawn_cwd`. Shell comes from
+/// `cmd` when set, matching desktop's semantics.
 ///
 /// We do NOT gate on `pty_map.contains_key` here. A just-died reader
 /// thread leaves the entry present with `reader_alive=false`, and
@@ -1013,9 +1024,9 @@ async fn pairing_flow(
 /// and "zombie entry, respawn" correctly. Duplicating the check outside
 /// the helper would miss the zombie case.
 fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
-    let (Some(app), Some(tab)) = (
+    let (Some(app), Some((tab, project_path))) = (
         state.app_handle.as_ref(),
-        state.projects_cache.find_tab(tab_id),
+        state.projects_cache.find_tab_with_project_path(tab_id),
     ) else {
         return;
     };
@@ -1026,11 +1037,11 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
     // empty strings to None so spawn_pty falls back to $SHELL / /bin/zsh,
     // matching the desktop open_tab path, which never passes `shell` at
     // all.
-    let cwd = tab
-        .last_cwd
-        .clone()
-        .or_else(|| tab.cwd.clone())
-        .filter(|s| !s.is_empty());
+    let cwd = resolve_spawn_cwd(&[
+        tab.last_cwd.as_deref(),
+        tab.cwd.as_deref(),
+        project_path.as_deref(),
+    ]);
     let shell = tab.cmd.clone().filter(|s| !s.is_empty());
     match spawn_pty_if_absent(
         app.clone(),
@@ -1039,9 +1050,12 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
         state.cwd_table.clone(),
         Arc::clone(&state.hub),
         Some(Arc::clone(&state.projects_cache)),
-        tab_id.to_string(),
+        tab.stream_key().to_string(),
         cwd,
         shell,
+        // A phone waking a sleeping tab gets a shell. The record never
+        // crosses the wire, so this side has no program to run.
+        None,
     ) {
         Ok(true) => {
             // is_spawned overlay just flipped for this tab; broadcast so
@@ -1054,13 +1068,64 @@ fn ensure_tab_spawned(state: &Arc<ServerState>, tab_id: &str) {
     }
 }
 
+/// One terminal stream a connection follows, keyed in the connection's map
+/// by the wire id the client subscribed with.
+///
+/// The two ids differ for a tab moved to another project after its terminal
+/// started: the client asks for it by its new place, the hub knows it by the
+/// key its terminal started under. Holding the key here keeps an open stream
+/// on the same terminal however often the tab moves again.
+struct Subscription {
+    stream: String,
+    id: SubscriberId,
+}
+
+/// Where the hub sends a subscriber's frames. The hub tags every frame with
+/// the terminal's key, and a client only reads frames tagged with the id it
+/// asked for, so a stream whose two ids differ goes through a relay that
+/// retags each frame on its way out.
+fn outbox_for(
+    wire_id: &str,
+    stream: &str,
+    outbox: &mpsc::UnboundedSender<ServerFrame>,
+) -> mpsc::UnboundedSender<ServerFrame> {
+    if wire_id == stream {
+        return outbox.clone();
+    }
+    let (tx, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+    let outbox = outbox.clone();
+    let wire_id = wire_id.to_string();
+    // Ends when the hub drops the subscriber, or when the connection is gone
+    // and the next frame cannot be sent, which drops `rx` and lets the hub's
+    // own send fail and reap the subscriber.
+    tokio::spawn(async move {
+        while let Some(frame) = rx.recv().await {
+            if outbox.send(retag(frame, &wire_id)).is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+/// A stream frame addressed to `wire_id`. Other frames pass unchanged.
+fn retag(frame: ServerFrame, wire_id: &str) -> ServerFrame {
+    let tab_id = wire_id.to_string();
+    match frame {
+        ServerFrame::Snapshot { seq, payload, .. } => ServerFrame::Snapshot { tab_id, seq, payload },
+        ServerFrame::Bytes { seq, data, .. } => ServerFrame::Bytes { tab_id, seq, data },
+        ServerFrame::Resized { cols, rows, .. } => ServerFrame::Resized { tab_id, cols, rows },
+        other => other,
+    }
+}
+
 /// Route a single ClientFrame to its handler. Kept as a standalone
 /// function so the main connection_task select! stays legible.
 async fn dispatch_client_frame(
     frame: ClientFrame,
     state: &Arc<ServerState>,
     outbox_tx: &mpsc::UnboundedSender<ServerFrame>,
-    subscriptions: &mut HashMap<String, SubscriberId>,
+    subscriptions: &mut HashMap<String, Subscription>,
     connection_id: u64,
     device_id: Option<&str>,
     subscriber_info: &MobileSubscriberInfo,
@@ -1073,22 +1138,23 @@ async fn dispatch_client_frame(
 
         ClientFrame::Subscribe { tab_id, scrollback } => {
             ensure_tab_spawned(state, &tab_id);
+            let stream = state.projects_cache.stream_key_for(&tab_id);
 
             // Drop any prior subscription on the same tab first so we
             // don't leak SubscriberIds if a client re-subscribes.
             if let Some(prev) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, prev);
+                state.hub.unsubscribe(&prev.stream, prev.id);
             }
             // subscribe_remote returns None if the outbox closed during
             // initial Snapshot / ring replay. Nothing to track; the
             // connection is about to unwind on its own.
-            if let Some(id) = state
-                .hub
-                .subscribe_remote(&tab_id, outbox_tx.clone(), scrollback)
-                .await
-            {
-                emit_mobile_subscriptions(state, state.mobile_tab_subs.add(&tab_id, subscriber_info.clone()));
-                subscriptions.insert(tab_id, id);
+            let outbox = outbox_for(&tab_id, &stream, outbox_tx);
+            if let Some(id) = state.hub.subscribe_remote(&stream, outbox, scrollback).await {
+                emit_mobile_subscriptions(
+                    state,
+                    state.mobile_tab_subs.add(&stream, subscriber_info.clone()),
+                );
+                subscriptions.insert(tab_id, Subscription { stream, id });
             }
         }
 
@@ -1104,25 +1170,33 @@ async fn dispatch_client_frame(
             // tab nothing is writing to, which looks connected, shows an
             // empty snapshot, and silently swallows everything typed.
             ensure_tab_spawned(state, &tab_id);
+            let stream = state.projects_cache.stream_key_for(&tab_id);
 
             if let Some(prev) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, prev);
+                state.hub.unsubscribe(&prev.stream, prev.id);
             }
+            let outbox = outbox_for(&tab_id, &stream, outbox_tx);
             if let Some(id) = state
                 .hub
-                .resume_remote(&tab_id, outbox_tx.clone(), last_seq, scrollback)
+                .resume_remote(&stream, outbox, last_seq, scrollback)
                 .await
             {
-                emit_mobile_subscriptions(state, state.mobile_tab_subs.add(&tab_id, subscriber_info.clone()));
-                subscriptions.insert(tab_id, id);
+                emit_mobile_subscriptions(
+                    state,
+                    state.mobile_tab_subs.add(&stream, subscriber_info.clone()),
+                );
+                subscriptions.insert(tab_id, Subscription { stream, id });
             }
         }
 
         ClientFrame::Unsubscribe { tab_id } => {
-            if let Some(id) = subscriptions.remove(&tab_id) {
-                state.hub.unsubscribe(&tab_id, id);
+            if let Some(sub) = subscriptions.remove(&tab_id) {
+                state.hub.unsubscribe(&sub.stream, sub.id);
+                emit_mobile_subscriptions(
+                    state,
+                    state.mobile_tab_subs.leave(&sub.stream, connection_id),
+                );
             }
-            state.mobile_tab_subs.leave(&tab_id, connection_id);
         }
 
         ClientFrame::Write { tab_id, data } => {
@@ -1131,15 +1205,19 @@ async fn dispatch_client_frame(
             // silently no-op if the tab is already closed, then feed
             // the mod engine.
             let bytes = data.into_bytes();
+            let stream = match subscriptions.get(&tab_id) {
+                Some(sub) => sub.stream.clone(),
+                None => state.projects_cache.stream_key_for(&tab_id),
+            };
             {
                 let mut map = state.pty_map.lock().expect("pty_map lock poisoned");
-                if let Some(handle) = map.get_mut(&tab_id) {
+                if let Some(handle) = map.get_mut(&stream) {
                     if let Err(e) = handle.writer.write_all(&bytes) {
-                        eprintln!("[wss] write to {tab_id} failed: {e}");
+                        eprintln!("[wss] write to {stream} failed: {e}");
                     }
                 }
             }
-            state.mod_engine_handle.on_input(&tab_id, bytes);
+            state.mod_engine_handle.on_input(&stream, bytes);
         }
 
         // A remote client declares the grid it is painting into; it does
@@ -1153,10 +1231,10 @@ async fn dispatch_client_frame(
             cols,
             rows,
         } => {
-            if let Some(sub_id) = subscriptions.get(&tab_id) {
+            if let Some(sub) = subscriptions.get(&tab_id) {
                 state
                     .hub
-                    .declare_viewport(&tab_id, *sub_id, Viewport { cols, rows });
+                    .declare_viewport(&sub.stream, sub.id, Viewport { cols, rows });
             }
         }
 
@@ -1338,12 +1416,15 @@ async fn read_frame_live(
     }
 }
 
-/// How often the server pings a connected phone.
-const LIVENESS_PING_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+/// How often the server pings a connected phone. The phone already sends
+/// its own ping every 15s, which counts as traffic; this one only covers a
+/// phone whose app is backgrounded and has stopped sending, and is kept
+/// slow because every ping wakes the phone's radio.
+const LIVENESS_PING_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Silence after which a phone that answers pings counts as gone. Three
-/// missed pings: enough slack for a slow mobile link.
-const LIVENESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Silence after which a phone that answers pings counts as gone: two
+/// missed pings plus slack for a slow mobile link.
+const LIVENESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// Bound one send to the peer by [`LIVENESS_TIMEOUT`]. None when it ran
 /// out.
@@ -1518,7 +1599,7 @@ impl MobileTabSubscriptions {
         });
 
         info.status = MobilePresenceStatus::Online;
-        info.last_active_at = crate::usage::now();
+        info.last_active_at = crate::pairing::now_unix();
         let previous = map
             .entry(tab_id.to_string())
             .or_default()
@@ -1527,17 +1608,36 @@ impl MobileTabSubscriptions {
         changed.then(|| Self::to_snapshot(&map))
     }
 
-    /// The phone left `tab_id` but stays connected. Nothing visible
-    /// changes yet: it turns Idle in [`Self::sweep_idle`] if it opens no
-    /// other tab within [`MOBILE_IDLE_AFTER`].
-    pub fn leave(&self, tab_id: &str, conn_id: u64) {
-        self.leave_at(tab_id, conn_id, std::time::Instant::now());
+    /// The phone left `tab_id` but stays connected. If it already has
+    /// another tab open, it is simply gone from this one. Otherwise nothing
+    /// visible changes yet: it turns Idle in [`Self::sweep_idle`] if it
+    /// opens no other tab within [`MOBILE_IDLE_AFTER`].
+    pub fn leave(&self, tab_id: &str, conn_id: u64) -> Option<MobileTabsSnapshot> {
+        self.leave_at(tab_id, conn_id, std::time::Instant::now())
     }
 
-    fn leave_at(&self, tab_id: &str, conn_id: u64, now: std::time::Instant) {
-        if let Some(sub) = self.lock().get_mut(tab_id).and_then(|c| c.get_mut(&conn_id)) {
+    fn leave_at(
+        &self,
+        tab_id: &str,
+        conn_id: u64,
+        now: std::time::Instant,
+    ) -> Option<MobileTabsSnapshot> {
+        let mut map = self.lock();
+        let open_elsewhere = map.iter().any(|(other, conns)| {
+            other != tab_id && conns.get(&conn_id).is_some_and(|sub| sub.left_at.is_none())
+        });
+        let conns = map.get_mut(tab_id)?;
+        if open_elsewhere {
+            conns.remove(&conn_id)?;
+            if conns.is_empty() {
+                map.remove(tab_id);
+            }
+            return Some(Self::to_snapshot(&map));
+        }
+        if let Some(sub) = conns.get_mut(&conn_id) {
             sub.left_at.get_or_insert(now);
         }
+        None
     }
 
     /// Mark as Idle every phone that left its tab [`MOBILE_IDLE_AFTER`]
@@ -1551,7 +1651,7 @@ impl MobileTabSubscriptions {
                 .is_some_and(|left| now.saturating_duration_since(left) >= MOBILE_IDLE_AFTER);
             if overdue && sub.info.status == MobilePresenceStatus::Online {
                 sub.info.status = MobilePresenceStatus::Idle;
-                sub.info.last_active_at = crate::usage::now();
+                sub.info.last_active_at = crate::pairing::now_unix();
                 changed = true;
             }
         }
@@ -1604,7 +1704,8 @@ pub const MOBILE_SUBSCRIPTIONS_EVENT: &str = "wss:mobile_subscriptions";
 pub const MOBILE_SUBSCRIPTIONS_PRUNED_EVENT: &str = "wss:mobile_subscriptions_pruned";
 
 /// Turn phones Idle once they have been off every terminal for
-/// [`MOBILE_IDLE_AFTER`]. Runs for as long as the server does.
+/// [`MOBILE_IDLE_AFTER`]. Spawned through [`spawn_presence_sweeper`], so it
+/// stops with the server that started it.
 async fn sweep_mobile_presence(state: Arc<ServerState>) {
     let mut tick = tokio::time::interval(MOBILE_IDLE_SWEEP_EVERY);
     loop {
@@ -1612,6 +1713,21 @@ async fn sweep_mobile_presence(state: Arc<ServerState>) {
         let idle = state.mobile_tab_subs.sweep_idle(std::time::Instant::now());
         emit_mobile_subscriptions(&state, idle);
     }
+}
+
+/// Aborts the presence sweeper when the server function that spawned it
+/// returns, so a server that stops (or a test that drops one) leaves no
+/// task ticking behind it.
+struct SweeperGuard(tokio::task::JoinHandle<()>);
+
+impl Drop for SweeperGuard {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn spawn_presence_sweeper(state: &Arc<ServerState>) -> SweeperGuard {
+    SweeperGuard(tokio::spawn(sweep_mobile_presence(Arc::clone(state))))
 }
 
 /// Tell the desktop UI about a presence change. `None` means the registry
@@ -1630,30 +1746,156 @@ fn emit_event<S: serde::Serialize + Clone>(state: &ServerState, event: &str, pay
     }
 }
 
-/// How long `pairing_flow` waits for the desktop user to approve a new
-/// device. The desktop's `$pairingApproval` store mirrors this value.
 /// How a pending pairing approval ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ApprovalOutcome {
     Approved,
     Declined,
     TimedOut,
     Canceled,
+    /// Another device presented the same pairing token.
+    Contested,
     ClientGone,
 }
 
 impl ApprovalOutcome {
-    /// Reason for the `pairing:approval_closed` event, for the endings
-    /// the desktop UI did not cause itself and so must be told about.
-    fn closed_reason(&self) -> Option<&'static str> {
+    /// The reason sent to the phone when the request is refused. The
+    /// phone matches on the `pairing_*` code at the start.
+    fn refusal(self) -> Option<&'static str> {
         match self {
-            Self::Approved | Self::Declined => None,
-            Self::TimedOut => Some("timeout"),
-            Self::Canceled | Self::ClientGone => Some("canceled"),
+            Self::Approved | Self::ClientGone => None,
+            Self::Declined => Some("pairing_declined: the request was declined on the desktop"),
+            Self::TimedOut => Some("pairing_timeout: the request was not approved on the desktop in time"),
+            Self::Canceled => Some("pairing_canceled: the request was canceled on the desktop"),
+            Self::Contested => {
+                Some("pairing_contested: another device used the same pairing code, so neither was paired")
+            }
+        }
+    }
+
+    /// The reason carried by `pairing:approval_closed`.
+    fn closed_reason(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Declined => "declined",
+            Self::TimedOut => "timeout",
+            Self::Canceled => "canceled",
+            Self::Contested => "contested",
+            Self::ClientGone => "gone",
         }
     }
 }
 
-const PAIRING_APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Wait for the desktop's answer, and watch the socket meanwhile: a phone
+/// that gave up must not leave a request the user can still approve,
+/// because that would store a device whose token was never delivered.
+async fn wait_for_answer(
+    socket: &mut WebSocket,
+    state: &Arc<ServerState>,
+    mut rx: tokio::sync::oneshot::Receiver<ApprovalAnswer>,
+) -> ApprovalOutcome {
+    let deadline = tokio::time::sleep(state.pairing_approvals.timeout());
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            answer = &mut rx => break match answer {
+                Ok(ApprovalAnswer::Approve) => ApprovalOutcome::Approved,
+                Ok(ApprovalAnswer::Decline) => ApprovalOutcome::Declined,
+                Ok(ApprovalAnswer::Contested) => ApprovalOutcome::Contested,
+                // Sender dropped: the pairing window was closed or replaced.
+                Err(_) => ApprovalOutcome::Canceled,
+            },
+            _ = &mut deadline => break ApprovalOutcome::TimedOut,
+            msg = socket.recv() => match msg {
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
+                    break ApprovalOutcome::ClientGone
+                }
+                Some(Ok(_)) => {}
+            },
+        }
+    }
+}
+
+/// Tell the desktop UI how a pairing request ended. Sent for every
+/// ending, so the UI clears its prompt from this event alone.
+fn emit_closed(state: &ServerState, request_id: &str, reason: &str) {
+    emit_event(
+        state,
+        "pairing:approval_closed",
+        serde_json::json!({ "request_id": request_id, "reason": reason }),
+    );
+}
+
+/// A six digit code shown on the phone and in the desktop prompt, split
+/// in two groups so it reads at a glance.
+fn pairing_code() -> String {
+    let bytes = uuid::Uuid::new_v4().into_bytes();
+    let n = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) % 1_000_000;
+    format!("{:03} {:03}", n / 1000, n % 1000)
+}
+
+/// Bounce the Dock icon when a request arrives while the window is not in
+/// front, since the prompt is easy to miss otherwise.
+fn request_attention(state: &ServerState) {
+    use tauri::Manager;
+    let Some(window) = state
+        .app_handle
+        .as_ref()
+        .and_then(|app| app.get_webview_window("main"))
+    else {
+        return;
+    };
+    if window.is_focused().unwrap_or(false) {
+        return;
+    }
+    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_moved_tabs_frames_reach_the_client_under_the_id_it_asked_for() {
+        let (outbox, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+        let relay = outbox_for("b:shell-1a2b", "a:shell", &outbox);
+        relay
+            .send(ServerFrame::Bytes { tab_id: "a:shell".into(), seq: 7, data: "aGk=".into() })
+            .unwrap();
+        relay
+            .send(ServerFrame::Resized { tab_id: "a:shell".into(), cols: 80, rows: 24 })
+            .unwrap();
+        match rx.recv().await.unwrap() {
+            ServerFrame::Bytes { tab_id, seq, data } => {
+                assert_eq!((tab_id.as_str(), seq, data.as_str()), ("b:shell-1a2b", 7, "aGk="));
+            }
+            other => panic!("unexpected frame {other:?}"),
+        }
+        match rx.recv().await.unwrap() {
+            ServerFrame::Resized { tab_id, .. } => assert_eq!(tab_id, "b:shell-1a2b"),
+            other => panic!("unexpected frame {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unmoved_tab_streams_straight_to_the_connection() {
+        let (outbox, mut rx) = mpsc::unbounded_channel::<ServerFrame>();
+        let direct = outbox_for("a:shell", "a:shell", &outbox);
+        assert!(direct.same_channel(&outbox));
+        direct.send(ServerFrame::Pong).unwrap();
+        assert!(matches!(rx.recv().await, Some(ServerFrame::Pong)));
+    }
+
+    #[test]
+    fn only_stream_frames_are_retagged() {
+        let snapshot = retag(
+            ServerFrame::Snapshot { tab_id: "a:shell".into(), seq: 1, payload: "x".into() },
+            "b:x",
+        );
+        assert!(matches!(snapshot, ServerFrame::Snapshot { ref tab_id, .. } if tab_id == "b:x"));
+        assert!(matches!(retag(ServerFrame::Pong, "b:x"), ServerFrame::Pong));
+    }
+}
 
 #[cfg(test)]
 mod mobile_subs_tests {
@@ -1668,7 +1910,7 @@ mod mobile_subs_tests {
             model: Some("iPhone 16".to_string()),
             peer_ip: Some("100.101.102.103".to_string()),
             status: MobilePresenceStatus::Online,
-            last_active_at: crate::usage::now(),
+            last_active_at: crate::pairing::now_unix(),
         }
     }
 
@@ -1711,16 +1953,17 @@ mod mobile_subs_tests {
     }
 
     #[test]
-    fn reopening_a_tab_that_is_already_online_still_drops_the_tab_left_behind() {
+    fn leaving_a_tab_while_still_online_elsewhere_tells_the_ui_at_once() {
         let subs = MobileTabSubscriptions::new();
         let now = std::time::Instant::now();
         subs.add("p1:t1", dev(1, "Phone"));
         subs.add("p1:t2", dev(1, "Phone"));
-        subs.leave_at("p1:t2", 1, now);
 
-        // t1 is unchanged, but t2 went away, and the UI must hear of it.
-        let snap = subs.add("p1:t1", dev(1, "Phone")).expect("t2 dropped");
+        // t2 goes away as soon as the phone leaves it, and the UI hears of
+        // it then, not when the phone next opens a tab.
+        let snap = subs.leave_at("p1:t2", 1, now).expect("t2 dropped");
         assert!(!snap.contains_key("p1:t2"));
+        assert_eq!(subs.add("p1:t1", dev(1, "Phone")), None);
     }
 
     #[test]
@@ -1779,6 +2022,54 @@ mod mobile_subs_tests {
         // Any traffic counts, not only pongs.
         answered.heard(false, long_after);
         assert!(!answered.is_dead(long_after + LIVENESS_TIMEOUT / 2));
+    }
+
+    #[test]
+    fn leaving_a_tab_while_another_is_open_drops_it_at_once() {
+        let subs = MobileTabSubscriptions::new();
+        let now = std::time::Instant::now();
+        subs.add("p1:t1", dev(1, "Phone"));
+        subs.add("p1:t2", dev(1, "Phone"));
+        let after = subs.leave_at("p1:t1", 1, now).expect("dropped from t1");
+        assert!(!after.contains_key("p1:t1"));
+        assert_eq!(status_on(&after, "p1:t2"), vec![MobilePresenceStatus::Online]);
+        // Nothing is left on t1 to turn Idle later.
+        assert_eq!(subs.sweep_idle(now + MOBILE_IDLE_AFTER * 2), None);
+    }
+
+    #[test]
+    fn leaving_the_only_open_tab_waits_before_showing_idle() {
+        let subs = MobileTabSubscriptions::new();
+        let now = std::time::Instant::now();
+        subs.add("p1:t1", dev(1, "Phone"));
+        assert_eq!(subs.leave_at("p1:t1", 1, now), None);
+        assert_eq!(status_on(&subs.snapshot(), "p1:t1"), vec![MobilePresenceStatus::Online]);
+    }
+
+    #[test]
+    fn presence_on_a_moved_tab_is_cleared_when_that_tab_closes() {
+        // `shell` moved from `a` to `b` as `shell-1a2b`; its terminal still
+        // runs under `a:shell`. The phone subscribes with the id it sees and
+        // presence is recorded under the terminal key, the key `close_tab`
+        // and the hub use.
+        let payload = serde_json::json!([
+            { "id": "a", "name": "Aye", "tabs": [] },
+            { "id": "b", "name": "Bee", "tabs": [
+                { "id": "shell-1a2b", "label": "shell", "cmd": "", "runtimeKey": "a:shell" }
+            ] }
+        ]);
+        let stored: Vec<crate::projects_cache::StoredProject> =
+            serde_json::from_value(payload).unwrap();
+        let cache = crate::projects_cache::ProjectsCache::new();
+        cache.set(stored.into_iter().map(Into::into).collect());
+
+        let subs = MobileTabSubscriptions::new();
+        let stream = cache.stream_key_for("b:shell-1a2b");
+        subs.add(&stream, dev(1, "Phone"));
+        assert!(subs.snapshot().contains_key("a:shell"));
+
+        let after = subs.remove_tab("a:shell").expect("phone was on it");
+        assert!(after.is_empty());
     }
 
     #[test]

@@ -63,13 +63,3 @@ export function reorderMove(
   }
   return null
 }
-
-/**
- * Pinned tabs first, each group keeping its own order.
- *
- * Mirrors what the desktop store does on a pin, so the list does not
- * visibly re-sort a moment later when the resulting tree comes back.
- */
-export function pinnedFirst(tabs: readonly TabSummary[]): TabSummary[] {
-  return [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)]
-}

@@ -3,28 +3,17 @@ import type React from 'react'
 import { AgentUsageButton } from '@/components/AgentUsage/AgentUsageButton'
 import { CompanionButton } from '@/components/Companion/CompanionButton'
 import { RunningDot } from '@/components/RunningDot'
+import { StatusBarDivider } from '@/components/StatusBar/StatusBarDivider'
 import { ThemeToggle } from '@/components/ThemeToggle/ThemeToggle'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta, type TabMeta } from '@/modules/stores/$tabMeta'
-import { MONO_FONT, makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 /* ---------------------------------------------------------------------------
- * StatusBarLeft — workspace overview
- *
- * Always renders the <ThemeToggle> so users can reach it even on idle
- * workspaces. Aggregate metric items only appear when non-zero.
- *
- * Layout:
- *
- *   🌓  ● N active agents  ·  ● X active tasks  ·  Y failed tasks
- *   │   │                      │                    │
- *   │   │                      │                    └── tabs in error state
- *   │   │                      └───────────────────── shell tabs running
- *   │   └──────────────────────────────────────────── claude + codex running
- *   └── ThemeToggle (always visible)
- *
- * Items are separated by a dim mid-dot (·).
+ * StatusBarLeft: the controls (theme, companion, usage), then a divider and
+ * the workspace counts (agents and shell tasks running, tabs that failed).
+ * A count only appears when it is above zero, and the divider with it.
  * -------------------------------------------------------------------------*/
 
 type WorkspaceCounts = {
@@ -38,7 +27,7 @@ function computeWorkspaceCounts(
   allTabMeta: Record<string, TabMeta>,
 ): WorkspaceCounts {
   const metas = projects
-    .flatMap((p) => p.tabs.map((t) => allTabMeta[makeTabKey(p.id, t.id)]))
+    .flatMap((p) => p.tabs.map((t) => allTabMeta[runtimeKeyOf(p.id, t)]))
     .filter((m): m is TabMeta => m !== undefined)
 
   return {
@@ -50,14 +39,6 @@ function computeWorkspaceCounts(
     ).length,
     tasksFailed: metas.filter((m) => m.status === 'error').length,
   }
-}
-
-function Dot() {
-  return (
-    <span aria-hidden="true" style={{ opacity: 0.3 }}>
-      ·
-    </span>
-  )
 }
 
 export function StatusBarLeft() {
@@ -73,54 +54,43 @@ export function StatusBarLeft() {
 
   if (agentsRunning > 0) {
     items.push(
-      <span key="agents" className="flex items-center gap-1">
+      <span key="agents" className="flex shrink-0 items-center gap-1.5">
         <RunningDot />
-        <span style={{ fontFamily: MONO_FONT }}>
-          {agentsRunning} active {agentsRunning === 1 ? 'agent' : 'agents'}
-        </span>
+        {agentsRunning} active {agentsRunning === 1 ? 'agent' : 'agents'}
       </span>,
     )
   }
 
   if (tasksRunning > 0) {
     items.push(
-      <span key="tasks" className="flex items-center gap-1">
+      <span key="tasks" className="flex shrink-0 items-center gap-1.5">
         <RunningDot />
-        <span style={{ fontFamily: MONO_FONT }}>
-          {tasksRunning} active {tasksRunning === 1 ? 'task' : 'tasks'}
-        </span>
+        {tasksRunning} active {tasksRunning === 1 ? 'task' : 'tasks'}
       </span>,
     )
   }
 
   if (tasksFailed > 0) {
     items.push(
-      <span
-        key="failed"
-        style={{ fontFamily: MONO_FONT, color: 'var(--terminal-red)' }}
-      >
+      <span key="failed" className="text-status-error-text shrink-0">
         {tasksFailed} failed {tasksFailed === 1 ? 'task' : 'tasks'}
       </span>,
     )
   }
 
   return (
-    <div className="mr-auto flex min-h-6 min-w-0 items-center gap-1.5 overflow-hidden">
-      <ThemeToggle />
-      <CompanionButton />
-      <AgentUsageButton />
+    <>
+      <div className="flex shrink-0 items-center">
+        <ThemeToggle />
+        <CompanionButton />
+        <AgentUsageButton />
+      </div>
       {items.length > 0 && (
         <>
-          <Dot />
-          {items.map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static order, no reordering
-            <span key={i} className="flex items-center gap-1.5">
-              {i > 0 && <Dot />}
-              {item}
-            </span>
-          ))}
+          <StatusBarDivider />
+          <div className="flex shrink-0 items-center gap-2 px-2">{items}</div>
         </>
       )}
-    </div>
+    </>
   )
 }

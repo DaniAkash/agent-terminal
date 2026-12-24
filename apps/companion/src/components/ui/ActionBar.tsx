@@ -36,7 +36,8 @@ export function ActionBar({ actions }: { actions: readonly Action[] }) {
   )
 }
 
-function ActionButton({
+/** One action button, also used on its own by sheets that are not full screens. */
+export function ActionButton({
   action,
   kind,
 }: {

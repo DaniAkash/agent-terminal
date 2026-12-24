@@ -2,36 +2,18 @@ import { StatusBarLeft } from '@/components/StatusBar/StatusBarLeft'
 import { StatusBarRight } from '@/components/StatusBar/StatusBarRight'
 
 /**
- * Status bar — V1 Extended: full-length split (workspace · session).
+ * Workspace overview on the left, the active session on the right.
  *
- * ┌────────────────────────────────────────────────────────────────────────────────┐
- * │  ● N active agents  ● X active tasks  Y failed tasks  ····  ⎇ branch  📂 /cwd │
- * │  └──────────── StatusBarLeft (workspace overview) ─────────┘  └─ StatusBarRight┘│
- * └────────────────────────────────────────────────────────────────────────────────┘
- *
- * Left  — workspace overview (global across all tabs/projects):
- *          N active agents (claude + codex running) · X active tasks (shells running)
- *          · Y failed tasks (any tab in error). Renders nothing when all counts are zero.
- * Right — active tab context (switches on tab focus):
- *          process info when available (name · pid · ⏱ elapsed · 🧮 mem · 🔌 ports · ✨ model)
- *          or status text for shell tabs · then ⎇ git branch (with sync icons) · 📂 CWD basename
- *          (hover tooltip shows full path). Renders nothing for idle tabs with no data.
- *
- * Each side renders null when it has nothing to show, so the bar degrades
- * gracefully on fresh tabs with no data yet.
+ * Nothing wraps. As the window narrows the session group gives way in a
+ * fixed order (PR title, then model, memory and pid) while the controls,
+ * counts, update pill and folder keep their width. The empty middle is a
+ * window drag region.
  */
 export function StatusBar() {
   return (
-    <div
-      className="flex h-6 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-[11px]"
-      style={{
-        background: 'var(--status-bar-background)',
-        borderColor: 'var(--status-bar-border)',
-        color: 'var(--status-bar-foreground)',
-        fontFamily: 'var(--font-ui)',
-      }}
-    >
+    <div className="bg-status-bar text-status-fg border-status-bar-border text-caption flex h-(--h-statusbar) shrink-0 items-center overflow-hidden border-t px-1.5 whitespace-nowrap">
       <StatusBarLeft />
+      <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
       <StatusBarRight />
     </div>
   )

@@ -1,20 +1,24 @@
 import { useStore } from '@nanostores/react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { CompanionDialog } from '@/components/Companion/CompanionDialog'
 import { ConfirmInterrupt } from '@/components/ConfirmInterrupt/ConfirmInterrupt'
-import { LinuxCloseButton } from '@/components/LinuxCloseButton'
+import { EmptyMain } from '@/components/EmptyMain/EmptyMain'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { StatusBar } from '@/components/StatusBar/StatusBar'
 import { TabSwitcher } from '@/components/TabSwitcher/TabSwitcher'
 import { TerminalSearchBar } from '@/components/TerminalSearchBar/TerminalSearchBar'
+import { TitleStrip } from '@/components/TitleStrip/TitleStrip'
 import { UpdateBanner } from '@/components/UpdateBanner/UpdateBanner'
 import { UpdateDialog } from '@/components/UpdateDialog/UpdateDialog'
 import { formatDropPayload } from '@/modules/dragDrop/dropPayload'
 import { Keys, Mod } from '@/modules/keymap/keys'
 import { $activeSearch, openSearch } from '@/modules/stores/$activeSearch'
-import { getActiveTerminalHandle } from '@/modules/stores/$activeTerminal'
+import {
+  $activeTabKey,
+  getActiveTerminalHandle,
+} from '@/modules/stores/$activeTerminal'
 import { popClosedTab } from '@/modules/stores/$closedTabs'
 import {
   decreaseFontSize,
@@ -40,21 +44,6 @@ import { WorkspaceView } from '@/screens/workspace/WorkspaceView'
 export function WorkspaceLayout() {
   const projects = useStore($projects)
   const activeProjectId = useStore($activeProjectId)
-
-  // Lazy-mount projects: only render WorkspaceView once a project becomes active.
-  // Already-mounted projects stay rendered and are CSS-hidden when inactive.
-  const [mountedProjects, setMountedProjects] = useState<Set<string>>(
-    () => new Set(activeProjectId ? [activeProjectId] : []),
-  )
-
-  useEffect(() => {
-    if (activeProjectId) {
-      setMountedProjects((prev) => {
-        if (prev.has(activeProjectId)) return prev
-        return new Set([...prev, activeProjectId])
-      })
-    }
-  }, [activeProjectId])
 
   // Recovery: if the active project was removed, fall back to the first remaining one.
   useEffect(() => {
@@ -106,16 +95,13 @@ export function WorkspaceLayout() {
     hotkeyOpts,
   )
 
-  // ⌘W — close the active tab (pinned tabs are protected)
+  // ⌘W: close the active tab
   useHotkeys(
     `${Mod.Meta}+${Keys.W}`,
     () => {
       const projectId = $activeProjectId.get()
       const tabId = $activeTabId.get()[projectId] ?? ''
       if (!tabId) return
-      const project = $projects.get().find((p) => p.id === projectId)
-      const tab = project?.tabs.find((t) => t.id === tabId)
-      if (tab?.pinned) return
       requestCloseTab(projectId, tabId)
     },
     hotkeyOpts,
@@ -161,7 +147,7 @@ export function WorkspaceLayout() {
     hotkeyOpts,
   )
 
-  // ⌘1–9 — switch to project N in sidebar display order (pinned first).
+  // ⌘1–9: switch to project N in sidebar order.
   // Diverges from iTerm2/Ghostty (which use Cmd+1..9 for tab N) — agent-terminal
   // is project-centric so number-jump operates at the project layer; tab nav
   // is via Cmd+Shift+]/[ cycling. Projects beyond 9 have no shortcut.
@@ -179,12 +165,7 @@ export function WorkspaceLayout() {
     ],
     (e) => {
       const n = Number.parseInt(e.key, 10) - 1
-      const allProjects = $projects.get()
-      const ordered = [
-        ...allProjects.filter((p) => p.pinned),
-        ...allProjects.filter((p) => !p.pinned),
-      ]
-      const target = ordered[n]
+      const target = $projects.get()[n]
       if (target) navigateToProject(target.id)
     },
     hotkeyOpts,
@@ -213,7 +194,7 @@ export function WorkspaceLayout() {
 
   // ⌘B — toggle sidebar visibility. Matches VS Code / Cursor / most
   // editors' "toggle primary side bar" chord. Same handler as the
-  // reveal button in TabBar so both paths stay in sync.
+  // sidebar header and title strip buttons so every path stays in sync.
   useHotkeys(`${Mod.Meta}+${Keys.B}`, () => toggleSidebarVisible(), hotkeyOpts)
 
   // ⌘A — select all in the active terminal
@@ -247,10 +228,8 @@ export function WorkspaceLayout() {
   useHotkeys(
     `${Mod.Meta}+${Keys.F}`,
     () => {
-      const projectId = $activeProjectId.get()
-      const tabId = $activeTabId.get()[projectId] ?? ''
-      if (!tabId) return
-      openSearch(`${projectId}:${tabId}`)
+      const tabKey = $activeTabKey.get()
+      if (tabKey) openSearch(tabKey)
     },
     hotkeyOpts,
   )
@@ -273,27 +252,18 @@ export function WorkspaceLayout() {
 
   return (
     <div className="bg-background relative flex h-screen w-screen flex-col overflow-hidden">
-      <LinuxCloseButton />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <div className="relative min-w-0 flex-1">
-          {projects.map((project) => {
-            if (!mountedProjects.has(project.id)) return null
-            return (
-              <div
-                key={project.id}
-                className="absolute inset-0 flex flex-col"
-                style={{
-                  display: project.id === activeProjectId ? 'flex' : 'none',
-                }}
-              >
-                <WorkspaceView project={project} />
-              </div>
-            )
-          })}
-          {/* Find-in-scrollback overlay floats over the active terminal,
-              regardless of which project/tab is visible. */}
-          <TerminalSearchBar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TitleStrip />
+          <div className="relative min-h-0 flex-1">
+            <WorkspaceView />
+            <EmptyMain />
+            {/* Find-in-scrollback overlay floats over the active terminal,
+                regardless of which project/tab is visible. Positioned in the
+                terminal's own box, so it always sits below the title strip. */}
+            <TerminalSearchBar />
+          </div>
         </div>
       </div>
       <StatusBar />

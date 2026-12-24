@@ -2,8 +2,8 @@
 //!
 //! `NotificationService` is the **single owner** of OS notification firing,
 //! suppression, permission, and click routing. It exposes a thin opaque
-//! `maybe_notify(tab_id, agent_id, state, message)` API that callers (today:
-//! `AgentTurnMod`) invoke when an agent transitions state.
+//! `maybe_notify(tab_id, agent_id, state, message, kind)` API that callers
+//! (today: `AgentTurnMod`) invoke when an agent transitions state.
 //!
 //! ## Two backends, swapped at compile time
 //!
@@ -27,7 +27,7 @@
 //! ## Agent-agnosticism
 //!
 //! The service knows nothing about specific agents. It receives an `agent_id`
-//! string and looks up the display name from `AGENT_HOOK_CONFIGS`. Adding a
+//! string and looks up the display name from the agent registry. Adding a
 //! new agent = one entry in the registry + one new mod that calls into here.
 //! Architecture-conformance test enforces no agent-specific code in the
 //! frontend bridge module.
@@ -37,7 +37,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
-use crate::hook_config::config_for_agent_id;
+use crate::program_status::PsKind;
 use crate::projects_cache::ProjectsCache;
 use crate::push::PushService;
 use crate::session_label::session_label;
@@ -70,6 +70,23 @@ impl AgentNotifyState {
             Self::Error => "Basso",
             _ => "default",
         }
+    }
+}
+
+/// What the banner says when the agent gave no words of its own.
+///
+/// `kind` narrows the blocked case from "something wants you" to the thing it
+/// actually wants, which is the one decision the user can act on from a glance
+/// at a banner. `None` means the state does not notify at all.
+fn default_body(state: AgentNotifyState, kind: Option<PsKind>) -> Option<&'static str> {
+    match (state, kind) {
+        (AgentNotifyState::Awaiting, Some(PsKind::Permission)) => Some("Needs your approval"),
+        (AgentNotifyState::Awaiting, Some(PsKind::Question)) => Some("Needs your answer"),
+        (AgentNotifyState::Awaiting, Some(PsKind::Auth)) => Some("Needs you to sign in"),
+        (AgentNotifyState::Awaiting, None) => Some("Needs your attention"),
+        (AgentNotifyState::Completed, _) => Some("Turn complete"),
+        (AgentNotifyState::Error, _) => Some("Reported an error"),
+        _ => None,
     }
 }
 
@@ -225,6 +242,7 @@ impl NotificationService {
         agent_id: String,
         state: AgentNotifyState,
         message: Option<String>,
+        kind: Option<PsKind>,
     ) {
         // Feed the push service every transition, firing or not, so its
         // send-time revalidation has something current to compare
@@ -304,17 +322,16 @@ impl NotificationService {
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| project_id.clone());
 
-            // Resolve display name from registry — agent-agnostic lookup.
-            let display_name = config_for_agent_id(&agent_id)
-                .map(|c| c.agent_name.to_string())
-                .unwrap_or_else(|| agent_id.clone());
+            // Resolved the same way the tab's own label is, so the subtitle and
+            // the sidebar never name the same program differently.
+            let display_name = crate::agents::display_name(&agent_id);
 
-            let body = match (message, state) {
-                (Some(m), _) if !m.trim().is_empty() => m,
-                (_, AgentNotifyState::Awaiting) => "Needs your attention".to_string(),
-                (_, AgentNotifyState::Completed) => "Turn complete".to_string(),
-                (_, AgentNotifyState::Error) => "Agent exited unexpectedly".to_string(),
-                _ => return,
+            let body = match message {
+                Some(m) if !m.trim().is_empty() => m,
+                _ => match default_body(state, kind) {
+                    Some(b) => b.to_string(),
+                    None => return,
+                },
             };
 
             Draft {
@@ -327,6 +344,7 @@ impl NotificationService {
                 body,
                 updates,
                 state,
+                kind,
             }
         };
 
@@ -349,6 +367,7 @@ impl NotificationService {
                     tab_id_in_project: &payload.tab_id_in_project,
                     agent_id: &payload.agent_id,
                     state: payload.state,
+                    kind: payload.kind,
                     title: &payload.title,
                     subtitle: &payload.subtitle,
                     body: &payload.body,
@@ -370,9 +389,10 @@ impl NotificationService {
     /// name keeps its place on the surfaces that render a subtitle, and
     /// is simply absent on the ones that do not.
     fn compose(&self, draft: Draft) -> FirePayload {
-        let tab_label = self
-            .app
-            .try_state::<Arc<ProjectsCache>>()
+        let cache = self.app.try_state::<Arc<ProjectsCache>>();
+        let place = cache.as_ref().and_then(|c| c.place_of_stream(&draft.composite_tab_id));
+        let draft = draft.relocated(place);
+        let tab_label = cache
             .and_then(|cache| cache.find_tab(&draft.composite_tab_id))
             .map(|tab| session_label(&tab, None));
 
@@ -396,6 +416,7 @@ impl NotificationService {
             body: draft.body,
             updates: draft.updates,
             state: draft.state,
+            kind: draft.kind,
         }
     }
 
@@ -470,6 +491,24 @@ struct Draft {
     body: String,
     updates: u32,
     state: AgentNotifyState,
+    kind: Option<PsKind>,
+}
+
+impl Draft {
+    /// The draft addressed to where its tab is now. The terminal's key names
+    /// the project it started in, which a tab moved since then has left, and
+    /// a click or a push must land on the tab where it is.
+    fn relocated(self, place: Option<crate::projects_cache::TabPlace>) -> Self {
+        match place {
+            Some(place) => Draft {
+                project_id: place.project_id,
+                tab_id_in_project: place.tab_id,
+                project_name: place.project_name,
+                ..self
+            },
+            None => self,
+        }
+    }
 }
 
 struct FirePayload {
@@ -486,6 +525,9 @@ struct FirePayload {
     body: String,
     updates: u32,
     state: AgentNotifyState,
+    /// Why a blocked agent is blocked. Not display text, so it survives
+    /// redaction and travels to the phone with the routing ids.
+    kind: Option<PsKind>,
 }
 
 // ─── Tauri commands (frontend bridge) ────────────────────────────────────────
@@ -533,6 +575,74 @@ pub async fn notif_cancel(
 ) -> Result<(), String> {
     service.cancel(&tab_id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blocked_agent_says_what_it_is_waiting_for() {
+        use AgentNotifyState::Awaiting;
+        assert_eq!(default_body(Awaiting, Some(PsKind::Permission)), Some("Needs your approval"));
+        assert_eq!(default_body(Awaiting, Some(PsKind::Question)), Some("Needs your answer"));
+        assert_eq!(default_body(Awaiting, Some(PsKind::Auth)), Some("Needs you to sign in"));
+        // An agent that blocks without naming a reason keeps the old copy.
+        assert_eq!(default_body(Awaiting, None), Some("Needs your attention"));
+    }
+
+    #[test]
+    fn the_terminal_states_read_the_same_whatever_the_kind() {
+        for kind in [None, Some(PsKind::Permission)] {
+            assert_eq!(default_body(AgentNotifyState::Completed, kind), Some("Turn complete"));
+            assert_eq!(
+                default_body(AgentNotifyState::Error, kind),
+                Some("Reported an error")
+            );
+        }
+    }
+
+    fn draft(composite: &str) -> Draft {
+        let (project_id, tab_id) = composite.split_once(':').unwrap();
+        Draft {
+            composite_tab_id: composite.into(),
+            project_id: project_id.into(),
+            tab_id_in_project: tab_id.into(),
+            agent_id: "claude-code".into(),
+            project_name: project_id.into(),
+            display_name: "Claude Code".into(),
+            body: "Turn complete".into(),
+            updates: 1,
+            state: AgentNotifyState::Completed,
+            kind: None,
+        }
+    }
+
+    #[test]
+    fn a_moved_tab_is_notified_at_its_new_place() {
+        use crate::projects_cache::TabPlace;
+        let moved = draft("a:shell").relocated(Some(TabPlace {
+            project_id: "b".into(),
+            project_name: "Bee".into(),
+            tab_id: "shell-1a2b".into(),
+        }));
+        assert_eq!(moved.composite_tab_id, "a:shell", "the terminal's key is unchanged");
+        assert_eq!(moved.project_id, "b");
+        assert_eq!(moved.tab_id_in_project, "shell-1a2b");
+        assert_eq!(moved.project_name, "Bee");
+    }
+
+    #[test]
+    fn a_tab_the_cache_does_not_know_keeps_the_place_in_its_key() {
+        let kept = draft("a:shell").relocated(None);
+        assert_eq!((kept.project_id.as_str(), kept.tab_id_in_project.as_str()), ("a", "shell"));
+    }
+
+    #[test]
+    fn a_non_firing_state_has_no_body_at_all() {
+        assert_eq!(default_body(AgentNotifyState::Idle, None), None);
+        assert_eq!(default_body(AgentNotifyState::InProgress, None), None);
+    }
 }
 
 // ─── Backend selection ───────────────────────────────────────────────────────

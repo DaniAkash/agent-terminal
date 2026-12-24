@@ -11,7 +11,7 @@ pub async fn collect() -> Outcome {
             owner: None,
             result: Err(CollectionError::new(
                 UsageStatus::NotConfigured,
-                "Install Amp and sign in, then refresh Agent Usage limits.",
+                "Install Amp and sign in, then refresh usage limits.",
             )),
         };
     };
@@ -19,7 +19,7 @@ pub async fn collect() -> Outcome {
         let mut child = tokio::process::Command::from(crate::host_env::command(binary)).arg("usage")
             .current_dir(std::env::temp_dir()).env("NO_COLOR", "1")
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true)
-            .spawn().map_err(|_| CollectionError::new(UsageStatus::Error, "Could not run amp usage."))?;
+            .spawn().map_err(|_| CollectionError::new(UsageStatus::Error, "Couldn't run amp usage."))?;
         let stdout = child.stdout.take().ok_or_else(CollectionError::malformed)?;
         let mut bytes = Vec::new();
         stdout.take(65_537).read_to_end(&mut bytes).await
@@ -27,7 +27,7 @@ pub async fn collect() -> Outcome {
         if bytes.len() > 65_536 { return Err(CollectionError::malformed()); }
         let status = child.wait().await.map_err(|_| CollectionError::temporary("Amp usage did not finish."))?;
         if !status.success() {
-            return Err(CollectionError::new(UsageStatus::NotConfigured, "Amp usage failed. Open amp, sign in, and refresh Agent Usage limits."));
+            return Err(CollectionError::new(UsageStatus::NotConfigured, "Couldn't read Amp usage. Open amp, sign in, and refresh usage limits."));
         }
         let text = String::from_utf8(bytes).map_err(|_| CollectionError::malformed())?;
         let windows = parse(&text);

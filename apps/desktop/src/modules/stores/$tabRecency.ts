@@ -94,6 +94,23 @@ export function bumpTabRecency(tabKey: string): void {
 }
 
 /**
+ * Carry a tab's rank and time over to its new place, for a tab moved to
+ * another project. Recency is kept by place because that is what survives a
+ * restart, so the entry follows the tab rather than starting over.
+ */
+export function renameTabRecency(from: string, to: string): void {
+  if (!from || !to || from === to) return
+  const cur = $tabRecency.get()
+  if (cur.includes(from)) {
+    $tabRecency.set(
+      cur.filter((k) => k !== to).map((k) => (k === from ? to : k)),
+    )
+  }
+  const { [from]: at, [to]: _stale, ...rest } = $tabRecencyTimes.get()
+  if (at !== undefined) $tabRecencyTimes.set({ ...rest, [to]: at })
+}
+
+/**
  * Remove a closed tab from both atoms so the sidebar and palette never
  * reference a dead tabKey.
  */

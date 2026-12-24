@@ -110,6 +110,17 @@ describe('classifyRung', () => {
     expect(classifyRung(dev, 'wss://10.0.0.7:28617/stream')).toBe('ip-fallback')
   })
 
+  it('labels a Tailscale name candidate as `tailscale`', () => {
+    const dev = fakeDevice({ tailscaleHost: 'desk.tail1234.ts.net' })
+    const candidates = resolveWssCandidates(dev)
+    const viaTailnet = candidates.find(
+      (url, i) => i > 0 && url.includes('desk.tail1234.ts.net:'),
+    )
+    expect(viaTailnet).toBeDefined()
+    if (viaTailnet === undefined) return
+    expect(classifyRung(dev, viaTailnet)).toBe('tailscale')
+  })
+
   it('labels URLs outside the ladder as `unknown`', () => {
     const dev = fakeDevice()
     expect(classifyRung(dev, 'wss://something-else:1234/stream')).toBe(

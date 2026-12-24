@@ -14,6 +14,7 @@ import {
   type PairTry,
   pairingRefusal,
   pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   raceToFirstOpen,
   UnreachableError,
@@ -47,6 +48,8 @@ export interface WaitingInfo {
   route: Route
   host: string
   meta: DeviceMeta
+  /** The code the desktop shows beside its prompt, once it arrives. */
+  code?: string
 }
 
 export interface PairingCallbacks {
@@ -56,6 +59,8 @@ export interface PairingCallbacks {
   onReaching: (tries: PairTry[]) => void
   /** The desktop accepted the token and is asking its user. */
   onWaiting: (info: WaitingInfo) => void
+  /** The code the desktop shows beside its prompt. Older desktops send none. */
+  onCode?: (code: string) => void
 }
 
 /**
@@ -104,6 +109,7 @@ export async function completePairing(
         host,
         meta,
       }),
+    ...(callbacks.onCode === undefined ? {} : { onCode: callbacks.onCode }),
     unreachable: () =>
       won.tries.map((t) =>
         t.host === host ? { ...t, state: 'no-answer' as const } : t,
@@ -192,6 +198,7 @@ function runPairingExchange(
     deadline: number
     signal: AbortSignal
     onAccepted: () => void
+    onCode?: (code: string) => void
     unreachable: () => PairTry[]
   },
 ): Promise<PairingReply> {
@@ -229,6 +236,11 @@ function runPairingExchange(
       const complete = parsePairingCompleteFrame(event.data)
       if (complete) {
         done(() => resolve(complete))
+        return
+      }
+      const code = parsePairingCodeFrame(event.data)
+      if (code) {
+        opts.onCode?.(code)
         return
       }
       let frame: { op?: string; body?: { reason?: string } }

@@ -22,10 +22,10 @@ import {
   type WaitingInfo,
 } from './pair.data'
 import {
+  buildPairingAttemptUrls,
   CanceledError,
   initialTries,
   type PairTry,
-  buildPairingAttemptUrls,
   parsePairingQr,
   shouldOfferPush,
 } from './pair.helpers'
@@ -73,6 +73,7 @@ export function PairScreen() {
     }
   }, [permission, requestPermission])
 
+  // Stable so the AppState and unmount effects below don't resubscribe every render.
   const cancelAttempt = useCallback(() => {
     attempt.current?.abort()
     attempt.current = null
@@ -95,86 +96,88 @@ export function PairScreen() {
   // Unmounting (Back) withdraws the request as well.
   useEffect(() => cancelAttempt, [cancelAttempt])
 
-  const handleScan = useCallback(
-    ({ data }: { data: string }) => {
-      if (stage.kind !== 'scanning') return
-      const payload = parsePairingQr(data)
-      if (!payload) {
-        setStage({
-          kind: 'error',
-          error: { kind: 'bad-qr', reason: 'Unrecognised QR content' },
-        })
+  const handleScan = ({ data }: { data: string }) => {
+    if (stage.kind !== 'scanning') return
+    const payload = parsePairingQr(data)
+    if (!payload) {
+      setStage({
+        kind: 'error',
+        error: { kind: 'bad-qr', reason: 'Unrecognised QR content' },
+      })
+      return
+    }
+    setStage({ kind: 'confirm', payload })
+  }
+
+  const startPairing = async (payload: PairingQrPayload) => {
+    cancelAttempt()
+    const controller = new AbortController()
+    attempt.current = controller
+    const startedAt = Date.now()
+    setStage({
+      kind: 'reaching',
+      payload,
+      tries: initialTries(buildPairingAttemptUrls(payload)),
+      startedAt,
+    })
+    // Every update is for this attempt only; a canceled one says nothing.
+    const current = () => attempt.current === controller
+    try {
+      await completePairing(payload, {
+        signal: controller.signal,
+        onReaching: (tries) => {
+          if (current()) {
+            setStage({ kind: 'reaching', payload, tries, startedAt })
+          }
+        },
+        onWaiting: (info) => {
+          if (current()) setStage({ kind: 'waiting', payload, info })
+        },
+        onCode: (code) => {
+          if (!current()) return
+          setStage((stage) =>
+            stage.kind === 'waiting'
+              ? { ...stage, info: { ...stage.info, code } }
+              : stage,
+          )
+        },
+      })
+      if (!current()) return
+      attempt.current = null
+      clearRemoval()
+      setStage(
+        shouldOfferPush($push.get())
+          ? { kind: 'notify', payload }
+          : { kind: 'done' },
+      )
+    } catch (e) {
+      if (e instanceof CanceledError) {
+        // Unless a newer attempt (Try again) is what canceled this one.
+        if (attempt.current === null) {
+          setStage({ kind: 'scanning', note: CANCELED_NOTE })
+        }
         return
       }
-      setStage({ kind: 'confirm', payload })
-    },
-    [stage],
-  )
-
-  const startPairing = useCallback(
-    async (payload: PairingQrPayload) => {
-      cancelAttempt()
-      const controller = new AbortController()
-      attempt.current = controller
-      const startedAt = Date.now()
-      setStage({
-        kind: 'reaching',
-        payload,
-        tries: initialTries(buildPairingAttemptUrls(payload)),
-        startedAt,
-      })
-      // Every update is for this attempt only; a canceled one says nothing.
-      const current = () => attempt.current === controller
-      try {
-        await completePairing(payload, {
-          signal: controller.signal,
-          onReaching: (tries) => {
-            if (current()) {
-              setStage({ kind: 'reaching', payload, tries, startedAt })
-            }
-          },
-          onWaiting: (info) => {
-            if (current()) setStage({ kind: 'waiting', payload, info })
-          },
-        })
-        if (!current()) return
-        attempt.current = null
-        clearRemoval()
-        setStage(
-          shouldOfferPush($push.get())
-            ? { kind: 'notify', payload }
-            : { kind: 'done' },
-        )
-      } catch (e) {
-        if (e instanceof CanceledError) {
-          // Unless a newer attempt (Try again) is what canceled this one.
-          if (attempt.current === null) {
-            setStage({ kind: 'scanning', note: CANCELED_NOTE })
-          }
-          return
-        }
-        if (!current()) return
-        attempt.current = null
-        setStage(
-          e instanceof PairingFailed
-            ? { kind: 'result', payload, failure: e.failure }
-            : {
-                kind: 'error',
-                error: {
-                  kind: 'unknown',
-                  reason: e instanceof Error ? e.message : String(e),
-                },
+      if (!current()) return
+      attempt.current = null
+      setStage(
+        e instanceof PairingFailed
+          ? { kind: 'result', payload, failure: e.failure }
+          : {
+              kind: 'error',
+              error: {
+                kind: 'unknown',
+                reason: e instanceof Error ? e.message : String(e),
               },
-        )
-      }
-    },
-    [cancelAttempt],
-  )
+            },
+      )
+    }
+  }
 
-  const answerNotify = useCallback(async (yes: boolean) => {
+  const answerNotify = async (yes: boolean) => {
     if (yes) await enablePush()
     setStage({ kind: 'done' })
-  }, [])
+  }
 
   if (stage.kind === 'done') return <Redirect href="/" />
 

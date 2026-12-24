@@ -1,11 +1,10 @@
-import type { AgentArt, TabVisual } from '@agent-terminal/core-ui'
-import { useEffect, useRef } from 'react'
+import { type AgentArt, markInk, type TabVisual } from '@agent-terminal/core-ui'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { Animated, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { Icon } from '@/components/ui/Icon'
+import { usePalette, useScheme } from '@/modules/theme/theme.hooks'
 import { dotClass } from './tab-status.helpers'
-
-const AWAITING_AMBER = '#e0af68'
 
 /**
  * The same icon the desktop sidebar draws, in React Native.
@@ -60,7 +59,9 @@ function AgentMark({
   art: AgentArt
   size: number
 }) {
-  const { color } = art.brand
+  const scheme = useScheme()
+  // A pale brand colour switches to its light ink, as on the desktop.
+  const color = markInk(art.brand, scheme)
   const { viewBox, fillRule, paths } = art.mark
   const badge = Math.max(7, Math.round(size * 0.46))
   const markSize = markSizeFor(visual.state, size)
@@ -91,7 +92,8 @@ function markSizeFor(
   state: Extract<TabVisual, { kind: 'agent' }>['state'],
   size: number,
 ): number {
-  const hasBadge = state === 'completed' || state === 'awaiting'
+  const hasBadge =
+    state === 'completed' || state === 'awaiting' || state === 'error'
   return hasBadge ? Math.round(size * 0.82) : size
 }
 
@@ -105,6 +107,7 @@ function StateBadge({
 }) {
   if (state === 'completed') return <CompletedBadge size={size} />
   if (state === 'awaiting') return <AwaitingBadge size={size} />
+  if (state === 'error') return <ErrorBadge size={size} />
   return null
 }
 
@@ -150,11 +153,27 @@ function PulseRing({ size, color }: { size: number; color: string }) {
   )
 }
 
-/** Green circle with a tick, bottom-right. */
-function CompletedBadge({ size }: { size: number }) {
+/**
+ * The filled circle a terminal state's mark sits in, bottom-right.
+ *
+ * Both terminal states share it, so they share one definition: a turn
+ * that finished belongs in the same corner at the same size whichever
+ * way it finished, and two copies of that geometry is two chances for
+ * one of them to drift.
+ */
+function CornerBadge({
+  tint,
+  size,
+  children,
+}: {
+  /** Uniwind background class, which is what makes the badge theme-aware. */
+  tint: string
+  size: number
+  children: ReactNode
+}) {
   return (
     <View
-      className="border-background bg-success absolute items-center justify-center rounded-full"
+      className={`border-background absolute items-center justify-center rounded-full ${tint}`}
       style={{
         right: -Math.round(size * 0.15),
         bottom: -Math.round(size * 0.15),
@@ -167,22 +186,64 @@ function CompletedBadge({ size }: { size: number }) {
       }}
     >
       <Svg width={size * 0.65} height={size * 0.65} viewBox="0 0 24 24">
-        <Path
-          d="M20 6 9 17l-5-5"
-          stroke="#0e0f10"
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
+        {children}
       </Svg>
     </View>
+  )
+}
+
+/** Green circle with a tick. */
+function CompletedBadge({ size }: { size: number }) {
+  const palette = usePalette()
+  return (
+    <CornerBadge tint="bg-success" size={size}>
+      <Path
+        d="M20 6 9 17l-5-5"
+        stroke={palette.background}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </CornerBadge>
+  )
+}
+
+/**
+ * Red circle with an exclamation.
+ *
+ * Static where `awaiting` breathes: an error is not waiting on you.
+ */
+function ErrorBadge({ size }: { size: number }) {
+  const palette = usePalette()
+  return (
+    <CornerBadge tint="bg-destructive" size={size}>
+      <Path
+        d="M12 6.5v7"
+        stroke={palette.background}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      {/* Zero-length, so the round cap draws a dot at the bar's own
+          stroke weight rather than mixing in a filled circle. */}
+      <Path
+        d="M12 17.6h.01"
+        stroke={palette.background}
+        strokeWidth={3.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </CornerBadge>
   )
 }
 
 /** Amber chat bubble, top-right, breathing. */
 function AwaitingBadge({ size }: { size: number }) {
   const opacity = usePulse(true)
+  const palette = usePalette()
   return (
     <Animated.View
       style={{
@@ -195,11 +256,11 @@ function AwaitingBadge({ size }: { size: number }) {
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Path
           d="M3.2 4.5 A 1.8 1.8 0 0 1 5 2.7 h 14 A 1.8 1.8 0 0 1 20.8 4.5 v 10 A 1.8 1.8 0 0 1 19 16.3 H 10.3 l -4.6 3.8 a 0.5 0.5 0 0 1 -0.8 -0.4 v -3.4 H 5 A 1.8 1.8 0 0 1 3.2 14.5 z"
-          fill={AWAITING_AMBER}
+          fill={palette.warning}
         />
-        <Circle cx={8} cy={9.5} r={1.3} fill="#0e0f10" />
-        <Circle cx={12} cy={9.5} r={1.3} fill="#0e0f10" />
-        <Circle cx={16} cy={9.5} r={1.3} fill="#0e0f10" />
+        <Circle cx={8} cy={9.5} r={1.3} fill={palette.background} />
+        <Circle cx={12} cy={9.5} r={1.3} fill={palette.background} />
+        <Circle cx={16} cy={9.5} r={1.3} fill={palette.background} />
       </Svg>
     </Animated.View>
   )

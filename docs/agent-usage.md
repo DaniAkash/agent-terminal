@@ -61,12 +61,11 @@ Credentials are read only for enabled providers and are never saved by Agent
 Usage limits or sent to the frontend. HTTPS requests use fixed provider hosts,
 refuse redirects, and have bounded responses and timeouts. Agent Usage limits
 does not import browser cookies or refresh/write CLI credentials. Open the
-provider CLI to renew an expired login, then click **Refresh**. Background macOS
-Keychain reads skip items requiring authentication. If Claude Code access is
-unavailable, click **Authorize Keychain access** in its usage card to request
-access through the native macOS prompt. Allow persistent access there to keep
-background refreshes silent. Agent Usage limits never prompts for Keychain
-access automatically.
+provider CLI to renew an expired login, then click **Refresh**.
+
+On macOS, Claude Code keeps its session in the login Keychain rather than in a credential file. Agent Usage limits reads that item only when you click **Authorize Keychain access** in the Claude Code usage card, and macOS asks for your permission at that moment. The granted session is then held in memory for as long as the app is running, so background refresh rounds read the held value and never reach the Keychain. No timer can raise a Keychain prompt.
+
+The card offers the button again whenever the held session goes away: when it expires, when the usage host rejects it, when Claude Code renews its own token, or when you quit and reopen the app. One click restores it. Choosing **Always Allow** at the macOS prompt lets later clicks complete without a dialog, until Claude Code next rewrites the Keychain item, which drops other applications from the item's access list. A development build is signed afresh on every rebuild, so it is asked again after each rebuild even when you chose **Always Allow**. A released build is signed with a stable identity and is not affected by that rebuild churn.
 
 Refresh defaults to five minutes. Manual, one-minute and fifteen-minute modes
 are also available. Concurrent manual clicks are coalesced, with at least fifteen

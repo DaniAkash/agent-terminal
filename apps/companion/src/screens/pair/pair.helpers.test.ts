@@ -5,6 +5,7 @@ import {
   formatFingerprintForVisualCompare,
   pairingRefusal,
   pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   parsePairingQr,
   raceToFirstOpen,
@@ -93,8 +94,43 @@ describe('buildPairingAttemptUrls', () => {
     ])
   })
 
-  it('returns empty when the QR carries no addressable endpoint', () => {
-    expect(buildPairingAttemptUrls({ ...base, ips: [] })).toEqual([])
+  it('tries the Tailscale name first, then the .local name, then the IPs', () => {
+    const urls = buildPairingAttemptUrls({
+      ...base,
+      host: 'danis-macbook.local',
+      tailscale_host: 'desk.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.64.0.7'],
+    })
+    expect(urls).toEqual([
+      'wss://desk.tail1234.ts.net:47823/stream',
+      'wss://danis-macbook.local:47823/stream',
+      'wss://192.168.1.42:47823/stream',
+      'wss://100.64.0.7:47823/stream',
+    ])
+  })
+})
+
+describe('parsePairingQr with a Tailscale name', () => {
+  const qr = {
+    v: 1,
+    ips: ['192.168.1.42'],
+    port: 47823,
+    fingerprint: 'AB',
+    pairing_token: 'p',
+    device_hint: 'D',
+  }
+
+  it('accepts a string tailscale_host', () => {
+    const parsed = parsePairingQr(
+      JSON.stringify({ ...qr, tailscale_host: 'desk.tail1234.ts.net' }),
+    )
+    expect(parsed?.tailscale_host).toBe('desk.tail1234.ts.net')
+  })
+
+  it('rejects a tailscale_host that is not a string', () => {
+    expect(
+      parsePairingQr(JSON.stringify({ ...qr, tailscale_host: 7 })),
+    ).toBeNull()
   })
 })
 
@@ -205,14 +241,20 @@ describe('pairingRefusal', () => {
       'timed-out',
     )
     expect(pairingRefusal('pairing_canceled: window closed')).toBe('canceled')
+    expect(
+      pairingRefusal('pairing_contested: another device used the same code'),
+    ).toBe('contested')
   })
 
   it('names an old QR as expired, however the desktop worded it', () => {
     expect(pairingRefusal('pairing token mismatch')).toBe('expired')
-    expect(pairingRefusal('no pairing window open on desktop')).toBe('expired')
     expect(pairingRefusal('pairing window expired, reopen on desktop')).toBe(
       'expired',
     )
+  })
+
+  it('names a closed pairing dialog apart from an old QR', () => {
+    expect(pairingRefusal('no pairing window open on desktop')).toBe('closed')
   })
 
   it('every other answer is still a refusal, not a reason to retry', () => {
@@ -327,5 +369,25 @@ describe('raceToFirstOpen', () => {
       ['no-answer', 'connecting', 'connecting'],
       ['no-answer', 'connected', 'connecting'],
     ])
+  })
+})
+
+describe('parsePairingCodeFrame', () => {
+  it('reads the code the desktop sends while it asks its user', () => {
+    expect(
+      parsePairingCodeFrame(
+        JSON.stringify({ op: 'pairing_code', body: { code: '482 913' } }),
+      ),
+    ).toBe('482 913')
+  })
+
+  it('is null for other frames and malformed input', () => {
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'auth_ok', body: {} })),
+    ).toBeNull()
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'pairing_code', body: {} })),
+    ).toBeNull()
+    expect(parsePairingCodeFrame('not json')).toBeNull()
   })
 })

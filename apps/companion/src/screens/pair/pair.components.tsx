@@ -1,8 +1,8 @@
 import { CameraView } from 'expo-camera'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { type Action, ActionBar } from '@/components/ui/ActionBar'
+import { type Action, ActionBar, ActionButton } from '@/components/ui/ActionBar'
 import { DetailCard } from '@/components/ui/DetailCard'
 import { Icon } from '@/components/ui/Icon'
 import { StateScreen } from '@/components/ui/StateScreen'
@@ -88,6 +88,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** A sheet's full-width action, the same button the action bar draws. */
 function SheetButton({
   label,
   onPress,
@@ -97,36 +98,8 @@ function SheetButton({
   onPress: () => void
   kind?: 'primary' | 'secondary' | 'link'
 }) {
-  if (kind === 'link') {
-    return (
-      <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
-        <Text className="text-muted-foreground py-1 text-sm underline">
-          {label}
-        </Text>
-      </Pressable>
-    )
-  }
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      className={
-        kind === 'primary'
-          ? 'bg-accent w-full items-center rounded-md px-4 py-3 active:opacity-80'
-          : 'border-border active:bg-accent-soft w-full items-center rounded-md border px-4 py-3'
-      }
-    >
-      <Text
-        className={
-          kind === 'primary'
-            ? 'text-accent-foreground text-base font-semibold'
-            : 'text-foreground text-base'
-        }
-      >
-        {label}
-      </Text>
-    </Pressable>
-  )
+  const button = <ActionButton action={{ label, onPress }} kind={kind} />
+  return kind === 'link' ? button : <View className="w-full">{button}</View>
 }
 
 /** Re-render every `ms` while mounted, for a countdown. */
@@ -189,7 +162,7 @@ export function ConfirmStage({
             ...(host
               ? [
                   {
-                    label: 'Route',
+                    label: 'Tries first',
                     value: { route: routeOfHost(host), address: host },
                   },
                 ]
@@ -239,7 +212,7 @@ function Tries({ tries }: { tries: readonly PairTry[] }) {
             numberOfLines={1}
             className="text-muted-foreground flex-1 font-mono text-xs"
           >
-            {t.route === 'wifi' ? `${t.host} (local)` : t.host}
+            {t.route === 'wifi' ? `${t.host} (Wi-Fi)` : t.host}
           </Text>
           <Text className={`font-mono text-xs ${TRY_TONE[t.state]}`}>
             {TRY_STATE[t.state]}
@@ -303,9 +276,23 @@ export function WaitingSheet({
       <Text className="text-foreground text-center text-lg font-semibold">
         Waiting for approval
       </Text>
-      <Text className="text-muted-foreground text-center text-sm">
-        Approve this phone on {desk}.
-      </Text>
+      {info.code === undefined ? (
+        <Text className="text-muted-foreground text-center text-sm">
+          Approve this phone on {desk}.
+        </Text>
+      ) : (
+        <>
+          <Text
+            accessibilityLabel={`Pairing code ${info.code}`}
+            className="text-foreground font-mono text-4xl tracking-widest"
+          >
+            {info.code}
+          </Text>
+          <Text className="text-muted-foreground text-center text-sm">
+            Approve only if {desk} shows the same code.
+          </Text>
+        </>
+      )}
       <View className="bg-border h-1 w-full overflow-hidden rounded-full">
         <View
           className="bg-accent h-full"
@@ -378,8 +365,8 @@ function resultCopy(
   if (failure.kind === 'unreachable') {
     return {
       tone: 'bad',
-      title: `Can't reach ${desk}`,
-      body: 'None of the routes in the QR answered. Check that Tailscale is on, or that both devices are on the same network.',
+      title: `Couldn't reach ${desk}`,
+      body: 'None of the routes in the QR answered. Check that this phone is on the same Wi-Fi as the desktop, or that Tailscale is on for both.',
     }
   }
   if (failure.kind === 'interrupted') {
@@ -412,7 +399,19 @@ function resultCopy(
       return {
         tone: 'warn',
         title: 'This QR is no longer valid',
-        body: `The pairing dialog on ${desk} was reopened, which made a new QR. Scan the QR shown there now.`,
+        body: `${desk} shows a newer QR now. Scan the one on screen there.`,
+      }
+    case 'closed':
+      return {
+        tone: 'warn',
+        title: 'The pairing dialog is closed',
+        body: `Open Companion in the status bar on ${desk}, then scan the QR it shows.`,
+      }
+    case 'contested':
+      return {
+        tone: 'bad',
+        title: 'Another device used this QR',
+        body: `Two devices sent a request with the same QR, so neither was paired. Scan the new QR on ${desk}.`,
       }
     case 'refused':
       return {
@@ -472,7 +471,7 @@ export function ErrorStage({
   return (
     <StateScreen
       tone="bad"
-      title="Pairing failed"
+      title="Couldn't pair"
       body={describeError(error)}
       actions={[
         { label: 'Scan again', onPress: onRetry },

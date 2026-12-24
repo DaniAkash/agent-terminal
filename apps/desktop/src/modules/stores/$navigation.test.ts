@@ -33,31 +33,28 @@ const TEST_PROJECTS: Project[] = [
     id: 'claude-ui',
     name: 'claude-ui',
     path: '~/work/claude-ui',
-    pinned: false,
     tabs: [
-      { id: 'dev', label: 'dev', cmd: 'pnpm dev', pinned: false },
-      { id: 'server', label: 'server', cmd: 'node server.mjs', pinned: false },
-      { id: 'git', label: 'git', cmd: 'git status', pinned: false },
-      { id: 'repl', label: 'repl', cmd: 'node', pinned: false },
+      { id: 'dev', label: 'dev', cmd: 'pnpm dev' },
+      { id: 'server', label: 'server', cmd: 'node server.mjs' },
+      { id: 'git', label: 'git', cmd: 'git status' },
+      { id: 'repl', label: 'repl', cmd: 'node' },
     ],
   },
   {
     id: 'api-service',
     name: 'api-service',
     path: '~/work/api-service',
-    pinned: false,
     tabs: [
-      { id: 'dev', label: 'dev', cmd: 'cargo watch -x run', pinned: false },
-      { id: 'db', label: 'db', cmd: 'psql billing_dev', pinned: false },
-      { id: 'logs', label: 'logs', cmd: 'tail -f app.log', pinned: false },
+      { id: 'dev', label: 'dev', cmd: 'cargo watch -x run' },
+      { id: 'db', label: 'db', cmd: 'psql billing_dev' },
+      { id: 'logs', label: 'logs', cmd: 'tail -f app.log' },
     ],
   },
   {
     id: 'dotfiles',
     name: 'dotfiles',
     path: '~/.dotfiles',
-    pinned: false,
-    tabs: [{ id: 'shell', label: 'shell', cmd: 'zsh', pinned: false }],
+    tabs: [{ id: 'shell', label: 'shell', cmd: 'zsh' }],
   },
 ]
 
@@ -85,9 +82,7 @@ describe('initNavigation()', () => {
   })
 
   test('3: sets project id but empty tab id when first project has no tabs', () => {
-    $projects.set([
-      { id: 'empty', name: 'empty', path: '~', tabs: [], pinned: false },
-    ])
+    $projects.set([{ id: 'empty', name: 'empty', path: '~', tabs: [] }])
     initNavigation()
     expect($activeProjectId.get()).toBe('empty')
     expect($activeTabId.get().empty).toBe('')
@@ -122,7 +117,7 @@ describe('navigateToProject()', () => {
   test('7: does not set tab id when project has no tabs', () => {
     $projects.set([
       ...TEST_PROJECTS,
-      { id: 'empty', name: 'empty', path: '~', tabs: [], pinned: false },
+      { id: 'empty', name: 'empty', path: '~', tabs: [] },
     ])
     navigateToProject('empty')
     expect($activeProjectId.get()).toBe('empty')
@@ -204,8 +199,7 @@ describe('onTabRemoved()', () => {
         id: 'solo',
         name: 'solo',
         path: '~',
-        pinned: false,
-        tabs: [{ id: 'only', label: 'only', cmd: '', pinned: false }],
+        tabs: [{ id: 'only', label: 'only', cmd: '' }],
       },
     ])
     navigateToTab('solo', 'only')

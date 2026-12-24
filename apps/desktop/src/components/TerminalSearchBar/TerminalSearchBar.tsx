@@ -1,6 +1,10 @@
 import { useStore } from '@nanostores/react'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
+import { Hint } from '@/components/Hint'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import { Keys } from '@/modules/keymap/keys'
 import {
   $activeSearch,
@@ -8,6 +12,11 @@ import {
   setSearchQuery,
 } from '@/modules/stores/$activeSearch'
 import { getActiveTerminalHandle } from '@/modules/stores/$activeTerminal'
+
+const FIND_BUTTON = cn(
+  'text-fg-2 hover:bg-hover hover:text-fg-1 active:bg-pressed flex size-6 items-center justify-center rounded-xs',
+  FOCUS_RING,
+)
 
 /**
  * Floating overlay that opens via Cmd+F over the active terminal. Drives
@@ -38,7 +47,7 @@ export function TerminalSearchBar() {
   if (!search) return null
 
   return (
-    <div className="border-border bg-popover absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md border px-2 py-1 shadow-md">
+    <div className="bg-popover shadow-popover absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-md p-1">
       <input
         ref={inputRef}
         value={search.query}
@@ -57,39 +66,42 @@ export function TerminalSearchBar() {
             else getActiveTerminalHandle()?.searchNext()
           }
         }}
-        className="w-48 bg-transparent text-sm outline-none"
-        placeholder="Find"
+        className="text-body w-48 bg-transparent px-1.5 outline-none"
+        placeholder="Find in terminal"
       />
-      <button
-        type="button"
-        onClick={() => getActiveTerminalHandle()?.searchPrevious()}
-        className="hover:bg-accent rounded px-1 text-xs"
-        title="Previous (⇧⏎)"
-        aria-label="Previous match"
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        onClick={() => getActiveTerminalHandle()?.searchNext()}
-        className="hover:bg-accent rounded px-1 text-xs"
-        title="Next (⏎)"
-        aria-label="Next match"
-      >
-        ↓
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          closeSearch()
-          getActiveTerminalHandle()?.focus()
-        }}
-        className="hover:bg-accent rounded px-1 text-xs"
-        title="Close (Esc)"
-        aria-label="Close find"
-      >
-        ✕
-      </button>
+      <Hint label="Previous match" keys="⇧↩" side="bottom">
+        <button
+          type="button"
+          onClick={() => getActiveTerminalHandle()?.searchPrevious()}
+          className={FIND_BUTTON}
+          aria-label="Previous match"
+        >
+          <ChevronUp size={14} aria-hidden="true" />
+        </button>
+      </Hint>
+      <Hint label="Next match" keys="↩" side="bottom">
+        <button
+          type="button"
+          onClick={() => getActiveTerminalHandle()?.searchNext()}
+          className={FIND_BUTTON}
+          aria-label="Next match"
+        >
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </Hint>
+      <Hint label="Close" keys="Esc" side="bottom">
+        <button
+          type="button"
+          onClick={() => {
+            closeSearch()
+            getActiveTerminalHandle()?.focus()
+          }}
+          className={FIND_BUTTON}
+          aria-label="Close find"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </Hint>
     </div>
   )
 }

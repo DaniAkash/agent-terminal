@@ -1,53 +1,42 @@
 import { useStore } from '@nanostores/react'
 import { Smartphone } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
+import { Hint } from '@/components/Hint'
+import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import { cn } from '@/lib/utils'
-import {
-  $activeMobileTabs,
-  getAllMobileDevices,
-} from '@/modules/stores/$mobileActivity'
+import { allDevices } from '@/modules/mobile-activity/mobile-activity.helpers'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
+import { companionButtonHintCopy } from './companion.copy'
 import { openCompanionDialog } from './companion.data'
 
 /**
- * StatusBar entry point to the Companion dialog. Sits next to
- * <ThemeToggle> in StatusBarLeft. Shows a subtle emerald/amber status dot
- * when a paired mobile device is currently Online or Idle.
+ * Status bar entry point to the Companion pairing dialog. A dot marks a
+ * paired phone that is on a terminal (running colour) or idle.
  */
 export function CompanionButton() {
-  const activeMobileTabs = useStore($activeMobileTabs)
-  const devices = getAllMobileDevices(activeMobileTabs)
+  const devices = allDevices(useStore($activeMobileTabs))
   const anyOnline = devices.some((d) => d.status === 'online')
-  const hasDevices = devices.length > 0
-
-  const title = hasDevices
-    ? devices.map((d) => `${d.device_name} (${d.status})`).join(', ')
-    : 'Pair a mobile device'
-
   return (
-    <button
-      type="button"
-      onClick={() => {
-        void openCompanionDialog()
-      }}
-      className={cn(
-        buttonVariants({ variant: 'ghost', size: 'sm' }),
-        'group text-muted-foreground relative gap-1.5 px-2.5 text-[11px] font-medium',
-      )}
-      style={{ fontFamily: 'var(--font-ui)' }}
-      aria-label="Companion pairing"
-      title={title}
-    >
-      <span className="relative inline-flex items-center">
-        <Smartphone size={14} aria-hidden="true" className="shrink-0" />
-        {hasDevices && (
-          <span
-            className={cn(
-              'border-background absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full border',
-              anyOnline ? 'bg-emerald-500' : 'bg-amber-500',
-            )}
-          />
-        )}
-      </span>
-    </button>
+    <Hint label={companionButtonHintCopy(devices)}>
+      <button
+        type="button"
+        onClick={() => {
+          void openCompanionDialog()
+        }}
+        className={STATUS_BAR_BUTTON}
+        aria-label="Companion pairing"
+      >
+        <span className="relative inline-flex items-center">
+          <Smartphone size={12} aria-hidden="true" className="shrink-0" />
+          {devices.length > 0 && (
+            <span
+              className={cn(
+                'border-status-bar absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full border',
+                anyOnline ? 'bg-status-running' : 'bg-status-idle',
+              )}
+            />
+          )}
+        </span>
+      </button>
+    </Hint>
   )
 }

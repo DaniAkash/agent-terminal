@@ -4,6 +4,13 @@ import { canonical, signWith, timingSafeEqual } from './push.sign.helpers'
 import { type PushData, pushDataSchema, type RouteDecision } from './push.types'
 
 /**
+ * Payload shapes this build can verify and route. v1 stays accepted
+ * indefinitely: a Mac on an older desktop build signs nothing else, and
+ * refusing it would silence push for every un-updated pairing.
+ */
+const SUPPORTED_VERSIONS = new Set([1, 2])
+
+/**
  * Where a tapped notification should take the user, or why it should
  * not take them anywhere.
  *
@@ -24,7 +31,7 @@ export async function decideRoute(
     typeof raw === 'object' &&
     raw !== null &&
     'v' in raw &&
-    (raw as { v: unknown }).v !== 1
+    !SUPPORTED_VERSIONS.has((raw as { v: unknown }).v as number)
   ) {
     return { kind: 'ignore', reason: 'unsupported-version' }
   }

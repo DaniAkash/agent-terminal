@@ -8,7 +8,6 @@ mod types;
 
 pub use service::UsageService;
 pub use types::{Preferences, UsageSnapshot};
-pub(crate) use types::now;
 
 #[tauri::command]
 pub fn usage_snapshot(service: tauri::State<'_, UsageService>) -> UsageSnapshot {
@@ -38,11 +37,11 @@ pub async fn usage_authorize_claude_keychain(
     service: tauri::State<'_, UsageService>,
 ) -> Result<(), String> {
     if !service.snapshot().preferences.collects("claude-code") {
-        return Err("Enable Claude Code in Agent Usage limits settings first.".into());
+        return Err("Turn on Claude Code in usage limits settings first.".into());
     }
     tokio::task::spawn_blocking(credentials::authorize_claude_keychain)
         .await
-        .map_err(|_| "Could not authorize Claude Code Keychain access.")??;
+        .map_err(|_| "Couldn't authorize Claude Code Keychain access.")??;
     service.refresh();
     Ok(())
 }

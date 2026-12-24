@@ -104,6 +104,13 @@ describe('tabWireState, agent tabs', () => {
     expect(tabWireState(meta({ status: 'done', type: 'agent' }))).toBe('done')
     expect(tabWireState(meta({ status: 'error', type: 'agent' }))).toBe('done')
   })
+
+  test('an error the agent reported about itself reaches the wire', () => {
+    // The distinction the process exit cannot make, the agent can. This is
+    // the only path that produces the wire word `error` for an agent tab.
+    const m = meta({ status: 'running', type: 'agent', agentState: 'error' })
+    expect(tabWireState(m)).toBe('error')
+  })
 })
 
 describe('tabAgentIdentity', () => {
@@ -151,6 +158,10 @@ describe('what the desktop draws is what the desktop sends', () => {
     [
       'working agent',
       meta({ type: 'agent', agentId: 'codex', agentState: 'in-progress' }),
+    ],
+    [
+      'failed agent',
+      meta({ type: 'agent', agentId: 'codex', agentState: 'error' }),
     ],
     [
       'dangerous agent',
