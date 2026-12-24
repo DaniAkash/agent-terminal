@@ -4,11 +4,7 @@ import { Alert } from 'react-native'
 import { $activeDevice, clearDevice } from '@/modules/stores/$devices'
 import { $removal, clearRemoval } from '@/modules/stores/$removal'
 import { $session } from '@/modules/stores/$session'
-import {
-  autoConnect,
-  disconnect,
-  disconnectByUser,
-} from '@/modules/wss/client'
+import { autoConnect, disconnect, disconnectByUser } from '@/modules/wss/client'
 import { useConnection } from '@/modules/wss/connection.hooks'
 
 /**

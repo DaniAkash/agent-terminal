@@ -3,13 +3,13 @@ import {
   classifyAppStateTransition,
   classifyNetInfoChange,
   decideForegroundAction,
-  resumedDownSince,
   decideForegroundReattach,
   executeForegroundAction,
   executeNetInfoAction,
+  resumedDownSince,
   shouldClaimOnFocus,
-  toAppStateStatus,
   TRUSTED_BACKGROUND_MS,
+  toAppStateStatus,
 } from './lifecycle.helpers'
 
 describe('classifyAppStateTransition', () => {

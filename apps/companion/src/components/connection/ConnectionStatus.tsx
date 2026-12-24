@@ -1,4 +1,9 @@
 import { Pressable, Text, View } from 'react-native'
+import type { Action } from '@/components/ui/ActionBar'
+import { DetailCard } from '@/components/ui/DetailCard'
+import { RoutePill } from '@/components/ui/RoutePill'
+import { StateScreen } from '@/components/ui/StateScreen'
+import { useConnection } from '@/modules/wss/connection.hooks'
 import {
   CONNECTION_LABEL,
   CONNECTION_TONE,
@@ -7,11 +12,6 @@ import {
   connectionCopy,
   connectionDetails,
 } from '@/modules/wss/connection-state.helpers'
-import { useConnection } from '@/modules/wss/connection.hooks'
-import type { Action } from '@/components/ui/ActionBar'
-import { DetailCard } from '@/components/ui/DetailCard'
-import { RoutePill } from '@/components/ui/RoutePill'
-import { StateScreen } from '@/components/ui/StateScreen'
 
 const DOT = {
   busy: 'bg-accent',

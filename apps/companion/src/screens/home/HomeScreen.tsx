@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
-import { ActionBar } from '@/components/ui/ActionBar'
 import { ConnectionStatus } from '@/components/connection/ConnectionStatus'
+import { ActionBar } from '@/components/ui/ActionBar'
 import { useHomeData } from './home.data'
 
 /**

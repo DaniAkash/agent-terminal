@@ -193,9 +193,9 @@ describe('a disconnect the person chose', () => {
   })
 
   test('a revoked phone stays revoked even after Disconnect', () => {
-    expect(
-      connectionState({ ...base, status: 'stopped', revoked: true }),
-    ).toBe('revoked')
+    expect(connectionState({ ...base, status: 'stopped', revoked: true })).toBe(
+      'revoked',
+    )
   })
 
   test('says how to come back', () => {

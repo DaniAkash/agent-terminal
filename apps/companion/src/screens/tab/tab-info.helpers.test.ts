@@ -3,8 +3,8 @@ import type { ProjectSummary } from '@/modules/wss/protocol.gen'
 import {
   activeTabInfo,
   activeTabSummary,
-  rememberTab,
   remainingTabs,
+  rememberTab,
   tabClosedOnDesktop,
 } from './tab-info.helpers'
 
