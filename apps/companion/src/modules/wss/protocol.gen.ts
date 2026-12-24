@@ -607,6 +607,19 @@ export type ServerFrame =
       }
     }
   /**
+   * Sent during pairing once the desktop has asked its user to
+   * approve the request. The phone shows `code` and the desktop's
+   * prompt shows the same code, so the person approving can tell
+   * their own phone's request from anyone else's. Phones that predate
+   * it ignore the frame and pair as before.
+   */
+  | {
+      op: 'pairing_code'
+      body: {
+        code: string
+      }
+    }
+  /**
    * Push capability advertisement, sent unprompted right after
    * AuthOk and again after every RegisterPush / UnregisterPush.
    *

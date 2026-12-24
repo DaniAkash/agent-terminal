@@ -61,8 +61,24 @@ export type SessionStatusHint =
   | 'unreachable'
   | 'auth_failed'
   | 'disconnected'
+  | 'stopped'
 
 export type ForegroundAction = 'skip' | 'probe' | 'reconnect'
+
+/**
+ * Where the Reconnecting clock should stand when the app returns to the
+ * foreground. Time spent in the background is not time the app spent
+ * trying, so a connection that is still down starts its 30 s again
+ * instead of coming back already Unreachable.
+ */
+export function resumedDownSince(
+  downSince: number | null,
+  status: SessionStatusHint,
+  now: number,
+): number | null {
+  if (downSince === null || status === 'connected') return downSince
+  return now
+}
 
 /**
  * Decide what to do when the app comes back to the foreground.
@@ -79,6 +95,9 @@ export function decideForegroundAction(
 ): ForegroundAction {
   if (!hasRecord) return 'skip'
   if (status === 'connecting') return 'skip'
+  // The person disconnected on purpose; coming back to the app is not a
+  // request to reconnect.
+  if (status === 'stopped') return 'skip'
   if (elapsedMs > TRUSTED_BACKGROUND_MS) return 'reconnect'
   if (status !== 'connected') return 'reconnect'
   return 'probe'

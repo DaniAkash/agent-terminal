@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
 import { Hint } from '@/components/Hint'
+import { MobileSessionIndicator } from '@/components/MobileSessionIndicator'
 import { RunningDot } from '@/components/RunningDot'
 import type { ProjectSignals } from '@/components/Sidebar/sidebar.helpers'
 import {
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/context-menu'
 import { FOCUS_RING, FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
+import type { MobileSubscriberInfo } from '@/modules/mobile-activity/mobile-activity.types'
 import { setProjectResumeEnabled } from '@/modules/resume/store'
 import { removeProject } from '@/modules/stores/$projects'
 import { MOVE_HERE } from '@/modules/tab-move/tab-move.copy'
@@ -208,12 +210,19 @@ export function ProjectName({
  * approved order of waiting, running, full permissions.
  * -------------------------------------------------------------------------*/
 
-export function CollapsedSignals({ signals }: { signals: ProjectSignals }) {
+export function CollapsedSignals({
+  signals,
+  phones,
+}: {
+  signals: ProjectSignals
+  phones: MobileSubscriberInfo[]
+}) {
   return (
     <>
       {signals.awaiting && <AwaitingDot />}
       {signals.running && <RunningDot />}
       {signals.danger && <DangerBadge />}
+      <MobileSessionIndicator devices={phones} />
     </>
   )
 }

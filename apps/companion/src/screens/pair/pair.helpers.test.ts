@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, mock } from 'bun:test'
 import {
   buildPairingAttemptUrls,
+  CanceledError,
   formatFingerprintForVisualCompare,
+  pairingRefusal,
+  pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   parsePairingQr,
+  raceToFirstOpen,
   shouldOfferPush,
+  UnreachableError,
 } from './pair.helpers'
 
 describe('parsePairingQr', () => {
@@ -88,8 +94,43 @@ describe('buildPairingAttemptUrls', () => {
     ])
   })
 
-  it('returns empty when the QR carries no addressable endpoint', () => {
-    expect(buildPairingAttemptUrls({ ...base, ips: [] })).toEqual([])
+  it('tries the Tailscale name first, then the .local name, then the IPs', () => {
+    const urls = buildPairingAttemptUrls({
+      ...base,
+      host: 'danis-macbook.local',
+      tailscale_host: 'desk.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.64.0.7'],
+    })
+    expect(urls).toEqual([
+      'wss://desk.tail1234.ts.net:47823/stream',
+      'wss://danis-macbook.local:47823/stream',
+      'wss://192.168.1.42:47823/stream',
+      'wss://100.64.0.7:47823/stream',
+    ])
+  })
+})
+
+describe('parsePairingQr with a Tailscale name', () => {
+  const qr = {
+    v: 1,
+    ips: ['192.168.1.42'],
+    port: 47823,
+    fingerprint: 'AB',
+    pairing_token: 'p',
+    device_hint: 'D',
+  }
+
+  it('accepts a string tailscale_host', () => {
+    const parsed = parsePairingQr(
+      JSON.stringify({ ...qr, tailscale_host: 'desk.tail1234.ts.net' }),
+    )
+    expect(parsed?.tailscale_host).toBe('desk.tail1234.ts.net')
+  })
+
+  it('rejects a tailscale_host that is not a string', () => {
+    expect(
+      parsePairingQr(JSON.stringify({ ...qr, tailscale_host: 7 })),
+    ).toBeNull()
   })
 })
 
@@ -173,5 +214,180 @@ describe('shouldOfferPush', () => {
     expect(
       shouldOfferPush({ support: 'unsupported', permission: 'undetermined' }),
     ).toBe(false)
+  })
+})
+
+describe('pairingUrlHost', () => {
+  it('returns the host of a pairing attempt URL', () => {
+    expect(pairingUrlHost('wss://192.168.1.42:47823/stream')).toBe(
+      '192.168.1.42',
+    )
+    expect(pairingUrlHost('wss://mac.tail1234.ts.net:28617/stream')).toBe(
+      'mac.tail1234.ts.net',
+    )
+  })
+
+  it('returns null for any other shape', () => {
+    expect(pairingUrlHost('https://example.com/')).toBeNull()
+  })
+})
+
+describe('pairingRefusal', () => {
+  it('reads the code the desktop puts in its auth_fail reason', () => {
+    expect(pairingRefusal('pairing_declined: the request was declined')).toBe(
+      'declined',
+    )
+    expect(pairingRefusal('pairing_timeout: not approved in time')).toBe(
+      'timed-out',
+    )
+    expect(pairingRefusal('pairing_canceled: window closed')).toBe('canceled')
+    expect(
+      pairingRefusal('pairing_contested: another device used the same code'),
+    ).toBe('contested')
+  })
+
+  it('names an old QR as expired, however the desktop worded it', () => {
+    expect(pairingRefusal('pairing token mismatch')).toBe('expired')
+    expect(pairingRefusal('pairing window expired, reopen on desktop')).toBe(
+      'expired',
+    )
+  })
+
+  it('names a closed pairing dialog apart from an old QR', () => {
+    expect(pairingRefusal('no pairing window open on desktop')).toBe('closed')
+  })
+
+  it('every other answer is still a refusal, not a reason to retry', () => {
+    expect(pairingRefusal('keychain write failed: denied')).toBe('refused')
+    expect(pairingRefusal('pairing_start timeout: not received')).toBe(
+      'refused',
+    )
+  })
+})
+
+/** A dial the test settles by hand. */
+function manualDial() {
+  let open: (s: string) => void = () => {}
+  let fail: (e: Error) => void = () => {}
+  const opened = new Promise<string>((res, rej) => {
+    open = res
+    fail = rej
+  })
+  // A dial nobody settles must not leave an unhandled rejection.
+  opened.catch(() => {})
+  const dial = { opened, cancel: mock(() => {}) }
+  return { dial, open, fail }
+}
+
+/** One manual dial per URL, looked up by URL or by index. */
+function dialsFor(urls: readonly string[]) {
+  const dials = urls.map(() => manualDial())
+  const at = (i: number) => {
+    const d = dials[i]
+    if (!d) throw new Error(`no dial ${i}`)
+    return d
+  }
+  return { all: dials, at, dial: (u: string) => at(urls.indexOf(u)).dial }
+}
+
+describe('raceToFirstOpen', () => {
+  const urls = [
+    'wss://desk.tail1234.ts.net:28617/stream',
+    'wss://10.0.0.42:28617/stream',
+    'wss://100.101.102.103:28617/stream',
+  ]
+
+  it('keeps the first socket that opens and closes the rest', async () => {
+    const dials = dialsFor(urls)
+    const race = raceToFirstOpen(urls, dials.dial, {
+      capMs: 15_000,
+    })
+    dials.at(2).open('third')
+    const won = await race
+    expect(won.url).toBe(urls[2] ?? '')
+    expect(won.socket).toBe('third')
+    expect(dials.at(0).dial.cancel).toHaveBeenCalled()
+    expect(dials.at(1).dial.cancel).toHaveBeenCalled()
+    expect(dials.at(2).dial.cancel).not.toHaveBeenCalled()
+    expect(won.tries.map((t) => t.route)).toEqual([
+      'tailscale',
+      'wifi',
+      'tailscale',
+    ])
+  })
+
+  it('ends as soon as every address has failed', async () => {
+    const dials = dialsFor(urls)
+    const race = raceToFirstOpen(urls, dials.dial, {
+      capMs: 15_000,
+    })
+    for (const d of dials.all) d.fail(new Error('refused'))
+    const err = await race.catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(UnreachableError)
+    expect((err as UnreachableError).tries.map((t) => t.state)).toEqual([
+      'no-answer',
+      'no-answer',
+      'no-answer',
+    ])
+  })
+
+  it('never runs past the cap, and closes what is still connecting', async () => {
+    const dials = dialsFor(urls)
+    const started = Date.now()
+    const err = await raceToFirstOpen(urls, dials.dial, { capMs: 40 }).catch(
+      (e: unknown) => e,
+    )
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(err).toBeInstanceOf(UnreachableError)
+    for (const d of dials.all) expect(d.dial.cancel).toHaveBeenCalled()
+  })
+
+  it('stops at once when the person cancels', async () => {
+    const dials = dialsFor(urls)
+    const abort = new AbortController()
+    const race = raceToFirstOpen(urls, dials.dial, {
+      capMs: 15_000,
+      signal: abort.signal,
+    })
+    abort.abort()
+    expect(await race.catch((e: unknown) => e)).toBeInstanceOf(CanceledError)
+    for (const d of dials.all) expect(d.dial.cancel).toHaveBeenCalled()
+  })
+
+  it('reports each address as it changes', async () => {
+    const dials = dialsFor(urls)
+    const seen: string[][] = []
+    const race = raceToFirstOpen(urls, dials.dial, {
+      capMs: 15_000,
+      onUpdate: (tries) => seen.push(tries.map((t) => t.state)),
+    })
+    dials.at(0).fail(new Error('no route'))
+    await Promise.resolve()
+    dials.at(1).open('lan')
+    await race
+    expect(seen).toEqual([
+      ['no-answer', 'connecting', 'connecting'],
+      ['no-answer', 'connected', 'connecting'],
+    ])
+  })
+})
+
+describe('parsePairingCodeFrame', () => {
+  it('reads the code the desktop sends while it asks its user', () => {
+    expect(
+      parsePairingCodeFrame(
+        JSON.stringify({ op: 'pairing_code', body: { code: '482 913' } }),
+      ),
+    ).toBe('482 913')
+  })
+
+  it('is null for other frames and malformed input', () => {
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'auth_ok', body: {} })),
+    ).toBeNull()
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'pairing_code', body: {} })),
+    ).toBeNull()
+    expect(parsePairingCodeFrame('not json')).toBeNull()
   })
 })

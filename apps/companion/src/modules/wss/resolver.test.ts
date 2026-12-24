@@ -50,6 +50,17 @@ describe('resolveWssCandidates', () => {
     expect(candidates.every((c) => c.startsWith('wss://'))).toBe(true)
   })
 
+  it('includes Tailscale MagicDNS candidates when available', () => {
+    const candidates = resolveWssCandidates(
+      fakeDevice({
+        tailscaleHost: 'desk.tailnet.ts.net',
+      }),
+    )
+    expect(candidates).toContain('wss://desk.tailnet.ts.net:47823/stream')
+    expect(candidates).toContain('wss://desk.tailnet.ts.net:28617/stream')
+    expect(candidates).toContain('wss://desk.tailnet.ts.net:39482/stream')
+  })
+
   it('deduplicates URLs across rungs', () => {
     const candidates = resolveWssCandidates(fakeDevice())
     const unique = new Set(candidates)
@@ -97,6 +108,17 @@ describe('classifyRung', () => {
   it('labels IP-based fallbacks as `ip-fallback`', () => {
     const dev = fakeDevice()
     expect(classifyRung(dev, 'wss://10.0.0.7:28617/stream')).toBe('ip-fallback')
+  })
+
+  it('labels a Tailscale name candidate as `tailscale`', () => {
+    const dev = fakeDevice({ tailscaleHost: 'desk.tail1234.ts.net' })
+    const candidates = resolveWssCandidates(dev)
+    const viaTailnet = candidates.find(
+      (url, i) => i > 0 && url.includes('desk.tail1234.ts.net:'),
+    )
+    expect(viaTailnet).toBeDefined()
+    if (viaTailnet === undefined) return
+    expect(classifyRung(dev, viaTailnet)).toBe('tailscale')
   })
 
   it('labels URLs outside the ladder as `unknown`', () => {

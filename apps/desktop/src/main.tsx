@@ -1,8 +1,10 @@
 import { LucideProvider } from 'lucide-react'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { installPairingApprovalListener } from '@/components/Companion/companion.data'
 import { startAgentUsage } from '@/modules/agent-usage/store'
 import { IPC } from '@/modules/ipc/commands'
+import { installMobileActivityListener } from '@/modules/mobile-activity/mobile-activity'
 import { startCwdPersist } from '@/modules/mods/cwd-persist'
 import { startModListener } from '@/modules/mods/mod-listener'
 import { startResumePersist } from '@/modules/mods/resume-persist'
@@ -69,6 +71,9 @@ async function bootstrap() {
   // React side. Runs before ReactDOM renders so the listener is live the
   // moment the first WSS connection auth-succeeds.
   await installMobileOpsListener()
+
+  installPairingApprovalListener()
+  installMobileActivityListener()
 
   initNavigation()
   // Not awaited: the sidebar preview shows a full path until it lands and a
