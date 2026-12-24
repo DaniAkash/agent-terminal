@@ -803,17 +803,16 @@ async fn a_denied_keychain_read_fails_the_pairing_and_the_same_qr_retries() {
 
 // ---------- Desktop approval gate ----------
 
-/// Connect, present the pairing token and send `PairingStart`, leaving
-/// the socket waiting on the desktop's answer. Returns the socket and
-/// the id of the approval request the server raised.
-async fn start_pairing(
-    addr: SocketAddr,
-    pairing_token: &str,
-    approvals: &PairingApprovals,
-) -> (
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
-    String,
-) {
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn ephemeral_tokens() -> Arc<PairedTokens> {
+    Arc::new(PairedTokens::new_ephemeral())
+}
+
+/// Present the pairing token and send `PairingStart`, without waiting
+/// for anything after the `AuthOk`.
+async fn send_pairing_request(addr: SocketAddr, pairing_token: &str) -> Socket {
     let mut ws = connect(addr).await;
     send_frame(
         &mut ws,
@@ -838,8 +837,23 @@ async fn start_pairing(
         },
     )
     .await;
+    ws
+}
+
+/// Start a pairing request and wait until the desktop is asked about it.
+/// Returns the socket, the request id and the code the phone was shown.
+async fn start_pairing(
+    addr: SocketAddr,
+    pairing_token: &str,
+    approvals: &PairingApprovals,
+) -> (Socket, String, String) {
+    let mut ws = send_pairing_request(addr, pairing_token).await;
+    let code = match recv_frame(&mut ws).await {
+        ServerFrame::PairingCode { code } => code,
+        other => panic!("expected PairingCode, got {other:?}"),
+    };
     let request_id = wait_for_request(approvals).await;
-    (ws, request_id)
+    (ws, request_id, code)
 }
 
 async fn wait_for_request(approvals: &PairingApprovals) -> String {
@@ -871,12 +885,31 @@ fn expect_refusal(frame: ServerFrame, code: &str) {
     }
 }
 
-#[tokio::test]
-async fn pairing_waits_for_desktop_approval() {
-    let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
-    let (mut ws, request_id) = start_pairing(addr, &window.open(), &approvals).await;
+/// A photo of a refused QR must not work: the token is gone.
+async fn assert_token_refused(addr: SocketAddr, pairing_token: &str) {
+    let mut ws = connect(addr).await;
+    send_frame(
+        &mut ws,
+        &ClientFrame::Auth {
+            token: format!("PAIRING:{pairing_token}"),
+        },
+    )
+    .await;
+    match recv_frame(&mut ws).await {
+        ServerFrame::AuthFail { .. } => {}
+        other => panic!("expected the old pairing token to be refused, got {other:?}"),
+    }
+}
 
+#[tokio::test]
+async fn pairing_waits_for_desktop_approval_and_shows_a_code() {
+    let approvals = Arc::new(PairingApprovals::new());
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let (mut ws, request_id, code) = start_pairing(addr, &window.open(), &approvals).await;
+
+    let digits: String = code.chars().filter(char::is_ascii_digit).collect();
+    assert_eq!(digits.len(), 6, "a six digit code, got {code:?}");
     assert!(paired.list().is_empty(), "nothing is stored before approval");
     assert!(approvals.respond(&request_id, true));
     match recv_frame(&mut ws).await {
@@ -887,23 +920,42 @@ async fn pairing_waits_for_desktop_approval() {
 }
 
 #[tokio::test]
-async fn a_declined_request_is_refused_and_stores_nothing() {
+async fn a_declined_request_is_refused_and_its_code_stops_working() {
     let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
-    let (mut ws, request_id) = start_pairing(addr, &window.open(), &approvals).await;
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let token = window.open();
+    let (mut ws, request_id, _code) = start_pairing(addr, &token, &approvals).await;
 
     assert!(approvals.respond(&request_id, false));
     // The code tells the phone this is the desktop's final answer, so it
     // must not try its next endpoint and prompt the user again.
     expect_refusal(recv_frame(&mut ws).await, "pairing_declined");
     assert!(paired.list().is_empty());
+    assert!(!window.is_token_of_open_window(&token));
+    assert_token_refused(addr, &token).await;
+}
+
+#[tokio::test]
+async fn an_unanswered_request_times_out_and_stores_nothing() {
+    let approvals = Arc::new(PairingApprovals::new().with_timeout(Duration::from_millis(150)));
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let token = window.open();
+    let (mut ws, request_id, _code) = start_pairing(addr, &token, &approvals).await;
+
+    expect_refusal(recv_frame(&mut ws).await, "pairing_timeout");
+    assert!(!approvals.respond(&request_id, true), "nothing left to approve");
+    assert!(paired.list().is_empty());
+    assert_token_refused(addr, &token).await;
 }
 
 #[tokio::test]
 async fn closing_the_pairing_window_cancels_a_pending_request() {
     let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
-    let (mut ws, request_id) = start_pairing(addr, &window.open(), &approvals).await;
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let (mut ws, request_id, _code) = start_pairing(addr, &window.open(), &approvals).await;
 
     // What `close_pairing_window` does when the user closes the dialog.
     window.close();
@@ -917,8 +969,9 @@ async fn closing_the_pairing_window_cancels_a_pending_request() {
 #[tokio::test]
 async fn an_approval_does_not_outlive_its_pairing_window() {
     let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
-    let (mut ws, request_id) = start_pairing(addr, &window.open(), &approvals).await;
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let (mut ws, request_id, _code) = start_pairing(addr, &window.open(), &approvals).await;
 
     // The window goes away but the request is still answered "yes".
     window.close();
@@ -929,10 +982,12 @@ async fn an_approval_does_not_outlive_its_pairing_window() {
 }
 
 #[tokio::test]
-async fn a_phone_that_gives_up_withdraws_its_request() {
+async fn a_phone_that_gives_up_withdraws_its_request_and_its_code() {
     let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
-    let (ws, request_id) = start_pairing(addr, &window.open(), &approvals).await;
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
+    let token = window.open();
+    let (ws, request_id, _code) = start_pairing(addr, &token, &approvals).await;
 
     drop(ws);
     wait_until_no_request(&approvals).await;
@@ -940,46 +995,25 @@ async fn a_phone_that_gives_up_withdraws_its_request() {
     // Approving now must not store a device whose token nobody received.
     assert!(!approvals.respond(&request_id, true));
     assert!(paired.list().is_empty());
+    assert_token_refused(addr, &token).await;
 }
 
 #[tokio::test]
-async fn a_newer_request_supersedes_the_older_one() {
+async fn a_second_request_on_the_same_code_refuses_both() {
     let approvals = Arc::new(PairingApprovals::new());
-    let (addr, window, paired, _conns) = spawn_server_with(Arc::new(PairedTokens::new_ephemeral()), Arc::clone(&approvals)).await;
+    let (addr, window, paired, _conns) =
+        spawn_server_with(ephemeral_tokens(), Arc::clone(&approvals)).await;
     let token = window.open();
-    let (mut first, first_id) = start_pairing(addr, &token, &approvals).await;
+    let (mut first, first_id, _code) = start_pairing(addr, &token, &approvals).await;
 
-    let mut second = connect(addr).await;
-    send_frame(
-        &mut second,
-        &ClientFrame::Auth {
-            token: format!("PAIRING:{token}"),
-        },
-    )
-    .await;
-    let _ = recv_frame(&mut second).await;
-    send_frame(
-        &mut second,
-        &ClientFrame::PairingStart {
-            op_id: 1,
-            body: PairingStartBody {
-                device_name: "Phone".into(),
-                platform: "android".into(),
-                model: None,
-            },
-        },
-    )
-    .await;
+    // Someone with a photo of the QR sends a request of their own. It must
+    // not replace the first one, or the user could approve the wrong phone.
+    let mut second = send_pairing_request(addr, &token).await;
 
-    expect_refusal(recv_frame(&mut first).await, "pairing_canceled");
-    assert!(!approvals.respond(&first_id, true));
-
-    let second_id = wait_for_request(&approvals).await;
-    assert_ne!(second_id, first_id);
-    assert!(approvals.respond(&second_id, true));
-    match recv_frame(&mut second).await {
-        ServerFrame::PairingComplete { .. } => {}
-        other => panic!("expected PairingComplete, got {other:?}"),
-    }
-    assert_eq!(paired.list().len(), 1);
+    expect_refusal(recv_frame(&mut second).await, "pairing_contested");
+    expect_refusal(recv_frame(&mut first).await, "pairing_contested");
+    assert!(!approvals.respond(&first_id, true), "nothing left to approve");
+    assert!(approvals.pending_ids().is_empty());
+    assert!(paired.list().is_empty());
+    assert_token_refused(addr, &token).await;
 }

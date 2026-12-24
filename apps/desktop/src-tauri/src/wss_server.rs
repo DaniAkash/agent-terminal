@@ -18,7 +18,7 @@
 
 use crate::auth_stub::AuthStub;
 use crate::mod_engine::{CwdTable, ModEngineHandle};
-use crate::pairing::{PairedTokens, PairingError, PairingWindow, PAIRING_PREFIX};
+use crate::pairing::{ApprovalAnswer, PairedTokens, PairingError, PairingWindow, PAIRING_PREFIX};
 use crate::projects_cache::ProjectsCache;
 use crate::protocol::{
     ClientFrame,
@@ -827,71 +827,56 @@ async fn pairing_flow(
     };
 
     let request_id = uuid::Uuid::new_v4().to_string();
+    let code = pairing_code();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    state.pairing_approvals.register(request_id.clone(), tx);
+    let registered = state
+        .pairing_approvals
+        .register(request_id.clone(), pairing_token, tx);
 
-    // Ask the desktop UI to approve (dialog + toast notification).
-    emit_event(
-        state,
-        "pairing:request_approval",
-        serde_json::json!({
-            "request_id": &request_id,
-            "device_name": &body.device_name,
-            "platform": &body.platform,
-            "model": &body.model,
-            // Where the request came from, so the person approving can
-            // tell their phone (and its route) from someone else's.
-            "peer_ip": peer.ip().to_string(),
-        }),
-    );
-
-    // Wait for the desktop's answer, and watch the socket meanwhile: a
-    // phone that gave up must not leave a request the user can still
-    // approve, because that would store a device whose token was never
-    // delivered.
-    let deadline = tokio::time::sleep(PAIRING_APPROVAL_TIMEOUT);
-    tokio::pin!(deadline);
-    let mut rx = rx;
-    let outcome = loop {
-        tokio::select! {
-            answer = &mut rx => break match answer {
-                Ok(true) => ApprovalOutcome::Approved,
-                Ok(false) => ApprovalOutcome::Declined,
-                // Sender dropped: superseded by a newer request, or the
-                // pairing window was closed or replaced.
-                Err(_) => ApprovalOutcome::Canceled,
-            },
-            _ = &mut deadline => break ApprovalOutcome::TimedOut,
-            msg = socket.recv() => match msg {
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
-                    break ApprovalOutcome::ClientGone
-                }
-                Some(Ok(_)) => {}
-            },
-        }
-    };
-    state.pairing_approvals.remove(&request_id);
-    if let Some(reason) = outcome.closed_reason() {
+    let outcome = if registered {
+        // Ask the desktop UI to approve. The code is shown on both screens.
         emit_event(
             state,
-            "pairing:approval_closed",
-            serde_json::json!({ "request_id": &request_id, "reason": reason }),
+            "pairing:request_approval",
+            serde_json::json!({
+                "request_id": &request_id,
+                "code": &code,
+                "device_name": &body.device_name,
+                "platform": &body.platform,
+                "model": &body.model,
+                // Where the request came from, a second hint besides the code.
+                "peer_ip": peer.ip().to_string(),
+                "timeout_ms": state.pairing_approvals.timeout().as_millis() as u64,
+            }),
         );
-    }
-
-    // The window may have been closed or replaced while the request was
-    // pending; an approval must not outlive the window it was made under.
-    let refusal = match outcome {
-        ApprovalOutcome::Approved => (!state.pairing_window.is_token_of_open_window(pairing_token))
-            .then_some("pairing_canceled: the pairing window was closed on the desktop"),
-        ApprovalOutcome::Declined => Some("pairing_declined: the request was declined on the desktop"),
-        ApprovalOutcome::TimedOut => {
-            Some("pairing_timeout: the request was not approved on the desktop in time")
+        request_attention(state);
+        let code_sent = !state.pairing_approvals.asks_a_person()
+            || send_frame(&mut socket, &ServerFrame::PairingCode { code: code.clone() })
+                .await
+                .is_ok();
+        if code_sent {
+            wait_for_answer(&mut socket, state, rx).await
+        } else {
+            ApprovalOutcome::ClientGone
         }
-        ApprovalOutcome::Canceled => Some("pairing_canceled: the request was canceled on the desktop"),
-        ApprovalOutcome::ClientGone => return,
+    } else {
+        ApprovalOutcome::Contested
     };
-    if let Some(reason) = refusal {
+    state.pairing_approvals.remove(&request_id);
+
+    // An approval must not outlive the window it was made under.
+    let outcome = match outcome {
+        ApprovalOutcome::Approved if !state.pairing_window.is_token_of_open_window(pairing_token) => {
+            ApprovalOutcome::Canceled
+        }
+        other => other,
+    };
+
+    if let Some(reason) = outcome.refusal() {
+        // A refused request ends its QR, so a photo of the code cannot be
+        // tried again. The desktop opens a fresh one on the closed event.
+        state.pairing_window.close_if_current(pairing_token);
+        emit_closed(state, &request_id, outcome.closed_reason());
         eprintln!("[wss] pairing request {request_id} refused: {reason}");
         let _ = send_frame(
             &mut socket,
@@ -900,6 +885,11 @@ async fn pairing_flow(
             },
         )
         .await;
+        return;
+    }
+    if matches!(outcome, ApprovalOutcome::ClientGone) {
+        state.pairing_window.close_if_current(pairing_token);
+        emit_closed(state, &request_id, outcome.closed_reason());
         return;
     }
 
@@ -915,6 +905,7 @@ async fn pairing_flow(
         Ok(v) => v,
         Err(e) => {
             eprintln!("[wss] pairing insert failed: {e}");
+            emit_closed(state, &request_id, "failed");
             let _ = send_frame(
                 &mut socket,
                 &ServerFrame::AuthFail {
@@ -934,6 +925,7 @@ async fn pairing_flow(
     if let Err(e) = state.pairing_window.consume(pairing_token) {
         eprintln!("[wss] pair window not burned: {e:?}");
     }
+    emit_closed(state, &request_id, "paired");
 
     // Notify the desktop UI so the paired-devices list refreshes.
     emit_event(
@@ -1393,30 +1385,110 @@ fn emit_event<S: serde::Serialize + Clone>(state: &ServerState, event: &str, pay
     }
 }
 
-/// How long `pairing_flow` waits for the desktop user to approve a new
-/// device. The desktop's `$pairingApproval` store mirrors this value.
 /// How a pending pairing approval ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ApprovalOutcome {
     Approved,
     Declined,
     TimedOut,
     Canceled,
+    /// Another device presented the same pairing token.
+    Contested,
     ClientGone,
 }
 
 impl ApprovalOutcome {
-    /// Reason for the `pairing:approval_closed` event, for the endings
-    /// the desktop UI did not cause itself and so must be told about.
-    fn closed_reason(&self) -> Option<&'static str> {
+    /// The reason sent to the phone when the request is refused. The
+    /// phone matches on the `pairing_*` code at the start.
+    fn refusal(self) -> Option<&'static str> {
         match self {
-            Self::Approved | Self::Declined => None,
-            Self::TimedOut => Some("timeout"),
-            Self::Canceled | Self::ClientGone => Some("canceled"),
+            Self::Approved | Self::ClientGone => None,
+            Self::Declined => Some("pairing_declined: the request was declined on the desktop"),
+            Self::TimedOut => Some("pairing_timeout: the request was not approved on the desktop in time"),
+            Self::Canceled => Some("pairing_canceled: the request was canceled on the desktop"),
+            Self::Contested => {
+                Some("pairing_contested: another device used the same pairing code, so neither was paired")
+            }
+        }
+    }
+
+    /// The reason carried by `pairing:approval_closed`.
+    fn closed_reason(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Declined => "declined",
+            Self::TimedOut => "timeout",
+            Self::Canceled => "canceled",
+            Self::Contested => "contested",
+            Self::ClientGone => "gone",
         }
     }
 }
 
-const PAIRING_APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Wait for the desktop's answer, and watch the socket meanwhile: a phone
+/// that gave up must not leave a request the user can still approve,
+/// because that would store a device whose token was never delivered.
+async fn wait_for_answer(
+    socket: &mut WebSocket,
+    state: &Arc<ServerState>,
+    mut rx: tokio::sync::oneshot::Receiver<ApprovalAnswer>,
+) -> ApprovalOutcome {
+    let deadline = tokio::time::sleep(state.pairing_approvals.timeout());
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            answer = &mut rx => break match answer {
+                Ok(ApprovalAnswer::Approve) => ApprovalOutcome::Approved,
+                Ok(ApprovalAnswer::Decline) => ApprovalOutcome::Declined,
+                Ok(ApprovalAnswer::Contested) => ApprovalOutcome::Contested,
+                // Sender dropped: the pairing window was closed or replaced.
+                Err(_) => ApprovalOutcome::Canceled,
+            },
+            _ = &mut deadline => break ApprovalOutcome::TimedOut,
+            msg = socket.recv() => match msg {
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
+                    break ApprovalOutcome::ClientGone
+                }
+                Some(Ok(_)) => {}
+            },
+        }
+    }
+}
+
+/// Tell the desktop UI how a pairing request ended. Sent for every
+/// ending, so the UI clears its prompt from this event alone.
+fn emit_closed(state: &ServerState, request_id: &str, reason: &str) {
+    emit_event(
+        state,
+        "pairing:approval_closed",
+        serde_json::json!({ "request_id": request_id, "reason": reason }),
+    );
+}
+
+/// A six digit code shown on the phone and in the desktop prompt, split
+/// in two groups so it reads at a glance.
+fn pairing_code() -> String {
+    let bytes = uuid::Uuid::new_v4().into_bytes();
+    let n = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) % 1_000_000;
+    format!("{:03} {:03}", n / 1000, n % 1000)
+}
+
+/// Bounce the Dock icon when a request arrives while the window is not in
+/// front, since the prompt is easy to miss otherwise.
+fn request_attention(state: &ServerState) {
+    use tauri::Manager;
+    let Some(window) = state
+        .app_handle
+        .as_ref()
+        .and_then(|app| app.get_webview_window("main"))
+    else {
+        return;
+    };
+    if window.is_focused().unwrap_or(false) {
+        return;
+    }
+    let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+}
 
 #[cfg(test)]
 mod tests {

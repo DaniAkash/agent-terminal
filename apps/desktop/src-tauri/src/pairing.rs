@@ -122,8 +122,8 @@ fn default_push_delay() -> u32 {
     crate::push::DEFAULT_DELAY_SECONDS
 }
 
-/// Mobile-supplied metadata at pairing time. Everything user-facing
-/// (name, platform, model) originates here; the desktop just persists.
+/// Metadata recorded at pairing time. The name, platform and model come
+/// from the phone; `peer_ip` is filled in by the server from the socket.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DeviceInfo {
     pub device_name: String,
@@ -726,6 +726,20 @@ impl PairingWindow {
         *self.inner.lock().expect("pairing_window lock poisoned") = None;
     }
 
+    /// Close the window only while `presented` is still its token, so a
+    /// refused request ends its own QR without touching a newer one.
+    /// Returns whether a window was closed.
+    pub fn close_if_current(&self, presented: &str) -> bool {
+        let mut slot = self.inner.lock().expect("pairing_window lock poisoned");
+        let current = slot.as_ref().is_some_and(|session| {
+            constant_time_eq(session.pairing_token.as_bytes(), presented.as_bytes())
+        });
+        if current {
+            *slot = None;
+        }
+        current
+    }
+
     /// Snapshot the currently-open token, if any (and if not expired).
     /// Used by the UI to display the same token that's live server-side.
     pub fn current_token(&self) -> Option<String> {
@@ -802,18 +816,49 @@ pub enum PairingError {
     Mismatch,
 }
 
+/// How long a pairing request waits for the desktop user before it is
+/// refused.
+pub const PAIRING_APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The desktop's answer to a pending pairing request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalAnswer {
+    Approve,
+    Decline,
+    /// A second device presented the same pairing token while this
+    /// request was pending, so neither request may pair.
+    Contested,
+}
+
+struct PendingApproval {
+    pairing_token: String,
+    tx: tokio::sync::oneshot::Sender<ApprovalAnswer>,
+}
+
 /// Pairing requests waiting for the desktop user to approve or decline.
 ///
-/// At most one request is pending at a time, matching the single prompt
-/// the UI shows. Registering a new request, or cancelling, drops the
-/// older senders; the waiting `pairing_flow` sees that as "canceled" and
-/// refuses the pairing.
-#[derive(Default)]
+/// A pairing token admits one request. Anyone holding a photo of the QR
+/// can present the same token, so a second request under a token that
+/// already has one pending refuses both instead of replacing the first:
+/// the person approving can never end up answering a request they did
+/// not expect. Dropping a sender (window closed or replaced) reads as
+/// "canceled" to the waiting `pairing_flow`.
 pub struct PairingApprovals {
-    pending: Mutex<HashMap<String, tokio::sync::oneshot::Sender<bool>>>,
+    pending: Mutex<HashMap<String, PendingApproval>>,
     /// Approve every request at once. For tests and headless runs, where
     /// there is no desktop UI to answer.
     auto_approve: bool,
+    timeout: Duration,
+}
+
+impl Default for PairingApprovals {
+    fn default() -> Self {
+        Self {
+            pending: Mutex::new(HashMap::new()),
+            auto_approve: false,
+            timeout: PAIRING_APPROVAL_TIMEOUT,
+        }
+    }
 }
 
 impl PairingApprovals {
@@ -821,7 +866,9 @@ impl PairingApprovals {
         Self::default()
     }
 
-    /// Approvals that answer "yes" to every request immediately.
+    /// Approvals that answer "yes" to every request immediately. For
+    /// integration tests, which have no desktop UI to answer.
+    #[doc(hidden)]
     pub fn auto_approving() -> Self {
         Self {
             auto_approve: true,
@@ -829,27 +876,80 @@ impl PairingApprovals {
         }
     }
 
-    /// Start waiting on `request_id`. Supersedes any older pending request.
-    pub fn register(&self, request_id: String, tx: tokio::sync::oneshot::Sender<bool>) {
-        if self.auto_approve {
-            let _ = tx.send(true);
-            return;
-        }
-        let mut map = self.pending.lock().expect("pairing approvals lock poisoned");
-        map.clear();
-        map.insert(request_id, tx);
+    /// The same approvals with a different request timeout. For tests.
+    #[doc(hidden)]
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
+    /// How long a request may wait for an answer.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    /// Whether requests go to a person, rather than being approved at once.
+    pub fn asks_a_person(&self) -> bool {
+        !self.auto_approve
+    }
+
+    /// Start waiting on `request_id`, made under `pairing_token`.
+    ///
+    /// Returns false when another request is already pending under the
+    /// same token. Both requests are then answered `Contested`, the new
+    /// one included, and neither stays pending.
+    pub fn register(
+        &self,
+        request_id: String,
+        pairing_token: &str,
+        tx: tokio::sync::oneshot::Sender<ApprovalAnswer>,
+    ) -> bool {
+        if self.auto_approve {
+            let _ = tx.send(ApprovalAnswer::Approve);
+            return true;
+        }
+        let mut map = self.pending.lock().expect("pairing approvals lock poisoned");
+        let rivals: Vec<String> = map
+            .iter()
+            .filter(|(_, p)| constant_time_eq(p.pairing_token.as_bytes(), pairing_token.as_bytes()))
+            .map(|(id, _)| id.clone())
+            .collect();
+        if !rivals.is_empty() {
+            for id in rivals {
+                if let Some(rival) = map.remove(&id) {
+                    let _ = rival.tx.send(ApprovalAnswer::Contested);
+                }
+            }
+            let _ = tx.send(ApprovalAnswer::Contested);
+            return false;
+        }
+        map.insert(
+            request_id,
+            PendingApproval {
+                pairing_token: pairing_token.to_string(),
+                tx,
+            },
+        );
+        true
+    }
+
+    /// Answer a pending request. False when it is no longer pending.
     pub fn respond(&self, request_id: &str, approved: bool) -> bool {
-        let tx = self
+        let pending = self
             .pending
             .lock()
             .expect("pairing approvals lock poisoned")
             .remove(request_id);
-        tx.map(|tx| {
-            let _ = tx.send(approved);
-        })
-        .is_some()
+        pending
+            .map(|p| {
+                let answer = if approved {
+                    ApprovalAnswer::Approve
+                } else {
+                    ApprovalAnswer::Decline
+                };
+                let _ = p.tx.send(answer);
+            })
+            .is_some()
     }
 
     pub fn remove(&self, request_id: &str) {
@@ -867,7 +967,8 @@ impl PairingApprovals {
             .clear();
     }
 
-    /// Ids of the requests still waiting for an answer.
+    /// Ids of the requests still waiting for an answer. For tests.
+    #[doc(hidden)]
     pub fn pending_ids(&self) -> Vec<String> {
         self.pending
             .lock()
