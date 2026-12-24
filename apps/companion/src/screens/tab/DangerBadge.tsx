@@ -10,7 +10,7 @@ import { Text } from 'react-native'
 export function DangerBadge({ size = 11 }: { size?: number }) {
   return (
     <Text
-      accessibilityLabel="All permissions enabled"
+      accessibilityLabel="Started with all permissions"
       style={{ fontSize: size, lineHeight: size * 1.2 }}
     >
       🤘

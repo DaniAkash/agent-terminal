@@ -1,8 +1,9 @@
-import type {
-  SessionNode,
-  SessionRow,
-  SessionView,
-  WorkspaceGroup,
+import {
+  type AgentChildReport,
+  previewChildren,
+  type SessionNode,
+  type SessionView,
+  type WorkspaceGroup,
 } from '@agent-terminal/core-ui'
 import { recentSessions, workspaceGroups } from './switcher.helpers'
 
@@ -26,13 +27,15 @@ export type RowVariant = 'tree' | 'recent'
 export type SwitcherItem =
   | { type: 'workspace'; group: WorkspaceGroup }
   | { type: 'session'; node: SessionNode; variant: RowVariant }
+  // The parent node rather than its key: a subagent wears its parent's
+  // mark, so the row cannot be drawn from the child record alone.
+  | { type: 'child'; parent: SessionNode; child: AgentChildReport }
   | { type: 'empty' }
 
 /**
  * The list behind whichever view is showing.
  *
- * Workspaces draws the tree the sidebar draws: pinned workspaces first,
- * a header per workspace, sessions under it, and a collapsed workspace
+ * Workspaces draws the tree the sidebar draws: a header per workspace, sessions under it, and a collapsed workspace
  * contributing only its header. Recent draws the flat recency list.
  *
  * Neither view invents an order. Both come from the shared package, so
@@ -46,11 +49,12 @@ export function switcherItems(
   if (view === 'recent') {
     const rows = recentSessions(nodes)
     if (rows.length === 0) return [{ type: 'empty' }]
-    return rows.map((node: SessionRow) => ({
-      type: 'session' as const,
-      node,
-      variant: 'recent' as const,
-    }))
+    const items: SwitcherItem[] = []
+    for (const node of rows) {
+      items.push({ type: 'session', node, variant: 'recent' })
+      items.push(...childItems(node))
+    }
+    return items
   }
 
   const groups = workspaceGroups(nodes)
@@ -65,9 +69,24 @@ export function switcherItems(
     if (isCollapsed(group, collapsed)) continue
     for (const node of group.sessions) {
       items.push({ type: 'session', node, variant: 'tree' })
+      items.push(...childItems(node))
     }
   }
   return items
+}
+
+/**
+ * The subagent rows that follow a session, if it has any out right now.
+ *
+ * Which ones, and whether to show any at all, is the shared package's
+ * call so the phone's list and the desktop's hover card never disagree
+ * about what a session is doing. Anything past the cap is dropped rather
+ * than counted: a row that only says how much is missing is worth less
+ * than the scroll it costs on a phone.
+ */
+function childItems(node: SessionNode): SwitcherItem[] {
+  const { rows } = previewChildren(node.visual, node.report)
+  return rows.map((child) => ({ type: 'child' as const, parent: node, child }))
 }
 
 function isCollapsed(
@@ -82,6 +101,7 @@ function isCollapsed(
 export function switcherItemKey(item: SwitcherItem, index: number): string {
   if (item.type === 'workspace') return `workspace:${item.group.projectId}`
   if (item.type === 'empty') return `empty:${index}`
+  if (item.type === 'child') return `child:${item.parent.key}:${item.child.id}`
   return `session:${item.node.key}`
 }
 

@@ -40,11 +40,28 @@ export function pairingUrlHost(url: string): string | null {
  * not try the next endpoint: each further attempt would raise a fresh
  * approval prompt for a request the user already settled.
  */
-export function pairingRefusal(
-  reason: string,
-): 'declined' | 'timeout' | 'canceled' | null {
-  const code = /pairing_(declined|timeout|canceled)\b/.exec(reason)?.[1]
-  return (code as 'declined' | 'timeout' | 'canceled' | undefined) ?? null
+export type PairingRefusal = 'declined' | 'timeout' | 'canceled' | 'contested'
+
+export function pairingRefusal(reason: string): PairingRefusal | null {
+  const code = /pairing_(declined|timeout|canceled|contested)\b/.exec(
+    reason,
+  )?.[1]
+  return (code as PairingRefusal | undefined) ?? null
+}
+
+/**
+ * The code in a `pairing_code` server frame, which the desktop asks its
+ * user to compare with the phone. Null for any other frame.
+ */
+export function parsePairingCodeFrame(raw: string): string | null {
+  try {
+    const frame = JSON.parse(raw)
+    if (frame?.op !== 'pairing_code') return null
+    const code = frame.body?.code
+    return typeof code === 'string' && code.length > 0 ? code : null
+  } catch {
+    return null
+  }
 }
 
 /**

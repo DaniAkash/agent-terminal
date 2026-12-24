@@ -27,6 +27,10 @@ describe('isDeviceRecord', () => {
 
   it('accepts a record with an optional host', () => {
     expect(isDeviceRecord({ ...base(), host: 'x.local' })).toBe(true)
+    expect(
+      isDeviceRecord({ ...base(), tailscaleHost: 'desk.tail1234.ts.net' }),
+    ).toBe(true)
+    expect(isDeviceRecord({ ...base(), tailscaleHost: 7 })).toBe(false)
   })
 
   it('accepts null lastIp / lastPort (fresh pair)', () => {

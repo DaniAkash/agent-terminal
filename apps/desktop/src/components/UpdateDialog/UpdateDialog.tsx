@@ -1,20 +1,15 @@
 import { useStore } from '@nanostores/react'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { Download, RotateCw } from 'lucide-react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $updater, deferUpdate } from '@/modules/updater/$updater'
 import { installUpdate } from '@/modules/updater/installUpdate'
+import {
+  updateAvailableCopy,
+  updateReadyCopy,
+} from '@/modules/updater/update.copy'
 import { requestInterrupt } from '@/modules/work/$interrupt'
 import { collectActiveWork } from '@/modules/work/active-work'
 
@@ -31,7 +26,7 @@ export function UpdateDialog() {
   const tabMeta = useStore($tabMeta)
 
   // Only the two states that need an answer are modal. Progress lives in
-  // the banner: a backdrop that blocks the terminal cannot also claim the
+  // the status bar: a backdrop that blocks the terminal cannot also claim the
   // user can keep working while it downloads.
   if (state.kind !== 'available' && state.kind !== 'ready-to-restart') {
     return null
@@ -46,71 +41,41 @@ export function UpdateDialog() {
     void relaunch()
   }
 
-  return (
-    <AlertDialog open>
-      <AlertDialogContent className="flex max-h-[min(32rem,calc(100vh-4rem))] flex-col gap-0 sm:max-w-md">
-        <AlertDialogHeader className="flex shrink-0 flex-row items-start gap-3 space-y-0 text-left">
-          <span
-            aria-hidden
-            className="bg-muted text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md"
-          >
-            {state.kind === 'ready-to-restart' ? (
-              <RotateCw size={17} />
-            ) : (
-              <Download size={17} />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <AlertDialogTitle>
-              {state.kind === 'available' &&
-                `Version ${state.version} is available`}
-              {state.kind === 'ready-to-restart' &&
-                'Restart to finish the update'}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="mt-1.5">
-              {state.kind === 'available' &&
-                'Downloads in the background. Nothing restarts until you say so.'}
-              {state.kind === 'ready-to-restart' &&
-                `Version ${state.version} is installed and runs after a restart.`}
-            </AlertDialogDescription>
-          </span>
-        </AlertDialogHeader>
-
-        {state.kind === 'available' && state.notes && (
-          <div className="-mx-1 mt-3.5 min-h-0 flex-1 overflow-y-auto px-1">
-            <p className="border-border bg-card/40 text-muted-foreground rounded-md border px-2.5 py-2 text-xs whitespace-pre-line">
-              {state.notes}
-            </p>
-          </div>
+  if (state.kind === 'available') {
+    const { version, notes } = state
+    const copy = updateAvailableCopy(version)
+    return (
+      <ConfirmDialog
+        width="wide"
+        tile={{ icon: Download, tone: 'primary' }}
+        title={copy.title}
+        description={copy.description}
+        cancelLabel={copy.cancel}
+        onCancel={() => deferUpdate(version, false)}
+        confirmLabel={copy.confirm}
+        onConfirm={() => void installUpdate()}
+      >
+        {notes && (
+          <p className="border-border bg-card/40 text-muted-foreground text-label rounded-md border px-2.5 py-2 whitespace-pre-line">
+            {notes}
+          </p>
         )}
+      </ConfirmDialog>
+    )
+  }
 
-        <AlertDialogFooter className="mt-4 shrink-0">
-          {state.kind === 'available' && (
-            <>
-              <AlertDialogCancel
-                onClick={() => deferUpdate(state.version, false)}
-              >
-                Remind me later
-              </AlertDialogCancel>
-              <AlertDialogAction onClick={() => void installUpdate()}>
-                Download update
-              </AlertDialogAction>
-            </>
-          )}
-          {state.kind === 'ready-to-restart' && (
-            <>
-              <AlertDialogCancel
-                onClick={() => deferUpdate(state.version, true)}
-              >
-                Not now
-              </AlertDialogCancel>
-              <AlertDialogAction onClick={onRestart}>
-                Restart now
-              </AlertDialogAction>
-            </>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+  const { version } = state
+  const copy = updateReadyCopy(version)
+  return (
+    <ConfirmDialog
+      width="wide"
+      tile={{ icon: RotateCw, tone: 'primary' }}
+      title={copy.title}
+      description={copy.description}
+      cancelLabel={copy.cancel}
+      onCancel={() => deferUpdate(version, true)}
+      confirmLabel={copy.confirm}
+      onConfirm={onRestart}
+    />
   )
 }

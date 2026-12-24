@@ -2,16 +2,7 @@ import { useStore } from '@nanostores/react'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import {
@@ -21,7 +12,10 @@ import {
 } from '@/modules/work/$interrupt'
 import { type ActiveWork, collectActiveWork } from '@/modules/work/active-work'
 import { confirmCloseTab } from '@/modules/work/close-tab'
-import { interruptCopy } from '@/modules/work/interrupt.copy'
+import {
+  interruptCopy,
+  interruptErrorCopy,
+} from '@/modules/work/interrupt.copy'
 import { quitApp } from '@/modules/work/quit-app'
 
 /**
@@ -68,67 +62,35 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
       confirmCloseTab(intent.projectId, intent.tabId)
       dismissInterrupt()
     } catch (cause) {
-      setError(
-        `Unable to ${intent.kind === 'quit' ? 'quit' : 'complete this action'}: ${String(cause)}`,
-      )
+      setError(interruptErrorCopy(intent, cause))
       setPending(false)
     }
   }
 
   return (
-    <AlertDialog
-      open
+    <ConfirmDialog
+      width="interrupt"
+      tile={{ icon: TriangleAlert, tone: 'warning' }}
+      title={copy.title}
+      description={copy.description}
+      cancelLabel={copy.cancel}
+      confirmLabel={copy.confirm}
+      onConfirm={onConfirm}
+      destructive
+      pending={pending}
+      error={error}
       onOpenChange={(open) => {
         if (!open && !pending) dismissInterrupt()
       }}
     >
-      <AlertDialogContent className="flex max-h-[min(32rem,calc(100vh-4rem))] flex-col gap-0 sm:max-w-md">
-        <AlertDialogHeader className="flex shrink-0 flex-row items-start gap-3 space-y-0 text-left">
-          <span
-            aria-hidden
-            className="bg-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-amber-500"
-          >
-            <TriangleAlert size={17} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-            <AlertDialogDescription className="mt-1.5">
-              {copy.description}
-            </AlertDialogDescription>
-          </span>
-        </AlertDialogHeader>
-
-        {/* The number of busy tabs is unbounded, so the list is the only
-            thing that scrolls and the buttons stay reachable. */}
-        {work.length > 0 && (
-          <div className="-mx-1 mt-3.5 min-h-0 flex-1 overflow-y-auto px-1">
-            <ul className="divide-border border-border divide-y overflow-hidden rounded-md border">
-              {work.map((item) => (
-                <WorkRow key={`${item.projectId}:${item.tabId}`} work={item} />
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <AlertDialogFooter className="mt-4 shrink-0">
-          <AlertDialogCancel disabled={pending}>
-            {copy.cancel}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={pending}
-            variant="destructive"
-            onClick={onConfirm}
-          >
-            {copy.confirm}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-        {error && (
-          <p role="alert" className="text-destructive mt-3 text-sm">
-            {error}
-          </p>
-        )}
-      </AlertDialogContent>
-    </AlertDialog>
+      {work.length > 0 && (
+        <ul className="divide-border border-border divide-y overflow-hidden rounded-md border">
+          {work.map((item) => (
+            <WorkRow key={`${item.projectId}:${item.tabId}`} work={item} />
+          ))}
+        </ul>
+      )}
+    </ConfirmDialog>
   )
 }
 
@@ -138,20 +100,22 @@ function WorkRow({ work }: { work: ActiveWork }) {
       <span
         aria-hidden
         className={`size-1.5 shrink-0 rounded-full ${
-          work.reason === 'awaiting' ? 'bg-sky-400' : 'bg-amber-400'
+          work.reason === 'awaiting'
+            ? 'bg-status-awaiting'
+            : 'bg-status-running'
         }`}
       />
       <span className="min-w-0 flex-1 overflow-hidden">
-        <span className="block truncate text-xs">
+        <span className="text-label block truncate">
           {work.tabLabel}{' '}
           <span className="text-muted-foreground">{work.projectName}</span>
         </span>
-        <span className="text-muted-foreground block truncate font-mono text-[11px]">
+        <span className="text-muted-foreground text-mono-caption block truncate font-mono">
           {work.detail}
         </span>
       </span>
       {work.elapsed && (
-        <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+        <span className="text-muted-foreground text-mono-caption shrink-0 font-mono">
           {work.elapsed}
         </span>
       )}

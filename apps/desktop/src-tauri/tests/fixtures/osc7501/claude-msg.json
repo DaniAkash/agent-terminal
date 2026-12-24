@@ -1,0 +1,37 @@
+{
+  "cmd": ["claude"],
+  "probes_answered": 1,
+  "report_count": 4,
+  "events": [
+    {
+      "t": 0.31,
+      "raw": "\u001b]7501;?\u0007",
+      "_event": "PROBE -> replied"
+    },
+    {
+      "t": 0.35,
+      "raw": "\u001b]7501;state=idle:app=claude-code\u0007",
+      "state": "idle",
+      "app": "claude-code"
+    },
+    {
+      "t": 12.02,
+      "raw": "\u001b]7501;state=working:app=claude-code\u0007",
+      "state": "working",
+      "app": "claude-code"
+    },
+    {
+      "t": 13.79,
+      "raw": "\u001b]7501;state=working:app=claude-code:msg=TGlzdGluZyBhbGwgZmlsZXMgaW4gY3VycmVudCBkaXJlY3Rvcnk=\u0007",
+      "state": "working",
+      "app": "claude-code",
+      "msg": "Listing all files in current directory"
+    },
+    {
+      "t": 15.61,
+      "raw": "\u001b]7501;state=done:app=claude-code\u0007",
+      "state": "done",
+      "app": "claude-code"
+    }
+  ]
+}

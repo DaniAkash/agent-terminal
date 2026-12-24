@@ -32,4 +32,5 @@ export type PairError =
   | { kind: 'timeout' }
   | { kind: 'declined' }
   | { kind: 'not-approved' }
+  | { kind: 'contested' }
   | { kind: 'unknown'; reason: string }

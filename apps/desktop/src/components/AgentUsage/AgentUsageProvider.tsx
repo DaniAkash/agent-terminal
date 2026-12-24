@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { Clock3 } from 'lucide-react'
 import { AgentGlyph } from '@/components/AgentGlyph'
 import { agentBrandVisual } from '@/components/agent.helpers'
+import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
 import {
   capturedLabel,
@@ -35,8 +36,8 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
             size={18}
           />
           <div>
-            <h3 className="text-[15px] font-semibold">{provider.name}</h3>
-            <p className="text-muted-foreground mt-0.5 text-[11px]">
+            <h3 className="text-title font-semibold">{provider.name}</h3>
+            <p className="text-muted-foreground text-caption mt-0.5">
               {installationLabel(provider.detected)}
             </p>
           </div>
@@ -52,12 +53,12 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
         ))}
       </div>
       {provider.message && (
-        <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+        <p className="text-muted-foreground text-label mt-2 leading-relaxed">
           {provider.message}
         </p>
       )}
       {provider.status === 'pending' && (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-muted-foreground text-label">
           Reading the provider’s existing session…
         </p>
       )}
@@ -67,7 +68,7 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
           <Button
             variant="secondary"
             size="sm"
-            className="mt-3 text-xs"
+            className="text-label mt-3"
             disabled={authorizing}
             onClick={() => void authorizeClaudeKeychain()}
           >
@@ -77,9 +78,11 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
           </Button>
         )}
       {provider.source && (
-        <p className="agent-usage-provider-updated" title={provider.source}>
-          {capturedLabel(provider.updatedAt)}
-        </p>
+        <Hint label={provider.source}>
+          <p className="agent-usage-provider-updated">
+            {capturedLabel(provider.updatedAt)}
+          </p>
+        </Hint>
       )}
     </section>
   )
@@ -99,11 +102,11 @@ function WindowMeter({
   return (
     <div className="agent-usage-window">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="text-xs font-medium">{window.label}</span>
+        <span className="text-label font-medium">{window.label}</span>
         <span className="agent-usage-reading" style={{ color }}>
           {Math.round(remaining)}
-          <span className="text-[13px]">%</span>
-          <span className="text-muted-foreground ml-1.5 text-[11px] font-normal">
+          <span className="text-body">%</span>
+          <span className="text-muted-foreground text-caption ml-1.5 font-normal">
             left
           </span>
         </span>
@@ -134,17 +137,15 @@ function WindowMeter({
           )
         })}
       </div>
-      <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-[11px]">
+      <p className="text-muted-foreground text-caption mt-2 flex items-center gap-1.5">
         <Clock3 size={11} aria-hidden="true" />
-        <span
-          title={
-            window.resetsAt
-              ? new Date(window.resetsAt * 1000).toLocaleString()
-              : undefined
-          }
-        >
-          {resetLabel(window.resetsAt)}
-        </span>
+        {window.resetsAt ? (
+          <Hint label={new Date(window.resetsAt * 1000).toLocaleString()}>
+            <span>{resetLabel(window.resetsAt)}</span>
+          </Hint>
+        ) : (
+          <span>{resetLabel(window.resetsAt)}</span>
+        )}
       </p>
     </div>
   )

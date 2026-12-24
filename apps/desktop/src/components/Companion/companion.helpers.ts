@@ -1,8 +1,6 @@
 /**
- * Words the desktop uses for a phone, shared by the approval prompt, the
- * paired devices list, the indicator tooltip and the toasts, so all four
- * describe the same phone the same way and match what the phone itself
- * shows (the Companion State Map vocabulary).
+ * Words the desktop uses for a phone and the route it connects over, so every
+ * surface that describes a phone describes it the same way.
  */
 
 /** How a phone reaches this desktop. The phone's route pill uses the same two names. */

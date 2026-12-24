@@ -15,11 +15,9 @@ function row(over: Partial<SessionRow> & { key: string }): SessionRow {
   return {
     projectId: 'agent',
     projectName: 'agent-terminal',
-    projectPinned: false,
     projectExpanded: true,
     tabId: over.key.split(':')[1] ?? 't',
     label: 'dev',
-    pinned: false,
     isCurrent: false,
     rank: 1,
     visual: deriveTabVisual({ state: 'idle' }, NOW),

@@ -1,5 +1,5 @@
 import type { TabMeta } from '@/modules/stores/$tabMeta'
-import { makeTabKey } from '@/screens/workspace/workspace.helpers'
+import { runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project } from '@/screens/workspace/workspace.types'
 
 /**
@@ -80,7 +80,7 @@ export function activeWorkForTab(
 ): ActiveWork | null {
   const tab = project.tabs.find((t) => t.id === tabId)
   if (!tab) return null
-  const meta = tabMeta[makeTabKey(project.id, tabId)]
+  const meta = tabMeta[runtimeKeyOf(project.id, tab)]
   const reason = workReason(meta)
   if (!reason || !meta) return null
   return toActiveWork(project, tabId, tab.label, meta, reason)
@@ -94,7 +94,7 @@ export function collectActiveWork(
   const found: ActiveWork[] = []
   for (const project of projects) {
     for (const tab of project.tabs) {
-      const meta = tabMeta[makeTabKey(project.id, tab.id)]
+      const meta = tabMeta[runtimeKeyOf(project.id, tab)]
       const reason = workReason(meta)
       if (reason && meta) {
         found.push(toActiveWork(project, tab.id, tab.label, meta, reason))

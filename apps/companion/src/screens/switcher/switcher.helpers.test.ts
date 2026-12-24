@@ -8,7 +8,11 @@ import {
   toSessionNodes,
   workspaceGroups,
 } from './switcher.helpers'
-import { switcherItems, toggleWorkspace } from './switcher.list'
+import {
+  switcherItemKey,
+  switcherItems,
+  toggleWorkspace,
+} from './switcher.list'
 
 const NOW = 1_700_000_000_000
 
@@ -45,11 +49,54 @@ const projects = [
 
 const nodes = () => toSessionNodes(projects, 'p1:claude', NOW)
 
+/** The same tree with a subagent out under the Claude session. */
+const withSubagents = (state = 'running') =>
+  toSessionNodes(
+    [
+      {
+        ...projects[0],
+        tabs: [
+          {
+            ...projects[0]?.tabs[0],
+            agent_state: state,
+            agent_msg: 'Counting files in directory',
+            agent_children: [
+              {
+                id: 'a317',
+                state: 'in-progress',
+                title: 'Count files in directory',
+                updated_at: NOW - 12_000,
+              },
+            ],
+          },
+          ...(projects[0]?.tabs.slice(1) ?? []),
+        ],
+      },
+      ...projects.slice(1),
+    ] as unknown as ProjectSummary[],
+    'p1:claude',
+    NOW,
+  )
+
 describe('toSessionNodes', () => {
   test('keeps the composed wire id and strips it for the route', () => {
     const claude = nodes().find((n) => n.key === 'p1:claude')
     expect(claude?.tabId).toBe('claude')
     expect(claude?.projectId).toBe('p1')
+  })
+
+  test("gathers the agent's own report into one value", () => {
+    const claude = withSubagents().find((n) => n.key === 'p1:claude')
+    expect(claude?.report?.msg).toBe('Counting files in directory')
+    expect(claude?.report?.children?.[0]).toMatchObject({
+      id: 'a317',
+      state: 'in-progress',
+      updatedAt: NOW - 12_000,
+    })
+  })
+
+  test('a session whose agent said nothing carries no report', () => {
+    expect(nodes().find((n) => n.key === 'p1:shell')?.report).toBeUndefined()
   })
 
   test('reads the agent identity the desktop sent', () => {
@@ -89,12 +136,14 @@ describe('recentSessions', () => {
 })
 
 describe('workspaceGroups', () => {
-  test('pinned workspace leads and sessions keep tree order under it', () => {
+  // The fixture still carries `pinned: true`, as a desktop built before
+  // pinning was removed sends it. The order must ignore it.
+  test('workspaces and sessions keep the order the desktop sent', () => {
     const groups = workspaceGroups(nodes())
-    expect(groups.map((g) => g.projectName)).toEqual(['apps', 'browseros'])
-    expect(groups[1]?.sessions.map((s) => s.tabId)).toEqual([
-      'shell',
+    expect(groups.map((g) => g.projectName)).toEqual(['browseros', 'apps'])
+    expect(groups[0]?.sessions.map((s) => s.tabId)).toEqual([
       'claude',
+      'shell',
       'never',
     ])
   })
@@ -114,9 +163,11 @@ describe('switcherItems', () => {
 
   test('a workspace the desktop folded contributes only its header', () => {
     const items = switcherItems(nodes(), 'workspaces', new Set())
-    // p2 is pinned so it leads, and is_expanded is false on the wire.
-    expect(items[0]).toMatchObject({ type: 'workspace' })
-    expect(items[1]).toMatchObject({ type: 'workspace' })
+    // p2 comes last, and is_expanded is false on the wire.
+    expect(items.at(-1)).toMatchObject({
+      type: 'workspace',
+      group: { projectName: 'apps' },
+    })
   })
 
   test('the recent view keeps never-opened sessions out, workspaces keeps them in', () => {
@@ -126,6 +177,35 @@ describe('switcherItems', () => {
       items.filter((i) => i.type === 'session').map((i) => i.node.key)
     expect(keys(recent)).not.toContain('p1:never')
     expect(keys(tree)).toContain('p1:never')
+  })
+
+  test('a working session is followed by rows for its subagents', () => {
+    const items = switcherItems(withSubagents(), 'workspaces', new Set())
+    const working = items.findIndex(
+      (i) => i.type === 'session' && i.node.key === 'p1:claude',
+    )
+    expect(items[working + 1]).toMatchObject({
+      type: 'child',
+      child: { id: 'a317' },
+    })
+    // The parent travels with the row, because the child wears its mark.
+    const row = items[working + 1]
+    if (row?.type !== 'child') throw new Error('expected a child row')
+    expect(row.parent.key).toBe('p1:claude')
+  })
+
+  test('each child row has a key of its own', () => {
+    const items = switcherItems(withSubagents(), 'workspaces', new Set())
+    const keys = items.map((item, index) => switcherItemKey(item, index))
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(keys).toContain('child:p1:claude:a317')
+  })
+
+  test('a finished turn contributes no child rows', () => {
+    // Its subagents describe work that is already over, and the sheet is
+    // a list of what is happening now.
+    const items = switcherItems(withSubagents('done'), 'workspaces', new Set())
+    expect(items.some((i) => i.type === 'child')).toBe(false)
   })
 
   test('an empty tree still produces something renderable', () => {
@@ -204,18 +284,11 @@ describe('the spoken age in a row label', () => {
 })
 
 describe('rowSpokenLabel', () => {
-  const pinnedShell = () => {
-    const node = nodes().find((n) => n.key === 'p1:shell')
-    if (!node) throw new Error('fixture missing the pinned shell')
-    return node
-  }
-
-  // The pin is drawn only in the Workspaces view, because Recent orders
-  // by recency and a pin there would describe a rule it does not use. A
-  // row that shows no pin must not speak one either.
-  test('speaks the pin only where the row draws one', () => {
-    expect(rowSpokenLabel(pinnedShell(), '', true)).toContain(', pinned')
-    expect(rowSpokenLabel(pinnedShell(), '10m', false)).not.toContain('pinned')
+  test('never speaks a pin, even when an older desktop still sends one', () => {
+    const shell = nodes().find((n) => n.key === 'p1:shell')
+    if (!shell) throw new Error('fixture missing the shell')
+    expect(rowSpokenLabel(shell, '')).not.toContain('pinned')
+    expect(rowSpokenLabel(shell, '10m')).not.toContain('pinned')
   })
 
   test('names the agent and its permissions before the workspace', () => {

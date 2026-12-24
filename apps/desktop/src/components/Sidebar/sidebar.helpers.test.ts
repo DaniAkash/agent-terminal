@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { groupByWorkspace, orderByRecency } from '@agent-terminal/core-ui'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
 import type { Project } from '@/screens/workspace/workspace.types'
-import { toSessionNodes } from './sidebar.helpers'
+import { projectSignals, toSessionNodes } from './sidebar.helpers'
 
 const NOW = 1_700_000_000_000
 
@@ -11,19 +11,17 @@ const projects: Project[] = [
     id: 'p1',
     name: 'browseros',
     path: '/tmp/browseros',
-    pinned: false,
     tabs: [
-      { id: 'claude', label: 'claude', cmd: '', pinned: false },
-      { id: 'shell', label: 'shell', cmd: '', pinned: true },
+      { id: 'claude', label: 'claude', cmd: '' },
+      { id: 'shell', label: 'shell', cmd: '' },
     ],
   },
   {
     id: 'p2',
     name: 'apps',
     path: '/tmp/apps',
-    pinned: true,
     isExpanded: false,
-    tabs: [{ id: 'dev', label: 'dev', cmd: '', pinned: false }],
+    tabs: [{ id: 'dev', label: 'dev', cmd: '' }],
   },
 ]
 
@@ -99,15 +97,75 @@ describe('the desktop adapter feeding the shared rules', () => {
     expect(rows.map((r) => r.key)).toEqual(['p2:dev', 'p1:shell', 'p1:claude'])
   })
 
-  test('grouping puts the pinned workspace first and numbers from there', () => {
+  test('grouping keeps the stored workspace order and numbers from there', () => {
     const groups = groupByWorkspace(nodes())
-    expect(groups.map((g) => g.projectName)).toEqual(['apps', 'browseros'])
+    expect(groups.map((g) => g.projectName)).toEqual(['browseros', 'apps'])
     expect(groups.map((g) => g.position)).toEqual([1, 2])
   })
 
-  test('grouping puts the pinned session first inside its workspace', () => {
+  test('grouping keeps the stored session order inside a workspace', () => {
     const groups = groupByWorkspace(nodes())
     const browseros = groups.find((g) => g.projectName === 'browseros')
-    expect(browseros?.sessions.map((s) => s.tabId)).toEqual(['shell', 'claude'])
+    expect(browseros?.sessions.map((s) => s.tabId)).toEqual(['claude', 'shell'])
+  })
+})
+
+describe('projectSignals', () => {
+  const project = projects[0] as Project
+
+  test('reports nothing for tabs with no runtime state yet', () => {
+    expect(projectSignals(project, {})).toEqual({
+      awaiting: false,
+      running: false,
+      danger: false,
+    })
+  })
+
+  test('an agent waiting on an answer marks the project as waiting', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:claude': {
+        status: 'running',
+        type: 'agent',
+        agentState: 'awaiting',
+      },
+    }
+    expect(projectSignals(project, tabMeta)).toEqual({
+      awaiting: true,
+      running: true,
+      danger: false,
+    })
+  })
+
+  test('an agent mid-turn is running but not waiting', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:claude': {
+        status: 'running',
+        type: 'agent',
+        agentState: 'in-progress',
+      },
+    }
+    expect(projectSignals(project, tabMeta).awaiting).toBe(false)
+  })
+
+  test('full permissions on any agent tab marks the project', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p1:shell': {
+        status: 'running',
+        type: 'agent',
+        agentCmd: 'claude --dangerously-skip-permissions',
+      },
+    }
+    expect(projectSignals(project, tabMeta).danger).toBe(true)
+  })
+
+  test('ignores tabs that belong to another project', () => {
+    const tabMeta: Record<string, TabMeta> = {
+      'p2:dev': { status: 'running', type: 'agent', agentState: 'awaiting' },
+    }
+    expect(projectSignals(project, tabMeta)).toEqual({
+      awaiting: false,
+      running: false,
+      danger: false,
+    })
   })
 })

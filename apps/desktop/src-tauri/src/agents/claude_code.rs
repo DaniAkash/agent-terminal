@@ -1,10 +1,10 @@
 //! Claude Code agent profile.
 //!
-//! Hooks: native config merge into `~/.claude/settings.json`. State comes from
-//! the native lifecycle hooks (already proven in agent-terminal) with OSC title
-//! as a corrector. OSC signature is wired in the OSC-signatures step.
+//! No hooks: Claude Code reports its own state over OSC 7501, which carries
+//! strictly more than the lifecycle hooks did. The OSC title signature stays as
+//! a corrector for builds that predate the protocol.
 
-use super::{is_braille, AgentProfile, EventRole, HookEvent, HookInstall, HookSpec, OscState, OscView};
+use super::{is_braille, AgentProfile, FlagPolicy, OscState, OscView, ResumeRecipe, SessionSource};
 
 /// Claude's OSC signature (reference: herdr `src/detect/manifests/claude.toml`,
 /// facts re-implemented fresh):
@@ -20,7 +20,8 @@ use super::{is_braille, AgentProfile, EventRole, HookEvent, HookInstall, HookSpe
 /// the in-progress badge for every Claude tab. The two positive branches stay
 /// so the detector self-heals if either signal returns.
 ///
-/// Claude does not surface "blocked" via OSC; that comes from the hook channel.
+/// Claude does not surface "blocked" via the OSC title; that comes from its OSC
+/// 7501 report.
 fn state_from_osc(view: &OscView) -> Option<OscState> {
     let first = view.title.trim_start().chars().next();
     if first.is_some_and(is_braille) {
@@ -32,28 +33,115 @@ fn state_from_osc(view: &OscView) -> Option<OscState> {
     None
 }
 
-static EVENTS: &[HookEvent] = &[
-    HookEvent { name: "SessionStart", role: EventRole::SessionStart },
-    HookEvent { name: "UserPromptSubmit", role: EventRole::TurnStart },
-    // PreToolUse is Working, except tool_name == "AskUserQuestion", which the
-    // engine intercepts to stash the question text (see EventRole docs).
-    HookEvent { name: "PreToolUse", role: EventRole::Working },
-    // Post-tool edges matter as much as pre-tool ones. With only PreToolUse
-    // mapped, a turn whose Stop is never delivered (Ctrl-C, crash, closed tab)
-    // pins the badge on Working forever. PostToolUse re-asserts Working on
-    // every completed tool call, so the state keeps advancing on its own.
-    HookEvent { name: "PostToolUse", role: EventRole::Working },
-    HookEvent { name: "PostToolUseFailure", role: EventRole::Working },
-    // A subagent finishing returns control to the parent, which is still
-    // working. Without this the parent can look idle mid-turn.
-    // Two blocked signals on purpose. PermissionRequest is what current
-    // builds emit when a prompt is waiting; Notification is the older
-    // spelling. Both are registered so the badge is correct across
-    // versions, and a duplicate Blocked transition is idempotent.
-    HookEvent { name: "PermissionRequest", role: EventRole::Blocked },
-    HookEvent { name: "Notification", role: EventRole::Blocked },
-    HookEvent { name: "Stop", role: EventRole::Completed },
-    HookEvent { name: "SessionEnd", role: EventRole::SessionEnd },
+
+/// Every flag `claude --help` offers that a resumed session may be started
+/// with, and what happens to it.
+///
+/// `Drop` is for the flags that pick a conversation: the template supplies one
+/// and a second opinion about which session to open would either collide with
+/// it or fork it. The flags that create something for the session to live in
+/// are dropped for the same reason, since whatever they created is still there.
+///
+/// A flag that is in neither list refuses the resume. `--print` and `-p` are
+/// the ones to notice: a one-shot run has no conversation to come back to, so
+/// the tab comes back as a plain shell rather than as a command that would run
+/// itself again and exit.
+static FLAGS: &[(&str, FlagPolicy)] = &[
+    // The session the template is about to supply.
+    ("--continue", FlagPolicy::Drop),
+    ("-c", FlagPolicy::Drop),
+    ("--resume", FlagPolicy::Drop),
+    ("-r", FlagPolicy::Drop),
+    ("--session-id", FlagPolicy::Drop),
+    ("--fork-session", FlagPolicy::Drop),
+    // One-time startup work whose result outlived the process.
+    ("--file", FlagPolicy::Drop),
+    ("--from-pr", FlagPolicy::Drop),
+    ("--worktree", FlagPolicy::Drop),
+    ("-w", FlagPolicy::Drop),
+    ("--teleport", FlagPolicy::Drop),
+    ("--tmux", FlagPolicy::Drop),
+    // Everything else about how the session was configured.
+    ("--add-dir", FlagPolicy::Keep),
+    ("--agent", FlagPolicy::Keep),
+    ("--agents", FlagPolicy::Keep),
+    ("--allow-dangerously-skip-permissions", FlagPolicy::Keep),
+    ("--allowed-tools", FlagPolicy::Keep),
+    ("--allowedTools", FlagPolicy::Keep),
+    ("--append-system-prompt", FlagPolicy::Keep),
+    ("--autocompact", FlagPolicy::Keep),
+    ("--ax-screen-reader", FlagPolicy::Keep),
+    ("--bare", FlagPolicy::Keep),
+    ("--betas", FlagPolicy::Keep),
+    ("--brief", FlagPolicy::Keep),
+    ("--chrome", FlagPolicy::Keep),
+    ("--dangerously-skip-permissions", FlagPolicy::Keep),
+    ("--debug", FlagPolicy::Keep),
+    ("--debug-file", FlagPolicy::Keep),
+    ("--disable-slash-commands", FlagPolicy::Keep),
+    ("--disallowed-tools", FlagPolicy::Keep),
+    ("--disallowedTools", FlagPolicy::Keep),
+    ("--effort", FlagPolicy::Keep),
+    ("--exclude-dynamic-system-prompt-sections", FlagPolicy::Keep),
+    ("--fallback-model", FlagPolicy::Keep),
+    ("--ide", FlagPolicy::Keep),
+    ("--mcp-config", FlagPolicy::Keep),
+    ("--model", FlagPolicy::Keep),
+    ("--name", FlagPolicy::Keep),
+    ("--no-chrome", FlagPolicy::Keep),
+    ("--permission-mode", FlagPolicy::Keep),
+    ("--plugin-dir", FlagPolicy::Keep),
+    ("--plugin-url", FlagPolicy::Keep),
+    ("--prompt-suggestions", FlagPolicy::Keep),
+    ("--remote-control", FlagPolicy::Keep),
+    ("--remote-control-session-name-prefix", FlagPolicy::Keep),
+    ("--restricted", FlagPolicy::Keep),
+    ("--safe-mode", FlagPolicy::Keep),
+    ("--setting-sources", FlagPolicy::Keep),
+    ("--settings", FlagPolicy::Keep),
+    ("--strict-mcp-config", FlagPolicy::Keep),
+    ("--system-prompt", FlagPolicy::Keep),
+    ("--system-prompt-snapshot", FlagPolicy::Keep),
+    ("--tools", FlagPolicy::Keep),
+    ("--verbose", FlagPolicy::Keep),
+    ("-d", FlagPolicy::Keep),
+    ("-n", FlagPolicy::Keep),
+];
+
+/// Every command `claude --help` lists, each of which runs as a `claude`
+/// process and so is seen by the scan exactly like a session is.
+///
+/// None of them is a conversation. Most are a one-shot tool run that has
+/// already finished by the time anything would resume it, and the ones that
+/// manage a background session (`attach`, `logs`, `stop`, `rm`, `respawn`)
+/// name a session that `--resume` would reopen in the wrong place. Rebuilding
+/// any of them as `claude --resume <id>` would silently turn an install check
+/// or a plugin listing into an agent with the project's history loaded.
+///
+/// Aliases are listed beside the names they alias, because the scan sees the
+/// word the user typed and nothing expands it on the way.
+static EXCEPT: &[&str] = &[
+    "agents",
+    "attach",
+    "auth",
+    "auto-mode",
+    "doctor",
+    "gateway",
+    "import",
+    "install",
+    "kill",
+    "logs",
+    "mcp",
+    "plugin",
+    "plugins",
+    "purge",
+    "respawn",
+    "rm",
+    "setup-token",
+    "stop",
+    "ultrareview",
+    "update",
+    "upgrade",
 ];
 
 pub static PROFILE: AgentProfile = AgentProfile {
@@ -61,59 +149,22 @@ pub static PROFILE: AgentProfile = AgentProfile {
     display_name: "Claude Code",
     process_names: &["claude"],
     runtime_wrapped: false,
-    hook: Some(HookSpec {
-        install: HookInstall::NativeConfig { config_tilde_path: "~/.claude/settings.json" },
-        events: EVENTS,
-        timeout_ms: 10_000,
-    }),
+    hook: None,
     osc: Some(state_from_osc),
+    resume: Some(ResumeRecipe {
+        template: &["claude", "--resume", "SESSION"],
+        flags: FLAGS,
+        except: EXCEPT,
+        env_keep: &["CLAUDE_CONFIG_DIR"],
+        session: SessionSource::ClaudeProjectDir,
+    }),
     interrupt_ends_turn: true,
 };
 
 #[cfg(test)]
 mod tests {
-    use super::{state_from_osc, EVENTS};
-    use crate::agents::{EventRole, OscState, OscView};
-
-    /// Pins the registered lifecycle events.
-    ///
-    /// Claude Code emits more events than the badge originally subscribed
-    /// to, and the missing ones are silent: an unregistered event simply
-    /// never arrives, so the badge sticks on a stale state instead of
-    /// failing loudly. This test makes a dropped subscription a test
-    /// failure rather than a bug report.
-    #[test]
-    fn subscribes_to_every_state_bearing_event() {
-        let got: Vec<(&str, EventRole)> =
-            EVENTS.iter().map(|e| (e.name, e.role)).collect();
-        assert_eq!(
-            got,
-            vec![
-                ("SessionStart", EventRole::SessionStart),
-                ("UserPromptSubmit", EventRole::TurnStart),
-                ("PreToolUse", EventRole::Working),
-                ("PostToolUse", EventRole::Working),
-                ("PostToolUseFailure", EventRole::Working),
-                ("PermissionRequest", EventRole::Blocked),
-                ("Notification", EventRole::Blocked),
-                ("Stop", EventRole::Completed),
-                ("SessionEnd", EventRole::SessionEnd),
-            ]
-        );
-    }
-
-    /// Both spellings of the blocked signal stay registered: current
-    /// builds emit PermissionRequest, older ones Notification. Dropping
-    /// either silently breaks the blocked badge on that version.
-    #[test]
-    fn keeps_both_blocked_signals() {
-        let blocked: Vec<&str> = EVENTS
-            .iter()
-            .filter(|e| e.role == EventRole::Blocked)
-            .map(|e| e.name)
-            .collect();
-        assert_eq!(blocked, vec!["PermissionRequest", "Notification"]);
-    }
+    use super::state_from_osc;
+    use crate::agents::{OscState, OscView};
 
     fn view<'a>(title: &'a str, progress: &'a str) -> OscView<'a> {
         OscView { title, progress }

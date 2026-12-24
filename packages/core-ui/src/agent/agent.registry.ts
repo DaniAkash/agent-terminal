@@ -7,8 +7,10 @@ import type { AgentBrand } from './agent.types'
  * identically and a lookup that misses means a genuinely unknown agent
  * rather than a spelling difference.
  *
- * Colours are brand colours, so they are fixed rather than themed. The
- * state colours around them are not; those live in `STATE_COLORS`.
+ * Colours are brand colours, so they are fixed rather than themed, except
+ * that a mark too pale to read on white carries an `inkOnLight` for the
+ * light theme. The state colours around them are themed; those live in
+ * `STATE_COLORS`.
  */
 export const AGENT_BRANDS: Record<string, AgentBrand> = {
   'claude-code': {
@@ -19,18 +21,21 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   codex: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Codex CLI',
     fullPermissionFlags: ['--yolo'],
   },
   opencode: {
     color: '#ebe9e6',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(235,233,230,0.45)',
     displayName: 'opencode',
     fullPermissionFlags: [],
   },
   kilo: {
     color: '#cddc39',
+    inkOnLight: '#6b7a00',
     glow: 'rgba(205,220,57,0.45)',
     displayName: 'Kilo Code',
     fullPermissionFlags: [],
@@ -38,7 +43,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   kimi: {
     color: '#027aff',
     glow: 'rgba(2,122,255,0.5)',
-    displayName: 'Kimi CLI',
+    displayName: 'Kimi Code',
     fullPermissionFlags: [],
   },
   amp: {
@@ -49,8 +54,60 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
   },
   mastracode: {
     color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
     glow: 'rgba(230,232,235,0.45)',
     displayName: 'Mastra',
+    fullPermissionFlags: [],
+  },
+  'qwen-code': {
+    color: '#615ced',
+    glow: 'rgba(97,92,237,0.5)',
+    displayName: 'Qwen Code',
+    fullPermissionFlags: [],
+  },
+  fx: {
+    color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
+    glow: 'rgba(230,232,235,0.45)',
+    displayName: 'fx',
+    fullPermissionFlags: [],
+  },
+  'docker-agent': {
+    color: '#008fe2',
+    glow: 'rgba(0,143,226,0.5)',
+    displayName: 'Docker Agent',
+    fullPermissionFlags: [],
+  },
+  vibe: {
+    color: '#ee792f',
+    inkOnLight: '#c95f1c',
+    glow: 'rgba(238,121,47,0.5)',
+    displayName: 'Mistral Vibe',
+    fullPermissionFlags: [],
+  },
+  openclaw: {
+    color: '#ff4d4d',
+    glow: 'rgba(255,77,77,0.5)',
+    displayName: 'OpenClaw',
+    fullPermissionFlags: [],
+  },
+  pi: {
+    color: '#4d9abf',
+    glow: 'rgba(77,154,191,0.5)',
+    displayName: 'Pi',
+    fullPermissionFlags: [],
+  },
+  grok: {
+    color: '#e6e8eb',
+    inkOnLight: '#3b3f45',
+    glow: 'rgba(230,232,235,0.45)',
+    displayName: 'Grok Build',
+    fullPermissionFlags: [],
+  },
+  antigravity: {
+    color: '#3186ff',
+    glow: 'rgba(49,134,255,0.5)',
+    displayName: 'Antigravity CLI',
     fullPermissionFlags: [],
   },
 }
@@ -66,7 +123,7 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
  */
 export const STATE_COLORS = {
   light: {
-    running: '#2e8b3d',
+    running: '#156137',
     awaiting: '#b26a00',
     error: '#c23648',
   },

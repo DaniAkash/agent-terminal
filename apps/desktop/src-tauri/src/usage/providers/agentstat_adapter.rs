@@ -17,7 +17,7 @@ fn client() -> Result<&'static agentstat::Client, CollectionError> {
                 .timeout(Duration::from_secs(15))
                 .max_response_bytes(super::super::http::MAX_BODY)
                 .build()
-                .map_err(|_| "Agent Usage limits could not initialize its usage client.".to_string())
+                .map_err(|_| "Couldn't start the usage client.".to_string())
         })
         .as_ref()
         .map_err(|message| CollectionError::temporary(message.clone()))
@@ -42,7 +42,13 @@ async fn fetch_with_client(
             account_id: credential.account.clone(),
             ..Default::default()
         });
-    let snapshot = client.fetch(request).await.map_err(map_error)?;
+    let snapshot = client.fetch(request).await.map_err(|error| {
+        // A session rejected by the host is dead, so a held Keychain grant must not outlive it.
+        if id == "claude-code" && rejected_session(&error) {
+            super::super::credentials::forget_claude_keychain();
+        }
+        map_error(error)
+    })?;
     let windows = normalize(id, &snapshot.windows);
     if windows.is_empty() {
         return Err(CollectionError::malformed());
@@ -53,13 +59,22 @@ async fn fetch_with_client(
     })
 }
 
+fn rejected_session(error: &AgentStatError) -> bool {
+    matches!(
+        error,
+        AgentStatError::Authentication
+            | AgentStatError::PermissionDenied
+            | AgentStatError::InvalidCredentials(_)
+    )
+}
+
 fn map_error(error: AgentStatError) -> CollectionError {
     match error {
         AgentStatError::Authentication
         | AgentStatError::PermissionDenied
         | AgentStatError::InvalidCredentials(_) => CollectionError::new(
             UsageStatus::NotConfigured,
-            "Usage access was rejected. Sign in again with the provider CLI, then refresh Agent Usage limits.",
+            "Usage access was rejected. Sign in again with the provider CLI, then refresh usage limits.",
         ),
         AgentStatError::RateLimited { .. } => {
             CollectionError::temporary("The provider is rate limiting usage requests. Retry later.")
@@ -67,7 +82,7 @@ fn map_error(error: AgentStatError) -> CollectionError {
         AgentStatError::Transport
         | AgentStatError::Timeout
         | AgentStatError::Http { status: 500..=599 } => CollectionError::temporary(
-            "Could not reach the provider. Check your connection and retry.",
+            "Couldn't reach the provider. Check your connection and retry.",
         ),
         AgentStatError::Unsupported { .. }
         | AgentStatError::UnsupportedSource(_)
@@ -303,6 +318,8 @@ mod integration_tests {
     }
     #[tokio::test]
     async fn claude_fetch_maps_missing_windows_and_auth_errors() {
+        // The 401 leg clears the process-wide held Claude session as a side effect.
+        let _guard = crate::usage::credentials::CLAUDE_KEYCHAIN_TEST_LOCK.lock().await;
         let fixture = Arc::new(Fixture {
             body: r#"{"five_hour":{"utilization":0,"resets_at":"2027-01-01T00:00:00Z"},"seven_day_sonnet":{"utilization":78.25}}"#,
             status: 200,
