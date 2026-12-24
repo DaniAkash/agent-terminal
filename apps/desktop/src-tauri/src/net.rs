@@ -81,25 +81,34 @@ const TAILSCALE_CLI_CANDIDATES: &[&str] = &[
 /// from a blocking context.
 pub fn tailscale() -> Option<Tailscale> {
     let deadline = std::time::Instant::now() + TAILSCALE_CLI_TIMEOUT;
+    let stdout = status_from_candidates(TAILSCALE_CLI_CANDIDATES, |cli, without_peers| {
+        tailscale_status_json(cli, without_peers, deadline)
+    })?;
+    parse_tailscale_status(&stdout)
+}
+
+/// The status output from the first CLI in `candidates` that exists.
+/// `run(cli, without_peers)` runs one CLI once.
+fn status_from_candidates(
+    candidates: &[&str],
+    mut run: impl FnMut(&str, bool) -> CliRun,
+) -> Option<Vec<u8>> {
     // The first CLI that exists answers for all of them: a client that
     // is there but hangs or fails will not do better under another path.
-    let cli = TAILSCALE_CLI_CANDIDATES
-        .iter()
-        .find_map(|cli| match tailscale_status_json(cli, true, deadline) {
-            CliRun::NotFound => None,
-            run => Some((cli, run)),
-        });
-    let stdout = match cli? {
-        (_, CliRun::Output(stdout)) => stdout,
+    let (cli, first) = candidates.iter().find_map(|cli| match run(cli, true) {
+        CliRun::NotFound => None,
+        outcome => Some((*cli, outcome)),
+    })?;
+    match first {
+        CliRun::Output(stdout) => Some(stdout),
         // A client too old to know `--peers` rejects it. Ask again for
         // the full status.
-        (cli, CliRun::Failed) => match tailscale_status_json(cli, false, deadline) {
-            CliRun::Output(stdout) => stdout,
-            _ => return None,
+        CliRun::Failed => match run(cli, false) {
+            CliRun::Output(stdout) => Some(stdout),
+            _ => None,
         },
-        _ => return None,
-    };
-    parse_tailscale_status(&stdout)
+        _ => None,
+    }
 }
 
 /// How one run of the Tailscale CLI ended.
@@ -248,19 +257,22 @@ pub fn lan_ipv4s() -> Vec<Ipv4Addr> {
 /// and LXD, CNI and Kubernetes overlays, VirtualBox, VMware, Parallels,
 /// and the macOS bridge that Internet Sharing and VM apps create.
 const VIRTUAL_INTERFACE_PREFIXES: &[&str] = &[
-    "docker", "br-", "veth", "virbr", "vnet", "podman", "cni", "flannel", "cali",
-    "weave", "kube", "lxcbr", "lxdbr", "vboxnet", "vmnet", "vmenet", "prl", "bridge",
+    "docker", "br-", "veth", "virbr", "vnet", "podman", "cni", "flannel", "cali", "weave", "kube",
+    "lxcbr", "lxdbr", "vboxnet", "vmnet", "vmenet", "prl", "bridge",
 ];
 
 /// Whether `name` is an interface no phone can reach the desktop through.
 pub fn is_virtual_interface(name: &str) -> bool {
     let name = name.to_lowercase();
-    VIRTUAL_INTERFACE_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+    VIRTUAL_INTERFACE_PREFIXES
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
 }
 
-/// Every way a phone can reach this desktop right now. The pairing QR
-/// and the TLS certificate's SANs are both built from this, so they
-/// cannot disagree.
+/// Every way a phone can reach this desktop right now, as advertised in
+/// the pairing QR. The TLS certificate keeps LAN names only: the phone
+/// pins the certificate by fingerprint, so a tailnet name in it would only
+/// tell anyone who opens a TLS connection which tailnet this machine is on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Advertised {
     /// `.local` mDNS name.
@@ -358,15 +370,26 @@ mod tests {
     #[test]
     fn lan_ipv4s_returns_only_rfc1918_addresses() {
         for ip in lan_ipv4s() {
-            assert!(ip.is_private(), "lan_ipv4s must only surface RFC 1918, got {ip}");
+            assert!(
+                ip.is_private(),
+                "lan_ipv4s must only surface RFC 1918, got {ip}"
+            );
         }
     }
 
     #[test]
     fn virtual_interfaces_are_recognised() {
         for name in [
-            "docker0", "br-7dbd7fe75f23", "veth1a2b3c", "virbr0", "podman0", "cni0",
-            "lxdbr0", "vboxnet0", "vmnet8", "bridge100",
+            "docker0",
+            "br-7dbd7fe75f23",
+            "veth1a2b3c",
+            "virbr0",
+            "podman0",
+            "cni0",
+            "lxdbr0",
+            "vboxnet0",
+            "vmnet8",
+            "bridge100",
         ] {
             assert!(is_virtual_interface(name), "{name} should be virtual");
         }
@@ -374,7 +397,16 @@ mod tests {
 
     #[test]
     fn physical_and_vpn_interfaces_are_kept() {
-        for name in ["enp0s6", "eth0", "wlan0", "wlp2s0", "en0", "en1", "tailscale0", "utun3"] {
+        for name in [
+            "enp0s6",
+            "eth0",
+            "wlan0",
+            "wlp2s0",
+            "en0",
+            "en1",
+            "tailscale0",
+            "utun3",
+        ] {
             assert!(!is_virtual_interface(name), "{name} should be kept");
         }
     }
@@ -388,7 +420,10 @@ mod tests {
             .map(|(_, ip)| ip)
             .collect();
         for ip in lan_ipv4s() {
-            assert!(!virtual_ips.contains(&IpAddr::V4(ip)), "{ip} is on a virtual interface");
+            assert!(
+                !virtual_ips.contains(&IpAddr::V4(ip)),
+                "{ip} is on a virtual interface"
+            );
         }
     }
 
@@ -405,7 +440,10 @@ mod tests {
     fn tailscale_status_gives_the_name_and_ipv4_addresses() {
         let ts = parse_tailscale_status(RUNNING_STATUS.as_bytes()).expect("running");
         assert_eq!(ts.magicdns.as_deref(), Some("desk.tail1234.ts.net"));
-        assert_eq!(ts.ipv4s, vec!["100.101.102.103".parse::<Ipv4Addr>().unwrap()]);
+        assert_eq!(
+            ts.ipv4s,
+            vec!["100.101.102.103".parse::<Ipv4Addr>().unwrap()]
+        );
     }
 
     #[test]
@@ -423,7 +461,11 @@ mod tests {
         let json = RUNNING_STATUS.replace("true", "false");
         let ts = parse_tailscale_status(json.as_bytes()).expect("running");
         assert_eq!(ts.magicdns, None);
-        assert_eq!(ts.ipv4s.len(), 1, "the address still works without MagicDNS");
+        assert_eq!(
+            ts.ipv4s.len(),
+            1,
+            "the address still works without MagicDNS"
+        );
     }
 
     #[test]
@@ -439,6 +481,47 @@ mod tests {
     fn probe_local_tailscale() {
         eprintln!("tailscale() = {:?}", tailscale());
         eprintln!("advertised() = {:?}", advertised());
+    }
+
+    #[test]
+    fn an_old_client_that_rejects_peers_is_asked_again_without_it() {
+        let mut calls = Vec::new();
+        let out = status_from_candidates(&["missing", "tailscale"], |cli, without_peers| {
+            calls.push((cli.to_string(), without_peers));
+            match (cli, without_peers) {
+                ("missing", _) => CliRun::NotFound,
+                (_, true) => CliRun::Failed,
+                (_, false) => CliRun::Output(b"{}".to_vec()),
+            }
+        });
+        assert_eq!(out, Some(b"{}".to_vec()));
+        assert_eq!(
+            calls,
+            vec![
+                ("missing".to_string(), true),
+                ("tailscale".to_string(), true),
+                ("tailscale".to_string(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hung_client_is_not_asked_again() {
+        let mut calls = 0;
+        let out = status_from_candidates(&["tailscale", "other"], |_, _| {
+            calls += 1;
+            CliRun::TimedOut
+        });
+        assert_eq!(out, None);
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn no_client_anywhere_is_none() {
+        assert_eq!(
+            status_from_candidates(&["a", "b"], |_, _| CliRun::NotFound),
+            None
+        );
     }
 
     #[test]
@@ -510,11 +593,10 @@ mod tests {
         // that must return `WouldBlock` immediately in non-blocking
         // mode.
         let port = 55531u16;
-        let (listener, _) =
-            bind_first_available("127.0.0.1", &[port]).expect("bind");
-        let err = listener.accept().expect_err(
-            "non-blocking accept on an idle listener must return WouldBlock",
-        );
+        let (listener, _) = bind_first_available("127.0.0.1", &[port]).expect("bind");
+        let err = listener
+            .accept()
+            .expect_err("non-blocking accept on an idle listener must return WouldBlock");
         assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
     }
 }

@@ -495,16 +495,6 @@ pub async fn list_projects() -> Result<serde_json::Value, String> {
     serde_json::from_str(&raw).map_err(|e| e.to_string())
 }
 
-/// The network endpoints the desktop is reachable at.
-///
-/// `port` is genuinely fixed: it is whichever of the port trio the server
-/// bound to, and it cannot change while the process lives. `port` is 0
-/// when the bind failed on every port in the trio.
-///
-/// `hostname` and `ips` are a startup snapshot and are **not** read
-/// directly. Use [`BoundNet::current`]: a machine that changes network
-/// keeps these stale, and a QR built from them advertises an address
-/// nothing answers on.
 /// The endpoints to put in a pairing QR, from [`BoundNet::current`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurrentNet {
@@ -515,6 +505,16 @@ pub struct CurrentNet {
     pub ips: Vec<String>,
 }
 
+/// The network endpoints the desktop is reachable at.
+///
+/// `port` is genuinely fixed: it is whichever of the port trio the server
+/// bound to, and it cannot change while the process lives. `port` is 0
+/// when the bind failed on every port in the trio.
+///
+/// `hostname` and `ips` are a startup snapshot and are **not** read
+/// directly. Use [`BoundNet::current`]: a machine that changes network
+/// keeps these stale, and a QR built from them advertises an address
+/// nothing answers on.
 #[derive(Debug, Clone)]
 pub struct BoundNet {
     pub hostname: Option<String>,
