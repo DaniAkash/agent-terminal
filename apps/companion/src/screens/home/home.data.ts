@@ -4,17 +4,22 @@ import { Alert } from 'react-native'
 import { $activeDevice, clearDevice } from '@/modules/stores/$devices'
 import { $removal, clearRemoval } from '@/modules/stores/$removal'
 import { $session } from '@/modules/stores/$session'
-import { autoConnect, disconnect } from '@/modules/wss/client'
+import {
+  autoConnect,
+  disconnect,
+  disconnectByUser,
+} from '@/modules/wss/client'
 import { useConnection } from '@/modules/wss/connection.hooks'
 
 /**
  * Home screen state, in the connection vocabulary:
  *
- * - `removed`: the desktop revoked this phone. Say so, offer to pair again.
+ * - `revoked`: the desktop revoked this phone. Say so, offer to pair again.
  * - `unpaired`: no DeviceRecord in secure-store; show the CTA.
  * - `connecting`: a cold start whose ladder is still working.
  * - `connected`: up, or briefly reconnecting (the header chip says which).
  * - `unreachable`: given up for now; the full screen with Retry now.
+ * - `disconnected`: the person chose Disconnect; offer Reconnect.
  */
 export function useHomeData() {
   const session = useStore($session)
@@ -24,13 +29,15 @@ export function useHomeData() {
   const record = device.record
 
   const kind:
-    | 'removed'
+    | 'revoked'
     | 'unpaired'
     | 'connecting'
     | 'connected'
-    | 'unreachable' = (() => {
-    if (removal) return 'removed'
+    | 'unreachable'
+    | 'disconnected' = (() => {
+    if (removal) return 'revoked'
     if (record === null) return 'unpaired'
+    if (connection.state === 'disconnected') return 'disconnected'
     if (connection.state === 'connected') return 'connected'
     if (connection.state === 'reconnecting') return 'connected'
     if (connection.state === 'unreachable') return 'unreachable'
@@ -46,8 +53,8 @@ export function useHomeData() {
     // Includes sleeping tabs (tabs defined in projects.json but not
     // currently spawned). Matches the desktop sidebar's "defined" count.
     tabCount: session.projects.reduce((n, p) => n + p.tabs.length, 0),
-    disconnect,
-    /** Kick the resolver ladder again from an "unreachable" state. */
+    disconnect: disconnectByUser,
+    /** Kick the resolver ladder again, from Unreachable or Disconnected. */
     retry: () => {
       if (record) void autoConnect(record)
     },

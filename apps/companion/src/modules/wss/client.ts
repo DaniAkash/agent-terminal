@@ -271,6 +271,12 @@ export function disconnect(): void {
   clearDesktopPushStatus()
 }
 
+/** The person chose Disconnect: tear down and stay down until they reconnect. */
+export function disconnectByUser(): void {
+  disconnect()
+  $session.setKey('status', 'stopped')
+}
+
 /**
  * Keep every registration but forget where its stream had got to.
  *

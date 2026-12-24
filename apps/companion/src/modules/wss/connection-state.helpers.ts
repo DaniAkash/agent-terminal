@@ -1,15 +1,17 @@
 import { type Route, routeLabel, routeOfHost } from './route.helpers'
 
 /**
- * The connection vocabulary of the Companion State Map. The desktop uses
- * the same five names, so a state reads the same on both screens.
+ * The connection vocabulary of the Companion State Map. Where the desktop
+ * names the same thing, the phone uses its word: it revokes a phone, so
+ * the phone says its access was revoked.
  */
 export type ConnectionState =
   | 'connecting'
   | 'connected'
   | 'reconnecting'
   | 'unreachable'
-  | 'removed'
+  | 'disconnected'
+  | 'revoked'
 
 /** How long a lost connection counts as Reconnecting before it is Unreachable. */
 export const RECONNECTING_MS = 30_000
@@ -20,7 +22,7 @@ export interface ConnectionInput {
   /** When the last working connection was lost; null if none was. */
   downSince: number | null
   /** The desktop revoked this phone (or no longer knows its token). */
-  removed: boolean
+  revoked: boolean
   now: number
 }
 
@@ -31,7 +33,8 @@ export interface ConnectionInput {
  * run is Connecting until the ladder gives up.
  */
 export function connectionState(input: ConnectionInput): ConnectionState {
-  if (input.removed) return 'removed'
+  if (input.revoked) return 'revoked'
+  if (input.status === 'stopped') return 'disconnected'
   if (input.status === 'connected') return 'connected'
   if (input.downSince !== null) {
     return input.now - input.downSince < RECONNECTING_MS
@@ -50,7 +53,8 @@ export const CONNECTION_TONE = {
   connected: 'ok',
   reconnecting: 'warn',
   unreachable: 'bad',
-  removed: 'bad',
+  disconnected: 'info',
+  revoked: 'bad',
 } as const satisfies Record<ConnectionState, string>
 
 export const CONNECTION_LABEL: Record<ConnectionState, string> = {
@@ -58,7 +62,8 @@ export const CONNECTION_LABEL: Record<ConnectionState, string> = {
   connected: 'Connected',
   reconnecting: 'Reconnecting',
   unreachable: 'Unreachable',
-  removed: 'Removed',
+  disconnected: 'Disconnected',
+  revoked: 'Revoked',
 }
 
 export interface ConnectionCopy {
@@ -84,7 +89,7 @@ export function connectionCopy(
         title: `Connecting to ${desk}`,
         body: route
           ? `Trying ${routeLabel(route)}, the route that worked last time.`
-          : 'Trying every route this desktop gave.',
+          : 'Trying every route the desktop gave.',
       }
     case 'connected':
       return {
@@ -99,19 +104,26 @@ export function connectionCopy(
             ? `Keystrokes are queued (${queued}).`
             : 'Keystrokes you type are queued.',
       }
+    // A live state, so present tense; a pairing attempt that ended says
+    // "Couldn't reach" instead.
     case 'unreachable':
       return { title: `Can't reach ${desk}`, body: unreachableHint(route) }
-    case 'removed':
+    case 'disconnected':
       return {
-        title: 'Removed on the desktop',
-        body: `This phone was removed from ${desk}'s paired devices. Its access has ended.`,
+        title: `Disconnected from ${desk}`,
+        body: 'Reconnect when you want to see its tabs again.',
+      }
+    case 'revoked':
+      return {
+        title: 'Access revoked on the desktop',
+        body: `${desk} revoked this phone's access. Scan its QR to pair again.`,
       }
   }
 }
 
 function unreachableHint(route: Route | null): string {
   if (route === 'tailscale') {
-    return 'This desktop is reached over Tailscale. Check that Tailscale is on on this phone; the app keeps retrying.'
+    return 'This desktop is reached over Tailscale. Check that Tailscale is connected on this phone; the app keeps retrying.'
   }
   if (route === 'wifi') {
     return 'This desktop is reached over Wi-Fi. Check that this phone is on the same Wi-Fi as the desktop; the app keeps retrying.'
@@ -150,7 +162,7 @@ export function connectionView(input: {
     state: connectionState({
       status: input.status,
       downSince: input.downSince,
-      removed: input.removal !== null,
+      revoked: input.removal !== null,
       now: input.now,
     }),
     route: input.route ?? (lastHost ? routeOfHost(lastHost) : null),

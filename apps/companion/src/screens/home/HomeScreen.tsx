@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ActionBar } from '@/components/ui/ActionBar'
-import { ConnectionStatus } from '@/components/ui/ConnectionStatus'
+import { ConnectionStatus } from '@/components/connection/ConnectionStatus'
 import { useHomeData } from './home.data'
 
 /**
@@ -18,7 +18,7 @@ const STUCK_CONNECTING_MS = 10_000
 export function HomeScreen() {
   const data = useHomeData()
   switch (data.kind) {
-    case 'removed':
+    case 'revoked':
       return (
         <ConnectionStatus
           size="screen"
@@ -38,6 +38,16 @@ export function HomeScreen() {
           size="screen"
           actions={[
             { label: 'Retry now', onPress: data.retry },
+            { label: 'Unpair this desktop', onPress: data.unpair },
+          ]}
+        />
+      )
+    case 'disconnected':
+      return (
+        <ConnectionStatus
+          size="screen"
+          actions={[
+            { label: 'Reconnect', onPress: data.retry },
             { label: 'Unpair this desktop', onPress: data.unpair },
           ]}
         />

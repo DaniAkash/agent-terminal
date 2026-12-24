@@ -4,6 +4,8 @@ import type { Route } from '@/modules/wss/route.helpers'
 
 type SessionStatus =
   | 'disconnected'
+  /** The person chose Disconnect; nothing reconnects until they ask. */
+  | 'stopped'
   | 'connecting'
   | 'connected'
   | 'auth_failed'

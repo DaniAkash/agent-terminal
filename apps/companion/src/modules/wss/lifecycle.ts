@@ -20,6 +20,7 @@ import {
   executeForegroundAction,
   executeNetInfoAction,
   type LifecycleDeps,
+  resumedDownSince,
   type SessionStatusHint,
   toAppStateStatus,
 } from './lifecycle.helpers'
@@ -103,6 +104,9 @@ function handleAppStateChange(next: AppStateStatus): void {
 async function handleForegroundResume(elapsedMs: number): Promise<void> {
   const record = $activeDevice.get().record
   const status = $session.get().status as SessionStatusHint
+  const downSince = $session.get().downSince
+  const restarted = resumedDownSince(downSince, status, Date.now())
+  if (restarted !== downSince) $session.setKey('downSince', restarted)
   const action = decideForegroundAction(elapsedMs, status, record !== null)
   console.log('[wss.lifecycle] resume action:', action, { elapsedMs, status })
   const outcome = await executeForegroundAction(action, record, deps)

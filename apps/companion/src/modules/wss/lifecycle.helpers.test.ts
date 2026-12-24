@@ -3,6 +3,7 @@ import {
   classifyAppStateTransition,
   classifyNetInfoChange,
   decideForegroundAction,
+  resumedDownSince,
   decideForegroundReattach,
   executeForegroundAction,
   executeNetInfoAction,
@@ -313,5 +314,23 @@ describe('toAppStateStatus', () => {
 
   test('an unrecognised state reads as unknown', () => {
     expect(toAppStateStatus('definitely-not-a-state')).toBe('unknown')
+  })
+})
+
+describe('a manual disconnect and the foreground', () => {
+  test('coming back to the app does not reconnect after Disconnect', () => {
+    expect(decideForegroundAction(60_000, 'stopped', true)).toBe('skip')
+    expect(decideForegroundAction(1_000, 'stopped', true)).toBe('skip')
+  })
+})
+
+describe('resumedDownSince', () => {
+  test('restarts the Reconnecting clock for a link still down on return', () => {
+    expect(resumedDownSince(1_000, 'unreachable', 500_000)).toBe(500_000)
+  })
+
+  test('leaves a working or never-dropped connection alone', () => {
+    expect(resumedDownSince(null, 'unreachable', 500_000)).toBeNull()
+    expect(resumedDownSince(1_000, 'connected', 500_000)).toBe(1_000)
   })
 })

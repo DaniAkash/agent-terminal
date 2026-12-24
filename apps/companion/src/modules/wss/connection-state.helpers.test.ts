@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  CONNECTION_LABEL,
   chipRoute,
   clock,
   connectionBanner,
@@ -10,7 +11,7 @@ import {
   RECONNECTING_MS,
 } from './connection-state.helpers'
 
-const base = { status: 'connecting', downSince: null, removed: false, now: 0 }
+const base = { status: 'connecting', downSince: null, revoked: false, now: 0 }
 
 describe('connectionState', () => {
   test('a cold start is Connecting until the ladder gives up', () => {
@@ -37,10 +38,10 @@ describe('connectionState', () => {
     )
   })
 
-  test('removed outranks everything', () => {
+  test('revoked outranks everything', () => {
     expect(
-      connectionState({ ...base, status: 'connected', removed: true }),
-    ).toBe('removed')
+      connectionState({ ...base, status: 'connected', revoked: true }),
+    ).toBe('revoked')
   })
 })
 
@@ -103,13 +104,13 @@ describe('connectionView', () => {
     expect(view.route).toBe('tailscale')
   })
 
-  test('removed names the desktop that removed the phone', () => {
+  test('revoked names the desktop that revoked the phone', () => {
     const view = connectionView({
       ...viewInput,
       removal: { desk: 'Desk' },
       record: null,
     })
-    expect(view.state).toBe('removed')
+    expect(view.state).toBe('revoked')
     expect(view.desk).toBe('Desk')
   })
 
@@ -181,4 +182,34 @@ test('the unreachable screen lists the last route and when it worked', () => {
   ])
   expect(clock(at)).toBe('18:33')
   expect(connectionDetails(connectionView(viewInput))).toEqual([])
+})
+
+describe('a disconnect the person chose', () => {
+  test('reads as Disconnected, not Connecting', () => {
+    expect(connectionState({ ...base, status: 'stopped' })).toBe('disconnected')
+    expect(connectionState({ ...base, status: 'disconnected' })).toBe(
+      'connecting',
+    )
+  })
+
+  test('a revoked phone stays revoked even after Disconnect', () => {
+    expect(
+      connectionState({ ...base, status: 'stopped', revoked: true }),
+    ).toBe('revoked')
+  })
+
+  test('says how to come back', () => {
+    expect(connectionCopy('disconnected', 'Studio', null).title).toBe(
+      'Disconnected from Studio',
+    )
+  })
+})
+
+describe('the words the desktop uses', () => {
+  test('names a revoked phone the way the desktop does', () => {
+    expect(CONNECTION_LABEL.revoked).toBe('Revoked')
+    expect(connectionCopy('revoked', 'Studio', null).title).toBe(
+      'Access revoked on the desktop',
+    )
+  })
 })
