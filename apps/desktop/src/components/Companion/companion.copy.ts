@@ -23,3 +23,53 @@ export function tailscaleBadgeCopy(host: string | null | undefined): {
 } {
   return { label: 'Reachable over Tailscale', host: host ?? null }
 }
+
+/** The approval prompt shown when a phone asks to pair. */
+export function approvalCopy(deviceName: string): {
+  title: string
+  description: string
+  codeLabel: string
+  olderPhones: string
+  approve: string
+  decline: string
+} {
+  return {
+    title: `${deviceName} wants to pair`,
+    description:
+      'Approve only if this code matches the one on your phone. If it does not, decline.',
+    codeLabel: 'Code',
+    olderPhones:
+      'Older versions of the phone app show no code. Approve those only if you just scanned this QR yourself.',
+    approve: 'Approve',
+    decline: 'Decline',
+  }
+}
+
+/** Time left before an unanswered request is refused. */
+export function approvalRemainingCopy(
+  seconds: number,
+  responding: boolean,
+): string {
+  return responding ? 'Finishing pairing…' : `${seconds}s left to answer`
+}
+
+/** Why a new code is showing after a request ended without pairing. */
+export function approvalNoticeCopy(reason: string): string | null {
+  switch (reason) {
+    case 'contested':
+      return 'Another device tried to use that code at the same moment, so neither was paired. Scan this new code.'
+    case 'declined':
+      return 'Request declined. This is a new code.'
+    case 'timeout':
+      return 'The request timed out. This is a new code.'
+    case 'gone':
+      return 'The phone stopped waiting. This is a new code.'
+    default:
+      return null
+  }
+}
+
+/** Shown when the desktop could not deliver the answer. */
+export function approvalErrorCopy(cause: unknown): string {
+  return `Couldn't answer the request: ${cause instanceof Error ? cause.message : String(cause)}`
+}

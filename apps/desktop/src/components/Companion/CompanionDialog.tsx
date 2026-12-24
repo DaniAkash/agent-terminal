@@ -16,11 +16,12 @@ import {
 import { $companion } from '@/modules/stores/$companion'
 import {
   $pairingApproval,
-  APPROVAL_TIMEOUT_MS,
+  $pairingNotice,
   type PendingPairingApproval,
-  respondPairingApproval,
 } from '@/modules/stores/$pairingApproval'
 import {
+  approvalCopy,
+  approvalRemainingCopy,
   revokeCopy,
   revokeErrorCopy,
   tailscaleBadgeCopy,
@@ -28,6 +29,7 @@ import {
 import {
   closeCompanionDialog,
   listenForPairingComplete,
+  respondPairingApproval,
   revokeDevice,
 } from './companion.data'
 import { addressLine, deviceLine, isCgnatIpv4 } from './companion.helpers'
@@ -44,6 +46,8 @@ import type { PairedDevice } from './companion.types'
 export function CompanionDialog() {
   const { open, payload, devices, error, loading } = useStore($companion)
   const pending = useStore($pairingApproval)
+  const notice = useStore($pairingNotice)
+  const approval = pending ? approvalCopy(pending.deviceName) : null
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -106,22 +110,22 @@ export function CompanionDialog() {
         <DialogContent className={DIALOG_WIDTH.wide}>
           <DialogHeader>
             <DialogTitle>
-              {pending
-                ? `${pending.deviceName} wants to pair`
-                : 'Pair a mobile device'}
+              {approval?.title ?? 'Pair a mobile device'}
             </DialogTitle>
             <DialogDescription>
-              {pending
-                ? 'Approve only if this is your phone and it shows the same fingerprint.'
-                : 'Open Agent Terminal on your phone and scan this code. Check that the fingerprint matches on both screens before you confirm.'}
+              {approval?.description ??
+                'Open Agent Terminal on your phone and scan this code. Check that the fingerprint matches on both screens before you confirm.'}
             </DialogDescription>
           </DialogHeader>
 
+          {notice && (
+            <p className="text-fg-2 text-label border-border/60 rounded-md border px-3 py-2">
+              {notice}
+            </p>
+          )}
+
           {pending ? (
-            <PendingApprovalView
-              pending={pending}
-              fingerprint={payload?.fingerprint}
-            />
+            <PendingApprovalView pending={pending} />
           ) : (
             <PairingSection payload={payload} error={error} loading={loading} />
           )}
@@ -171,22 +175,17 @@ export function CompanionDialog() {
   )
 }
 
-function PendingApprovalView({
-  pending,
-  fingerprint,
-}: {
-  pending: PendingPairingApproval
-  fingerprint: string | undefined
-}) {
+function PendingApprovalView({ pending }: { pending: PendingPairingApproval }) {
+  // A ticking clock is an external source; the countdown re-renders from it.
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(interval)
   }, [])
 
+  const copy = approvalCopy(pending.deviceName)
   const remainingMs = Math.max(0, pending.expiresAt - now)
-  const pct = Math.min(100, (remainingMs / APPROVAL_TIMEOUT_MS) * 100)
-  const remainingSec = Math.ceil(remainingMs / 1000)
+  const pct = Math.min(100, (remainingMs / pending.timeoutMs) * 100)
   const isTablet = /ipad|tablet/i.test(
     `${pending.platform} ${pending.model ?? ''}`,
   )
@@ -194,63 +193,63 @@ function PendingApprovalView({
   const address = addressLine(pending.peerIp)
 
   return (
-    <div className="border-primary/30 bg-primary/5 flex flex-col gap-4 rounded-lg border p-5">
-      {/* The identity the phone sent and the address it came from: the
-          same name, model and route the phone shows on its waiting
-          sheet, so the person approving can match the two. */}
-      <div className="border-border/60 flex items-start gap-3 rounded-md border p-3">
-        <div className="bg-primary/15 text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
-          <DeviceIcon className="size-5" />
+    <div className="flex flex-col gap-4">
+      <div className="border-border/60 flex flex-col items-center gap-1 rounded-md border px-4 py-3">
+        <span className="text-fg-3 text-caption">{copy.codeLabel}</span>
+        <span className="text-fg-1 text-display font-mono tracking-[0.2em]">
+          {pending.code}
+        </span>
+      </div>
+
+      <div className="flex items-start gap-3">
+        <div className="bg-selected text-fg-2 flex size-8 shrink-0 items-center justify-center rounded-md">
+          <DeviceIcon className="size-4" aria-hidden="true" />
         </div>
-        <div className="min-w-0 space-y-0.5 text-left">
-          <div className="text-foreground text-[14px] font-semibold">
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-fg-1 text-body truncate font-medium">
             {pending.deviceName}
           </div>
-          <div className="text-muted-foreground text-[12px]">
+          <div className="text-fg-3 text-caption truncate">
             {deviceLine(pending.platform, pending.model)}
           </div>
           {address && (
-            <div className="text-muted-foreground text-[12px]">{address}</div>
-          )}
-          {fingerprint && (
-            <div className="text-muted-foreground font-mono text-[11px] break-all">
-              Fingerprint {fingerprint}
-            </div>
+            <div className="text-fg-3 text-caption truncate">{address}</div>
           )}
         </div>
       </div>
 
-      <div className="w-full space-y-1.5">
-        <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
+      <p className="text-fg-3 text-caption">{copy.olderPhones}</p>
+
+      <div className="space-y-1.5">
+        <div className="bg-selected h-1 w-full overflow-hidden rounded-full">
           <div
-            className="bg-primary h-full transition-[width] duration-200 ease-linear"
+            className="bg-primary h-full transition-[width] duration-200 ease-linear motion-reduce:transition-none"
             style={{ width: `${pct}%` }}
           />
         </div>
-        <div className="text-muted-foreground text-[11px]">
-          {pending.responding
-            ? 'Completing handshake…'
-            : `${remainingSec} s left. The phone shows the same countdown.`}
+        <div className="text-fg-3 text-caption">
+          {approvalRemainingCopy(
+            Math.ceil(remainingMs / 1000),
+            pending.responding,
+          )}
         </div>
       </div>
 
-      <div className="flex w-full items-center justify-end gap-2.5">
+      <div className="flex items-center justify-end gap-2">
         <Button
-          variant="outline"
+          variant="secondary"
           disabled={pending.responding}
-          className="border-destructive/40 text-destructive hover:bg-destructive/10 gap-1.5"
           onClick={() => void respondPairingApproval(pending.requestId, false)}
         >
-          <X className="size-4" />
-          Decline
+          <X className="size-4" aria-hidden="true" />
+          {copy.decline}
         </Button>
         <Button
           disabled={pending.responding}
-          className="gap-1.5"
           onClick={() => void respondPairingApproval(pending.requestId, true)}
         >
-          <Check className="size-4" />
-          Approve
+          <Check className="size-4" aria-hidden="true" />
+          {copy.approve}
         </Button>
       </div>
     </div>

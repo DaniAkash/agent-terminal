@@ -1,7 +1,7 @@
 import { LucideProvider } from 'lucide-react'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { Toaster } from '@/components/ui/sonner'
+import { installPairingApprovalListener } from '@/components/Companion/companion.data'
 import { startAgentUsage } from '@/modules/agent-usage/store'
 import { IPC } from '@/modules/ipc/commands'
 import { startCwdPersist } from '@/modules/mods/cwd-persist'
@@ -12,7 +12,6 @@ import { syncNotificationsEnabledToBackend } from '@/modules/notifications/prefe
 import { restoreEagerTabs } from '@/modules/resume/restore'
 import { initHomeDir } from '@/modules/stores/$homeDir'
 import { initNavigation } from '@/modules/stores/$navigation'
-import { installPairingApprovalListener } from '@/modules/stores/$pairingApproval'
 import { $projects } from '@/modules/stores/$projects'
 import {
   projectsFromDisk,
@@ -72,8 +71,6 @@ async function bootstrap() {
   // moment the first WSS connection auth-succeeds.
   await installMobileOpsListener()
 
-  // Install the pairing approval listener so scanned devices trigger
-  // permission prompts both in the Companion dialog and via toast.
   installPairingApprovalListener()
 
   initNavigation()
@@ -110,7 +107,6 @@ async function bootstrap() {
     <React.StrictMode>
       <LucideProvider strokeWidth={1.5}>
         <WorkspaceLayout />
-        <Toaster position="bottom-right" richColors />
       </LucideProvider>
     </React.StrictMode>,
   )

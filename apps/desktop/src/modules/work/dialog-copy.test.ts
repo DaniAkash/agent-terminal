@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  approvalCopy,
+  approvalErrorCopy,
+  approvalNoticeCopy,
+  approvalRemainingCopy,
   revokeCopy,
   revokeErrorCopy,
+  tailscaleBadgeCopy,
 } from '@/components/Companion/companion.copy'
 import {
   updateAvailableCopy,
@@ -39,6 +44,14 @@ const lines: string[] = [
   interruptErrorCopy({ kind: 'quit' }, new Error('busy')),
   interruptErrorCopy({ kind: 'restart' }, 'busy'),
   revokeErrorCopy(new Error('offline')),
+  ...Object.values(approvalCopy('Pixel 9')),
+  approvalRemainingCopy(42, false),
+  approvalRemainingCopy(0, true),
+  ...['contested', 'declined', 'timeout', 'gone'].map(
+    (reason) => approvalNoticeCopy(reason) ?? '',
+  ),
+  approvalErrorCopy(new Error('offline')),
+  tailscaleBadgeCopy('desk.tail1234.ts.net').label,
   updatePillLabel({ kind: 'downloading', percent: 40 }),
   updatePillLabel({ kind: 'deferred', version: '0.9.0', staged: true }),
   updatePillLabel({ kind: 'deferred', version: '0.9.0', staged: false }),
@@ -65,5 +78,22 @@ describe('dialog copy', () => {
     expect(revokeErrorCopy(new Error('offline'))).toBe(
       "Couldn't revoke: offline",
     )
+  })
+})
+
+describe('pairing approval copy', () => {
+  test('asks the user to compare the code, not the fingerprint', () => {
+    const copy = approvalCopy('Pixel 9')
+    expect(copy.title).toBe('Pixel 9 wants to pair')
+    expect(copy.description).toContain('code')
+    expect(copy.description).not.toContain('fingerprint')
+  })
+
+  test('every ending that puts a new code on screen says why', () => {
+    for (const reason of ['contested', 'declined', 'timeout', 'gone']) {
+      expect(approvalNoticeCopy(reason)).not.toBeNull()
+    }
+    expect(approvalNoticeCopy('paired')).toBeNull()
+    expect(approvalNoticeCopy('canceled')).toBeNull()
   })
 })
