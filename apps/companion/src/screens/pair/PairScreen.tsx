@@ -12,13 +12,14 @@ import {
   ScanStage,
 } from './pair.components'
 import { completePairing } from './pair.data'
-import { parsePairingQr, shouldOfferPush } from './pair.helpers'
+import { pairingRefusal, parsePairingQr, shouldOfferPush } from './pair.helpers'
 import type { PairError, PairingQrPayload } from './pair.types'
 
 type PairStage =
   | { kind: 'scanning' }
   | { kind: 'confirm'; payload: PairingQrPayload }
-  | { kind: 'pairing'; payload: PairingQrPayload }
+  /** `code` arrives once the desktop asks its user to approve. */
+  | { kind: 'pairing'; payload: PairingQrPayload; code?: string }
   /** Offer push, now that the user has a desktop and the ask makes
    *  sense. Asking at boot gets denied, and Android never prompts a
    *  second time. */
@@ -64,7 +65,11 @@ export function PairScreen() {
   const startPairing = useCallback(async (payload: PairingQrPayload) => {
     setStage({ kind: 'pairing', payload })
     try {
-      await completePairing(payload)
+      await completePairing(payload, (code) =>
+        setStage((current) =>
+          current.kind === 'pairing' ? { ...current, code } : current,
+        ),
+      )
       setStage({ kind: shouldOfferPush($push.get()) ? 'notify' : 'done' })
     } catch (e) {
       setStage({ kind: 'error', error: mapPairErrorFromException(e) })
@@ -112,7 +117,10 @@ export function PairScreen() {
         />
       )}
       {stage.kind === 'pairing' && (
-        <PairingStage hint={stage.payload.device_hint} />
+        <PairingStage
+          hint={stage.payload.device_hint}
+          {...(stage.code === undefined ? {} : { code: stage.code })}
+        />
       )}
       {stage.kind === 'error' && (
         <ErrorStage
@@ -129,6 +137,10 @@ export function PairScreen() {
 
 function mapPairErrorFromException(e: unknown): PairError {
   const msg = e instanceof Error ? e.message : String(e)
+  const refusal = pairingRefusal(msg)
+  if (refusal === 'declined') return { kind: 'declined' }
+  if (refusal === 'contested') return { kind: 'contested' }
+  if (refusal) return { kind: 'not-approved' }
   if (msg.includes('mismatch')) return { kind: 'pairing-token-expired' }
   if (msg.includes('timeout')) return { kind: 'timeout' }
   return { kind: 'connection-failed', reason: msg }
