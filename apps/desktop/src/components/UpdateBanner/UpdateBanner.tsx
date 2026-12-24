@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { X } from 'lucide-react'
 import { FOCUS_RING } from '@/lib/focus-ring'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
 import { cn } from '@/lib/utils'
 import { $updater } from '@/modules/updater/$updater'
 
@@ -20,7 +21,7 @@ export function UpdateBanner() {
       role="status"
       aria-live="polite"
     >
-      <div className="min-w-0 flex-1 py-0.5">
+      <div className={cn('min-w-0 flex-1 py-0.5', SELECTABLE_TEXT)}>
         {state.kind === 'up-to-date' ? (
           <>You're up to date (v{state.currentVersion})</>
         ) : (

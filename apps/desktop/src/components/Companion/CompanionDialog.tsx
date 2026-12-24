@@ -13,6 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
+import { cn } from '@/lib/utils'
 import { $companion } from '@/modules/stores/$companion'
 import { revokeCopy, revokeErrorCopy } from './companion.copy'
 import {
@@ -158,7 +160,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
     return (
       <div className="border-destructive/40 bg-destructive/10 text-destructive text-label flex flex-col items-center gap-2 rounded-md border p-4 text-center">
         <XCircle size={20} aria-hidden="true" />
-        <span>{error}</span>
+        <span className={SELECTABLE_TEXT}>{error}</span>
       </div>
     )
   }
@@ -259,7 +261,12 @@ function Fingerprint({ value }: { value: string }) {
     blocks.push(pairs.slice(i, i + 4).join(':'))
   }
   return (
-    <output className="text-foreground/90 text-mono-label mx-auto block max-w-full font-mono tabular-nums">
+    <output
+      className={cn(
+        'text-foreground/90 text-mono-label mx-auto block max-w-full font-mono tabular-nums',
+        SELECTABLE_TEXT,
+      )}
+    >
       <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
         {blocks.map((block) => (
           <span key={block} className="whitespace-nowrap">

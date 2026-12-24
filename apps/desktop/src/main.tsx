@@ -9,6 +9,7 @@ import { startResumePersist } from '@/modules/mods/resume-persist'
 import { startNotificationsBridge } from '@/modules/notifications/notificationsBridge'
 import { syncNotificationsEnabledToBackend } from '@/modules/notifications/preferences'
 import { restoreEagerTabs } from '@/modules/resume/restore'
+import { installSelectAllGuard } from '@/modules/select-all/select-all-guard'
 import { initHomeDir } from '@/modules/stores/$homeDir'
 import { initNavigation } from '@/modules/stores/$navigation'
 import { $projects } from '@/modules/stores/$projects'
@@ -37,10 +38,12 @@ import '@/components/AgentUsage/agent-usage.css'
 const preventBrowserContextMenu = (event: MouseEvent) => event.preventDefault()
 document.addEventListener('contextmenu', preventBrowserContextMenu)
 const uninstallWindowDrag = installWindowDrag()
+const uninstallSelectAllGuard = installSelectAllGuard()
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     document.removeEventListener('contextmenu', preventBrowserContextMenu)
     uninstallWindowDrag()
+    uninstallSelectAllGuard()
   })
 }
 
