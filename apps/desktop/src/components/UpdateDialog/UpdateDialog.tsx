@@ -2,6 +2,8 @@ import { useStore } from '@nanostores/react'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { Download, RotateCw } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
+import { cn } from '@/lib/utils'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $updater, deferUpdate } from '@/modules/updater/$updater'
@@ -56,7 +58,12 @@ export function UpdateDialog() {
         onConfirm={() => void installUpdate()}
       >
         {notes && (
-          <p className="border-border bg-card/40 text-muted-foreground text-label rounded-md border px-2.5 py-2 whitespace-pre-line">
+          <p
+            className={cn(
+              'border-border bg-card/40 text-muted-foreground text-label rounded-md border px-2.5 py-2 whitespace-pre-line',
+              SELECTABLE_TEXT,
+            )}
+          >
             {notes}
           </p>
         )}

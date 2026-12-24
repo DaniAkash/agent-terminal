@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { FOCUS_RING } from '@/lib/focus-ring'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
 import { cn } from '@/lib/utils'
 import {
   $agentUsage,
@@ -80,7 +81,10 @@ export function AgentUsageDialog({
         {problem && (
           <div
             role="alert"
-            className="border-border/60 bg-muted/50 text-destructive text-label shrink-0 border-b px-5 py-3 leading-relaxed"
+            className={cn(
+              'border-border/60 bg-muted/50 text-destructive text-label shrink-0 border-b px-5 py-3 leading-relaxed',
+              SELECTABLE_TEXT,
+            )}
           >
             {problem}
             {!snapshot && (

@@ -388,6 +388,22 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-ui);
+    /* A desktop window, not a page: nothing selects, drags or shows the text
+       cursor unless it opts in. */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    cursor: default;
+  }
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+  }
+  img {
+    -webkit-user-drag: none;
   }
 }
 
@@ -402,4 +418,9 @@
 .wterm {
   overflow-y: auto;
   scrollbar-gutter: stable;
+  /* wterm selects with the page's own selection, so the app-wide
+     user-select: none would otherwise reach every terminal row. */
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
