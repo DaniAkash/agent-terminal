@@ -93,7 +93,7 @@ export function tabClosedOnDesktop(input: {
 }
 
 /**
- * The tabs still open on the desktop, the closed tab's own workspace
+ * The tabs still open on the desktop, the closed tab's own project
  * first, in the order the tree lists them.
  */
 export function remainingTabs(

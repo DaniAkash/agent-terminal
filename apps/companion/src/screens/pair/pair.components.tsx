@@ -246,7 +246,7 @@ export function ReachingSheet({
         Reaching {desk}
       </Text>
       <Text className="text-muted-foreground text-center text-sm">
-        Trying every route in the QR.
+        Trying every route the desktop gave.
       </Text>
       <Tries tries={tries} />
       <Text className="text-muted-foreground font-mono text-xs">

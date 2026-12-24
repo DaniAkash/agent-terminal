@@ -28,7 +28,7 @@ const projects = [
 ] as unknown as ProjectSummary[]
 
 describe('activeTabInfo', () => {
-  test('reads the name, workspace and state off the tree', () => {
+  test('reads the name, project and state off the tree', () => {
     const info = activeTabInfo(projects, 'p1', 'p1:claude', NOW)
     expect(info.label).toBe('claude')
     expect(info.projectName).toBe('browseros')
@@ -49,7 +49,7 @@ describe('activeTabInfo', () => {
     )
   })
 
-  test('leaves the workspace blank rather than inventing one', () => {
+  test('leaves the project blank rather than inventing one', () => {
     expect(activeTabInfo(projects, 'p9', 'p9:x', NOW).projectName).toBe('')
   })
 
@@ -116,7 +116,7 @@ describe('remainingTabs', () => {
     },
   ] as unknown as ProjectSummary[]
 
-  test('lists the closed tab’s workspace first, without the closed tab', () => {
+  test('lists the closed tab’s project first, without the closed tab', () => {
     expect(remainingTabs(tree, 'p1', 'p1:home')).toEqual([
       {
         projectId: 'p1',
