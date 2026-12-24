@@ -14,7 +14,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { $companion } from '@/modules/stores/$companion'
-import { revokeCopy, revokeErrorCopy } from './companion.copy'
+import {
+  revokeCopy,
+  revokeErrorCopy,
+  tailscaleBadgeCopy,
+} from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
@@ -173,6 +177,7 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
   const qrValue = JSON.stringify(payload)
   const isTailscaleActive =
     Boolean(payload.tailscale_host) || payload.ips.some(isCgnatIpv4)
+  const badge = tailscaleBadgeCopy(payload.tailscale_host)
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -180,13 +185,11 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
       {isTailscaleActive && (
-        <div className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-          <span className="size-1.5 rounded-full bg-emerald-500" />
-          <span>Tailscale mesh active</span>
-          {payload.tailscale_host && (
-            <span className="text-muted-foreground text-[10px]">
-              ({payload.tailscale_host})
-            </span>
+        <div className="bg-status-running/10 text-status-running-text text-caption flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium">
+          <span className="bg-status-running size-1.5 rounded-full" />
+          <span>{badge.label}</span>
+          {badge.host && (
+            <span className="text-fg-3 font-normal">{badge.host}</span>
           )}
         </div>
       )}
