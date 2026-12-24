@@ -1,3 +1,4 @@
+import type { PinnedWebSocket } from '../../../modules/pinned-websocket'
 import {
   CanceledError,
   type PairingRefusal,
@@ -14,13 +15,10 @@ import {
  */
 
 /** The part of a pinned socket the handshake uses. */
-export interface PairingSocket {
-  send(text: string): void
-  close(): void
-  onmessage: ((event: { data: string }) => void) | null
-  onclose: ((event: { code: number; reason: string }) => void) | null
-  onerror: ((event: { message: string }) => void) | null
-}
+export type PairingSocket = Pick<
+  PinnedWebSocket,
+  'send' | 'close' | 'onmessage' | 'onclose' | 'onerror'
+>
 
 /** How a pairing attempt ended without a paired device. */
 export type PairFailure =
