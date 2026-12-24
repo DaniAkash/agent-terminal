@@ -397,7 +397,7 @@ pub async fn run_with_listener(
          Token in the companion-dev.json config file"
     );
 
-    tokio::spawn(sweep_mobile_presence(Arc::clone(&state)));
+    let _sweeper = spawn_presence_sweeper(&state);
     let app = Router::new()
         .route("/stream", get(handle_stream_upgrade))
         .with_state(state);
@@ -446,7 +446,7 @@ pub async fn run_with_tls_from_listener(
         "[wss] listening on wss://{addr} — LAN-exposed with self-signed \
          TLS. Fingerprint reachable via get_tls_fingerprint Tauri command"
     );
-    tokio::spawn(sweep_mobile_presence(Arc::clone(&state)));
+    let _sweeper = spawn_presence_sweeper(&state);
     let app = Router::new()
         .route("/stream", get(handle_stream_upgrade))
         .with_state(state);
@@ -1192,8 +1192,11 @@ async fn dispatch_client_frame(
         ClientFrame::Unsubscribe { tab_id } => {
             if let Some(sub) = subscriptions.remove(&tab_id) {
                 state.hub.unsubscribe(&sub.stream, sub.id);
+                emit_mobile_subscriptions(
+                    state,
+                    state.mobile_tab_subs.leave(&sub.stream, connection_id),
+                );
             }
-            state.mobile_tab_subs.leave(&tab_id, connection_id);
         }
 
         ClientFrame::Write { tab_id, data } => {
@@ -1413,12 +1416,15 @@ async fn read_frame_live(
     }
 }
 
-/// How often the server pings a connected phone.
-const LIVENESS_PING_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+/// How often the server pings a connected phone. The phone already sends
+/// its own ping every 15s, which counts as traffic; this one only covers a
+/// phone whose app is backgrounded and has stopped sending, and is kept
+/// slow because every ping wakes the phone's radio.
+const LIVENESS_PING_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Silence after which a phone that answers pings counts as gone. Three
-/// missed pings: enough slack for a slow mobile link.
-const LIVENESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Silence after which a phone that answers pings counts as gone: two
+/// missed pings plus slack for a slow mobile link.
+const LIVENESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// Bound one send to the peer by [`LIVENESS_TIMEOUT`]. None when it ran
 /// out.
@@ -1593,7 +1599,7 @@ impl MobileTabSubscriptions {
         });
 
         info.status = MobilePresenceStatus::Online;
-        info.last_active_at = crate::usage::now();
+        info.last_active_at = crate::pairing::now_unix();
         let previous = map
             .entry(tab_id.to_string())
             .or_default()
@@ -1602,17 +1608,36 @@ impl MobileTabSubscriptions {
         changed.then(|| Self::to_snapshot(&map))
     }
 
-    /// The phone left `tab_id` but stays connected. Nothing visible
-    /// changes yet: it turns Idle in [`Self::sweep_idle`] if it opens no
-    /// other tab within [`MOBILE_IDLE_AFTER`].
-    pub fn leave(&self, tab_id: &str, conn_id: u64) {
-        self.leave_at(tab_id, conn_id, std::time::Instant::now());
+    /// The phone left `tab_id` but stays connected. If it already has
+    /// another tab open, it is simply gone from this one. Otherwise nothing
+    /// visible changes yet: it turns Idle in [`Self::sweep_idle`] if it
+    /// opens no other tab within [`MOBILE_IDLE_AFTER`].
+    pub fn leave(&self, tab_id: &str, conn_id: u64) -> Option<MobileTabsSnapshot> {
+        self.leave_at(tab_id, conn_id, std::time::Instant::now())
     }
 
-    fn leave_at(&self, tab_id: &str, conn_id: u64, now: std::time::Instant) {
-        if let Some(sub) = self.lock().get_mut(tab_id).and_then(|c| c.get_mut(&conn_id)) {
+    fn leave_at(
+        &self,
+        tab_id: &str,
+        conn_id: u64,
+        now: std::time::Instant,
+    ) -> Option<MobileTabsSnapshot> {
+        let mut map = self.lock();
+        let open_elsewhere = map.iter().any(|(other, conns)| {
+            other != tab_id && conns.get(&conn_id).is_some_and(|sub| sub.left_at.is_none())
+        });
+        let conns = map.get_mut(tab_id)?;
+        if open_elsewhere {
+            conns.remove(&conn_id)?;
+            if conns.is_empty() {
+                map.remove(tab_id);
+            }
+            return Some(Self::to_snapshot(&map));
+        }
+        if let Some(sub) = conns.get_mut(&conn_id) {
             sub.left_at.get_or_insert(now);
         }
+        None
     }
 
     /// Mark as Idle every phone that left its tab [`MOBILE_IDLE_AFTER`]
@@ -1626,7 +1651,7 @@ impl MobileTabSubscriptions {
                 .is_some_and(|left| now.saturating_duration_since(left) >= MOBILE_IDLE_AFTER);
             if overdue && sub.info.status == MobilePresenceStatus::Online {
                 sub.info.status = MobilePresenceStatus::Idle;
-                sub.info.last_active_at = crate::usage::now();
+                sub.info.last_active_at = crate::pairing::now_unix();
                 changed = true;
             }
         }
@@ -1679,7 +1704,8 @@ pub const MOBILE_SUBSCRIPTIONS_EVENT: &str = "wss:mobile_subscriptions";
 pub const MOBILE_SUBSCRIPTIONS_PRUNED_EVENT: &str = "wss:mobile_subscriptions_pruned";
 
 /// Turn phones Idle once they have been off every terminal for
-/// [`MOBILE_IDLE_AFTER`]. Runs for as long as the server does.
+/// [`MOBILE_IDLE_AFTER`]. Spawned through [`spawn_presence_sweeper`], so it
+/// stops with the server that started it.
 async fn sweep_mobile_presence(state: Arc<ServerState>) {
     let mut tick = tokio::time::interval(MOBILE_IDLE_SWEEP_EVERY);
     loop {
@@ -1687,6 +1713,21 @@ async fn sweep_mobile_presence(state: Arc<ServerState>) {
         let idle = state.mobile_tab_subs.sweep_idle(std::time::Instant::now());
         emit_mobile_subscriptions(&state, idle);
     }
+}
+
+/// Aborts the presence sweeper when the server function that spawned it
+/// returns, so a server that stops (or a test that drops one) leaves no
+/// task ticking behind it.
+struct SweeperGuard(tokio::task::JoinHandle<()>);
+
+impl Drop for SweeperGuard {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn spawn_presence_sweeper(state: &Arc<ServerState>) -> SweeperGuard {
+    SweeperGuard(tokio::spawn(sweep_mobile_presence(Arc::clone(state))))
 }
 
 /// Tell the desktop UI about a presence change. `None` means the registry
@@ -1869,7 +1910,7 @@ mod mobile_subs_tests {
             model: Some("iPhone 16".to_string()),
             peer_ip: Some("100.101.102.103".to_string()),
             status: MobilePresenceStatus::Online,
-            last_active_at: crate::usage::now(),
+            last_active_at: crate::pairing::now_unix(),
         }
     }
 
@@ -1912,16 +1953,17 @@ mod mobile_subs_tests {
     }
 
     #[test]
-    fn reopening_a_tab_that_is_already_online_still_drops_the_tab_left_behind() {
+    fn leaving_a_tab_while_still_online_elsewhere_tells_the_ui_at_once() {
         let subs = MobileTabSubscriptions::new();
         let now = std::time::Instant::now();
         subs.add("p1:t1", dev(1, "Phone"));
         subs.add("p1:t2", dev(1, "Phone"));
-        subs.leave_at("p1:t2", 1, now);
 
-        // t1 is unchanged, but t2 went away, and the UI must hear of it.
-        let snap = subs.add("p1:t1", dev(1, "Phone")).expect("t2 dropped");
+        // t2 goes away as soon as the phone leaves it, and the UI hears of
+        // it then, not when the phone next opens a tab.
+        let snap = subs.leave_at("p1:t2", 1, now).expect("t2 dropped");
         assert!(!snap.contains_key("p1:t2"));
+        assert_eq!(subs.add("p1:t1", dev(1, "Phone")), None);
     }
 
     #[test]
@@ -1980,6 +2022,54 @@ mod mobile_subs_tests {
         // Any traffic counts, not only pongs.
         answered.heard(false, long_after);
         assert!(!answered.is_dead(long_after + LIVENESS_TIMEOUT / 2));
+    }
+
+    #[test]
+    fn leaving_a_tab_while_another_is_open_drops_it_at_once() {
+        let subs = MobileTabSubscriptions::new();
+        let now = std::time::Instant::now();
+        subs.add("p1:t1", dev(1, "Phone"));
+        subs.add("p1:t2", dev(1, "Phone"));
+        let after = subs.leave_at("p1:t1", 1, now).expect("dropped from t1");
+        assert!(!after.contains_key("p1:t1"));
+        assert_eq!(status_on(&after, "p1:t2"), vec![MobilePresenceStatus::Online]);
+        // Nothing is left on t1 to turn Idle later.
+        assert_eq!(subs.sweep_idle(now + MOBILE_IDLE_AFTER * 2), None);
+    }
+
+    #[test]
+    fn leaving_the_only_open_tab_waits_before_showing_idle() {
+        let subs = MobileTabSubscriptions::new();
+        let now = std::time::Instant::now();
+        subs.add("p1:t1", dev(1, "Phone"));
+        assert_eq!(subs.leave_at("p1:t1", 1, now), None);
+        assert_eq!(status_on(&subs.snapshot(), "p1:t1"), vec![MobilePresenceStatus::Online]);
+    }
+
+    #[test]
+    fn presence_on_a_moved_tab_is_cleared_when_that_tab_closes() {
+        // `shell` moved from `a` to `b` as `shell-1a2b`; its terminal still
+        // runs under `a:shell`. The phone subscribes with the id it sees and
+        // presence is recorded under the terminal key, the key `close_tab`
+        // and the hub use.
+        let payload = serde_json::json!([
+            { "id": "a", "name": "Aye", "tabs": [] },
+            { "id": "b", "name": "Bee", "tabs": [
+                { "id": "shell-1a2b", "label": "shell", "cmd": "", "runtimeKey": "a:shell" }
+            ] }
+        ]);
+        let stored: Vec<crate::projects_cache::StoredProject> =
+            serde_json::from_value(payload).unwrap();
+        let cache = crate::projects_cache::ProjectsCache::new();
+        cache.set(stored.into_iter().map(Into::into).collect());
+
+        let subs = MobileTabSubscriptions::new();
+        let stream = cache.stream_key_for("b:shell-1a2b");
+        subs.add(&stream, dev(1, "Phone"));
+        assert!(subs.snapshot().contains_key("a:shell"));
+
+        let after = subs.remove_tab("a:shell").expect("phone was on it");
+        assert!(after.is_empty());
     }
 
     #[test]
