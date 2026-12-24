@@ -4,7 +4,13 @@ use crate::pairing::{PairedDevice, PairedTokens, PairingWindow};
 use crate::projects_cache::{ProjectsCache, StoredProject};
 use crate::protocol::ServerFrame;
 use crate::wss_server::{MobileOpInboxes, PairedConnMap};
-use crate::pty_manager::{spawn_pty, try_reattach, PtyDataPayload, PtyMap, ReattachResult};
+use crate::agents::restore::{self, TabRecord};
+use crate::agents::rules::{self, RuleSet};
+use crate::pty_manager::{
+    resolved_shell, spawn_pty, spawn_pty_if_absent, try_reattach, PtyDataPayload, PtyMap,
+    ReattachResult,
+};
+use crate::spawn_cwd::resolve_spawn_cwd;
 use crate::stream_hub::{StreamHub, Viewport};
 use serde::Serialize;
 use std::io::Write;
@@ -20,8 +26,58 @@ pub async fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// What opening a tab did.
+///
+/// `resume_refused` is the stated reason a tab that had a record came back as
+/// a plain shell. A resume that silently does not happen reads as a bug in
+/// the resume, so the reason travels back to the surface that asked for it
+/// rather than only to the log.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedTab {
+    /// True when a new PTY was spawned, false when an existing one was
+    /// reattached and has already been written into the channel.
+    pub spawned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_refused: Option<String>,
+    /// What was wrong with the rules file, for a tab that asked to come back
+    /// while some of it was being ignored. Shown in the pane, where the
+    /// person who wrote the rule is looking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resume_warning: Option<String>,
+}
+
+/// What a tab comes back as, and the reason it does not, for a tab whose
+/// records the caller passed. `None` records means nothing was asked for,
+/// which is not a refusal and says nothing to anyone.
+fn plan_resume(
+    tab_id: &str,
+    shell: Option<&str>,
+    records: Option<Vec<TabRecord>>,
+    rules: &RuleSet,
+) -> (Option<restore::Restore>, Option<String>) {
+    let Some(records) = records else {
+        return (None, None);
+    };
+    match restore::plan(tab_id, &records, &resolved_shell(shell), rules) {
+        Ok(restore) => (Some(restore), None),
+        Err(refusal) => (None, Some(refusal.reason())),
+    }
+}
+
+/// The rules file's errors, for a tab that asked to come back.
+fn rules_warning(asked: bool, rules: &RuleSet) -> Option<String> {
+    (asked && !rules.errors.is_empty()).then(|| rules.errors.join("; "))
+}
+
 // Tauri commands take their managed state + frontend args by position.
 // Bundling into a struct would lose the ergonomic state injection.
+//
+// `resume_records` holds every record in this tab's project, this tab's
+// included, and is sent only when the tab is allowed to come back as what it
+// was running. Absent means a plain shell was asked for, whether because the
+// tab has no record, because the setting says not to, or because this record
+// has already been tried once.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn open_tab(
@@ -32,11 +88,13 @@ pub async fn open_tab(
     projects_cache: State<'_, Arc<ProjectsCache>>,
     tab_id: String,
     cwd: Option<String>,
+    project_path: Option<String>,
     shell: Option<String>,
+    resume_records: Option<Vec<TabRecord>>,
     on_data: Channel<PtyDataPayload>,
-) -> Result<bool, String> {
-    // Returns true  → new PTY spawned; frontend waits for the initial prompt.
-    // Returns false → existing PTY (live or just reattached); the screen it
+) -> Result<OpenedTab, String> {
+    // spawned true  → new PTY spawned; frontend waits for the initial prompt.
+    // spawned false → existing PTY (live or just reattached); the screen it
     //                 was showing has already been written into the channel.
     //
     // Three cases handled before falling through to spawn_pty:
@@ -93,13 +151,34 @@ pub async fn open_tab(
             // for any future consumers that want to react to reconnects without
             // rendering text (e.g. status bar state, telemetry).
             app.emit("pty:reconnected", serde_json::json!({ "tabId": &tab_id })).ok();
-            return Ok(false);
+            // The program the record describes is the one already running in
+            // the PTY that was just reattached, so there is nothing to
+            // restore and nothing to refuse.
+            return Ok(OpenedTab { spawned: false, resume_refused: None, resume_warning: None });
         }
         Ok(ReattachResult::Expired) | Ok(ReattachResult::NotFound) => {
             // Fall through to fresh spawn below.
         }
         Err(e) => return Err(e),
     }
+
+    let rules = rules::current().await;
+    let resume_warning = rules_warning(resume_records.is_some(), &rules);
+    let (restore, resume_refused) =
+        plan_resume(&tab_id, shell.as_deref(), resume_records, &rules);
+    // A restored program starts where it was recorded, which `plan` has
+    // already checked is still there: for an agent whose session store is
+    // named after its directory, coming back anywhere else is the wrong
+    // conversation rather than the right one in the wrong place.
+    //
+    // A shell may start anywhere that resolves. The renderer sends where the
+    // tab last was and the project it belongs to as two separate candidates
+    // rather than one resolved path, because only this side can tell whether
+    // either still exists.
+    let spawn_cwd = match &restore {
+        Some(restore) => Some(restore.cwd.clone()),
+        None => resolve_spawn_cwd(&[cwd.as_deref(), project_path.as_deref()]),
+    };
 
     spawn_pty(
         app,
@@ -109,14 +188,68 @@ pub async fn open_tab(
         Arc::clone(&hub),
         Some(Arc::clone(&projects_cache)),
         tab_id,
-        cwd,
+        spawn_cwd,
         shell,
+        restore.map(|restore| restore.program),
         Some(on_data),
     )?;
     // Notify any WSS subscribers that the tab inventory changed so
     // they push a fresh Projects frame to their mobile clients.
     projects_cache.notify_spawn_change();
-    Ok(true)
+    Ok(OpenedTab { spawned: true, resume_refused, resume_warning })
+}
+
+/// Bring a tab back without waiting for it to be opened.
+///
+/// The lazy path is the one a tab normally comes back on, because a pane is
+/// mounted the first time a tab is visited anyway. A tab the user marked for
+/// it comes back at launch instead, for the program whose whole job is to
+/// hold a port open: waiting to be noticed means the port stays down.
+///
+/// No channel, so nothing is rendered here. The PTY runs headless until the
+/// tab is opened, and `open_tab` then reattaches to it and writes out the
+/// screen it has been drawing, which is the path a sleeping tab woken by a
+/// phone already takes.
+///
+/// Returns the stated reason when the record is refused, and nothing when the
+/// program started. A refusal spawns nothing at all: the tab stays as it was
+/// and comes back as a plain shell when it is opened, which is where the
+/// reason can be read.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn resume_tab(
+    app: AppHandle,
+    pty_map: State<'_, PtyMap>,
+    mod_engine: State<'_, ModEngine>,
+    hub: State<'_, Arc<StreamHub>>,
+    projects_cache: State<'_, Arc<ProjectsCache>>,
+    tab_id: String,
+    shell: Option<String>,
+    resume_records: Vec<TabRecord>,
+) -> Result<Option<String>, String> {
+    let rules = rules::current().await;
+    let (restore, resume_refused) =
+        plan_resume(&tab_id, shell.as_deref(), Some(resume_records), &rules);
+    let Some(restore) = restore else {
+        return Ok(resume_refused);
+    };
+    let spawn_cwd = Some(restore.cwd);
+    let spawned = spawn_pty_if_absent(
+        app,
+        &pty_map,
+        mod_engine.handle(),
+        mod_engine.cwd_table(),
+        Arc::clone(&hub),
+        Some(Arc::clone(&projects_cache)),
+        tab_id,
+        spawn_cwd,
+        shell,
+        Some(restore.program),
+    )?;
+    if spawned {
+        projects_cache.notify_spawn_change();
+    }
+    Ok(None)
 }
 
 #[tauri::command]
@@ -201,7 +334,11 @@ pub async fn close_tab(
 static PROJECTS_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tauri::command]
-pub async fn save_projects(projects: serde_json::Value) -> Result<(), String> {
+pub async fn save_projects(mut projects: serde_json::Value) -> Result<(), String> {
+    // The one gate between a record and the disk. A command line, and any
+    // kept variable, is written only for a program a recipe or a rule trusts,
+    // whatever the renderer sent.
+    rules::current().await.redact_projects(&mut projects);
     let path = projects_config_path()?;
     let parent = path.parent().unwrap().to_owned();
     let json = serde_json::to_string_pretty(&projects).map_err(|e| e.to_string())?;
@@ -214,9 +351,28 @@ pub async fn save_projects(projects: serde_json::Value) -> Result<(), String> {
 /// target. Rename is atomic, so a reader (including the next cold start)
 /// sees either the whole old file or the whole new one, never a half
 /// written or over-long one.
+///
+/// The file is readable by its owner only, and is made so before anything is
+/// written to it: it holds the command lines and kept variables of programs
+/// that may be started again, which are as sensitive as a shell startup file.
 async fn write_file_atomically(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
     let tmp = path.with_extension("json.tmp");
-    tokio::fs::write(&tmp, bytes).await.map_err(|e| e.to_string())?;
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&tmp).await.map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    file.write_all(bytes).await.map_err(|e| e.to_string())?;
+    file.flush().await.map_err(|e| e.to_string())?;
+    drop(file);
     match tokio::fs::rename(&tmp, path).await {
         Ok(()) => Ok(()),
         Err(e) => {
@@ -463,7 +619,11 @@ pub async fn open_pairing_window(
     fingerprint: State<'_, TlsFingerprint>,
     net: State<'_, BoundNet>,
     window: State<'_, Arc<PairingWindow>>,
+    paired: State<'_, Arc<PairedTokens>>,
 ) -> Result<PairingQrPayload, String> {
+    // Opening the dialog is the first need for someone who has never
+    // paired, so the Keychain read starts here, in the background.
+    paired.inner().begin_load();
     if net.port == 0 {
         return Err("WSS bind failed at startup; restart the desktop".into());
     }
@@ -538,6 +698,7 @@ pub async fn get_pairing_qr_payload(
 pub async fn list_paired_devices(
     paired: State<'_, Arc<PairedTokens>>,
 ) -> Result<Vec<PairedDevice>, String> {
+    paired.inner().ensure_loaded().await;
     Ok(paired.list())
 }
 
@@ -553,6 +714,7 @@ pub async fn revoke_paired_device(
     conns: State<'_, Arc<PairedConnMap>>,
     device_id: String,
 ) -> Result<usize, String> {
+    paired.inner().ensure_loaded().await;
     let removed = paired
         .revoke(&device_id)
         .map_err(|e| format!("revoke failed: {e}"))?;
@@ -635,6 +797,25 @@ mod tests {
         let (hostname, ips) = snapshot().resolve(None, vec!["192.168.1.42".into()]);
         assert_eq!(hostname.as_deref(), Some("old-host.local"));
         assert_eq!(ips, vec!["192.168.1.42".to_string()]);
+    }
+
+    /// Records hold command lines and kept variables, so another user on
+    /// the machine must not be able to read them, even when an earlier
+    /// version of the file, or a stale temp file, was readable.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn projects_are_readable_by_their_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("projects.json");
+        std::fs::write(&path, b"[]").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let stale = path.with_extension("json.tmp");
+        std::fs::write(&stale, b"old").unwrap();
+        std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o666)).unwrap();
+        write_file_atomically(&path, b"[]").await.expect("write");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
     }
 
     #[tokio::test]

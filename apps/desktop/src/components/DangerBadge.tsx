@@ -1,9 +1,4 @@
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { Hint } from '@/components/Hint'
 
 /**
  * 🤘 badge shown when an agent tab is running with full permissions.
@@ -11,28 +6,19 @@ import {
  * - claude-code: --dangerously-skip-permissions
  * - codex:       --yolo
  *
- * The badge and tooltip are the same regardless of which flag triggered it.
- *
- * Uses the shadcn Tooltip (base-ui under the hood) so the hover hint matches
- * the rest of the app's tooltips — consistent styling and timing — instead of
- * the OS-default native `title` attribute.
+ * The badge and hint are the same regardless of which flag triggered it.
  */
-export function DangerBadge({ size = 12 }: { size?: number }) {
+export function DangerBadge() {
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <span
-              className="inline-flex shrink-0 items-center justify-center leading-none"
-              style={{ fontSize: size }}
-            >
-              🤘
-            </span>
-          }
-        />
-        <TooltipContent side="top">All permissions enabled</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Hint label="Started with all permissions">
+      <span
+        role="img"
+        aria-label="Started with all permissions"
+        data-preview-quiet
+        className="text-caption inline-flex shrink-0 items-center justify-center leading-none"
+      >
+        🤘
+      </span>
+    </Hint>
   )
 }

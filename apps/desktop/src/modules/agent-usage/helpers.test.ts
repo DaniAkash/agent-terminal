@@ -36,7 +36,7 @@ function snapshot(providers: ProviderUsage[]): UsageSnapshot {
   }
 }
 
-describe('Agent Usage limits summaries', () => {
+describe('Usage limits summaries', () => {
   test('maps weekly and hourly layers for Codex, Claude and OpenCode', () => {
     for (const [id, hourly, weekly] of [
       ['codex', 'session', 'weekly'],
@@ -104,7 +104,7 @@ describe('Agent Usage limits summaries', () => {
 
   test('distinguishes unknown resets from resets that have passed', () => {
     expect(resetLabel(null, 1000)).toBe('Reset not reported')
-    expect(resetLabel(900, 1000)).toBe('Reset passed · refresh needed')
+    expect(resetLabel(900, 1000)).toBe('Reset time passed. Refresh to update.')
     expect(resetLabel(1001, 1000)).toBe('Resets in 1m')
     expect(resetLabel(8260, 1000)).toBe('Resets in 2h 1m')
     expect(resetLabel(91400, 1000)).toBe('Resets in 1d 1h')

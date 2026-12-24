@@ -1,25 +1,29 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import {
+  CircleCheck,
+  CircleDashed,
+  CircleSlash,
+  CircleX,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
   GitPullRequestDraft,
 } from 'lucide-react'
-import { Fragment } from 'react'
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { FOCUS_RING } from '@/lib/focus-ring'
+import { cn } from '@/lib/utils'
 import type { GitInfo, PrChecks, PrInfo } from '@/modules/stores/$tabMeta'
-import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
 
 /* ---------------------------------------------------------------------------
  * PrItem — status bar pill for the PR linked to the active tab's branch.
  *
  * Layout (left to right inside the pill):
- *   [checks dot]  [state icon]  #<num>  <truncated title>
+ *   [checks dot]  [state icon]  #<num>  <title, truncated by width>
  *
  * The whole pill is a single button — click opens the PR in the OS default
  * browser. Hover surfaces a tooltip with the full title, state label,
@@ -31,21 +35,6 @@ import { MONO_FONT } from '@/screens/workspace/workspace.helpers'
  * sub-second after any shell command that could change PR state (push,
  * commit, force-push, gh pr ready, etc.).
  * -------------------------------------------------------------------------*/
-
-/** Max chars for the inline title before truncating with an ellipsis. */
-export const TITLE_MAX = 40
-
-/**
- * Truncate by Unicode code points (not UTF-16 code units) so a title ending
- * with an emoji or other astral character at the boundary doesn't get cut
- * mid surrogate-pair and render as a replacement glyph. Realistic for PR
- * titles that follow gitmoji or similar conventions.
- */
-export function truncate(s: string, n: number): string {
-  const codePoints = Array.from(s)
-  if (codePoints.length <= n) return s
-  return `${codePoints.slice(0, n - 1).join('')}…`
-}
 
 export function stateLabel(pr: PrInfo): string {
   if (pr.state === 'MERGED') return 'merged'
@@ -128,17 +117,23 @@ function StateIcon({ pr }: { pr: PrInfo }) {
  */
 export function checksColor(checks: PrChecks | undefined): string | null {
   if (!checks || checks.total === 0) return null
-  if (checks.failing > 0) return 'var(--terminal-red)'
-  if (checks.pending > 0) return 'var(--terminal-yellow)'
-  return 'var(--terminal-green)'
+  if (checks.failing > 0) return 'var(--status-error)'
+  if (checks.pending > 0) return 'var(--status-warning)'
+  return 'var(--status-done)'
 }
+
+const CHECK_ICON = {
+  size: 10,
+  'aria-hidden': true,
+  className: 'shrink-0',
+} as const
 
 /** Single-row check breakdown for the tooltip body. */
 function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
   if (!checks || checks.total === 0) {
     return (
       <span className="opacity-60" data-testid="pr-checks-empty">
-        no checks reported
+        No checks reported
       </span>
     )
   }
@@ -148,8 +143,14 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
     {
       key: 'p',
       node: (
-        <span className={checks.passing > 0 ? '' : 'opacity-40'}>
-          ✓ {checks.passing} passing
+        <span
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.passing > 0 ? 'text-status-done-text' : 'opacity-40',
+          )}
+        >
+          <CircleCheck {...CHECK_ICON} />
+          {checks.passing} passing
         </span>
       ),
     },
@@ -157,11 +158,13 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'f',
       node: (
         <span
-          className={
-            checks.failing > 0 ? 'text-[var(--terminal-red)]' : 'opacity-40'
-          }
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.failing > 0 ? 'text-status-error-text' : 'opacity-40',
+          )}
         >
-          ✗ {checks.failing} failing
+          <CircleX {...CHECK_ICON} />
+          {checks.failing} failing
         </span>
       ),
     },
@@ -169,11 +172,13 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       key: 'i',
       node: (
         <span
-          className={
-            checks.pending > 0 ? 'text-[var(--terminal-yellow)]' : 'opacity-40'
-          }
+          className={cn(
+            'inline-flex items-center gap-1',
+            checks.pending > 0 ? 'text-status-warning-text' : 'opacity-40',
+          )}
         >
-          ◐ {checks.pending} pending
+          <CircleDashed {...CHECK_ICON} />
+          {checks.pending} pending
         </span>
       ),
     },
@@ -181,7 +186,12 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
   if (checks.skipped > 0) {
     parts.push({
       key: 's',
-      node: <span className="opacity-60">⊘ {checks.skipped} skipped</span>,
+      node: (
+        <span className="inline-flex items-center gap-1 opacity-60">
+          <CircleSlash {...CHECK_ICON} />
+          {checks.skipped} skipped
+        </span>
+      ),
     })
   }
   return (
@@ -190,13 +200,12 @@ function ChecksBreakdown({ checks }: { checks: PrChecks | undefined }) {
       data-testid="pr-checks-breakdown"
     >
       {parts.map((p, i) => (
-        <Fragment key={p.key}>
-          {i > 0 && <span className="opacity-30">·</span>}
+        <span key={p.key} className="inline-flex items-center">
           {p.node}
-        </Fragment>
+          {i < parts.length - 1 && ','}
+        </span>
       ))}
-      <span className="opacity-30">·</span>
-      <span className="opacity-60">{checks.total} total</span>
+      <span className="opacity-60">({checks.total} total)</span>
     </span>
   )
 }
@@ -215,8 +224,11 @@ export function PrItem({ git }: { git: GitInfo }) {
             e.preventDefault()
             openUrl(pr.url).catch(() => {})
           }}
-          className="flex cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-inherit hover:opacity-100"
-          style={{ fontFamily: MONO_FONT, opacity: 0.85 }}
+          className={cn(
+            'text-mono-caption flex min-w-0 shrink-1000 cursor-pointer appearance-none items-center gap-1 overflow-hidden rounded-xs border-0 bg-transparent p-0 font-mono text-inherit hover:opacity-100',
+            FOCUS_RING,
+          )}
+          style={{ opacity: 0.85 }}
           aria-label={`Pull request #${pr.number}: ${pr.title}`}
           data-testid="pr-pill"
         >
@@ -229,16 +241,13 @@ export function PrItem({ git }: { git: GitInfo }) {
             />
           )}
           <StateIcon pr={pr} />
-          <span style={{ color: stateColor(pr) }}>#{pr.number}</span>
-          <span className="truncate opacity-80">
-            {truncate(pr.title, TITLE_MAX)}
+          <span className="shrink-0" style={{ color: stateColor(pr) }}>
+            #{pr.number}
           </span>
+          <span className="min-w-0 truncate opacity-80">{pr.title}</span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[28rem]">
-          <div
-            className="flex flex-col gap-1 text-[11px]"
-            style={{ fontFamily: MONO_FONT }}
-          >
+          <div className="text-mono-caption flex flex-col gap-1 font-mono">
             <div className="font-medium">{pr.title}</div>
             <div className="opacity-70">
               #{pr.number} · {stateLabel(pr)}

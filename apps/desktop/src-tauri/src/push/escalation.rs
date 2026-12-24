@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::notifications::AgentNotifyState;
+use crate::program_status::PsKind;
 
 use super::{BUCKET_CAPACITY, BUCKET_REFILL_PER, PER_TAB_FLOOR, STALE_AFTER_DUE};
 
@@ -37,6 +38,10 @@ pub struct DevicePrefs {
     /// transmit a secret to agree on one.
     pub token_hash: String,
     pub platform: String,
+    /// Companion version this device last registered with. `None` for a
+    /// device that registered before the desktop started recording it, which
+    /// is treated as the oldest build rather than the newest.
+    pub app_version: Option<String>,
     pub delay: Duration,
     pub redact_names: bool,
 }
@@ -57,6 +62,10 @@ pub struct Pending {
     pub tab_id_in_project: String,
     pub agent_id: String,
     pub state: AgentNotifyState,
+    /// Why a blocked agent is blocked, when it named a reason. Carried
+    /// separately from the body because it is a category rather than text: it
+    /// signs with the routing fields and survives redaction.
+    pub kind: Option<PsKind>,
     /// Exactly the strings the desktop banner used. One source of truth
     /// for the copy, so the phone reads identically to the Mac.
     pub title: String,
@@ -291,13 +300,20 @@ pub fn decide(
 /// The subtitle is `None` under redaction because it carries the agent
 /// name. The count survives redaction: it is a number of events, not a
 /// name, and it is the only thing telling the user that one notification
-/// stands for several.
+/// stands for several. So does `kind`: it names what the agent wants, not
+/// who or where, and it is the one thing that makes a redacted title
+/// actionable rather than merely true.
 pub fn render(pending: &Pending, device: &DevicePrefs) -> (String, Option<String>, String) {
     let (title, subtitle, body) = if device.redact_names {
-        let title = match pending.state {
-            AgentNotifyState::Awaiting => "An agent needs your attention",
-            AgentNotifyState::Completed => "An agent finished its turn",
-            AgentNotifyState::Error => "An agent exited unexpectedly",
+        let title = match (pending.state, pending.kind) {
+            (AgentNotifyState::Awaiting, Some(PsKind::Permission)) => {
+                "An agent needs your approval"
+            }
+            (AgentNotifyState::Awaiting, Some(PsKind::Question)) => "An agent needs your answer",
+            (AgentNotifyState::Awaiting, Some(PsKind::Auth)) => "An agent needs you to sign in",
+            (AgentNotifyState::Awaiting, None) => "An agent needs your attention",
+            (AgentNotifyState::Completed, _) => "An agent finished its turn",
+            (AgentNotifyState::Error, _) => "An agent reported an error",
             _ => "Agent update",
         };
         (
@@ -342,6 +358,7 @@ mod tests {
             tab_id_in_project: "tab_04".to_string(),
             agent_id: "claude-code".to_string(),
             state,
+            kind: None,
             title: "/control-center · control-center".to_string(),
             subtitle: "Claude Code".to_string(),
             body: "Allow edit to src/push/mod.rs?".to_string(),
@@ -359,6 +376,7 @@ mod tests {
             token: Some("ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]".to_string()),
             token_hash: "a".repeat(64),
             platform: "ios".to_string(),
+            app_version: Some("1.6.0".to_string()),
             delay: Duration::from_secs(delay_secs),
             redact_names: false,
         }

@@ -22,6 +22,11 @@ pub struct CwdUpdate {
 pub enum AgentSignalKind {
     Detected,
     Cleared,
+    /// The one program running in the tab that the registry does not
+    /// recognise, as a last-resort identity for a program that reports its
+    /// own status without naming itself. An empty `agent` means there is no
+    /// such program any more.
+    Foreground,
 }
 
 /// Sent by `ProcessInspectorMod`'s timer task to signal an agent appearing or
@@ -36,6 +41,8 @@ pub struct AgentSignal {
     /// Full command string for `Detected` (e.g. `"claude --dangerously-skip-permissions"`).
     /// Empty string for `Cleared`.
     pub cmd: String,
+    /// The agent's own pid for `Detected`, 0 otherwise.
+    pub pid: u32,
     pub kind: AgentSignalKind,
 }
 
@@ -141,13 +148,27 @@ pub struct AsyncAgentSignaler {
 }
 
 impl AsyncAgentSignaler {
-    pub fn agent_detected(&self, agent: &str, cwd: &str, cmd: &str) {
+    pub fn agent_detected(&self, agent: &str, cwd: &str, cmd: &str, pid: u32) {
         let _ = self.agent_tx.send(AgentSignal {
             tab_id: self.tab_id.clone(),
             agent: agent.to_string(),
             cwd: cwd.to_string(),
             cmd: cmd.to_string(),
+            pid,
             kind: AgentSignalKind::Detected,
+        });
+    }
+
+    /// Reports the unrecognised program occupying the tab, or `""` when the
+    /// scan no longer sees one.
+    pub fn foreground_process(&self, name: &str) {
+        let _ = self.agent_tx.send(AgentSignal {
+            tab_id: self.tab_id.clone(),
+            agent: name.to_string(),
+            cwd: String::new(),
+            cmd: String::new(),
+            pid: 0,
+            kind: AgentSignalKind::Foreground,
         });
     }
 
@@ -157,6 +178,7 @@ impl AsyncAgentSignaler {
             agent: agent.to_string(),
             cwd: String::new(),
             cmd: String::new(),
+            pid: 0,
             kind: AgentSignalKind::Cleared,
         });
     }

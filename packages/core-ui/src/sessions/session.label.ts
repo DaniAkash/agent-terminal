@@ -31,6 +31,68 @@ export function cwdBasename(cwd: string): string {
 }
 
 /**
+ * A working directory shortened to fit a narrow surface.
+ *
+ * Two steps, in this order. The home directory becomes `~`, which is
+ * both how the user writes the path themselves and the longest prefix
+ * most paths share. Whatever is still over budget loses its middle, so
+ * the two ends that identify a directory survive: the top of the tree
+ * and the directory itself.
+ *
+ * Code points rather than UTF-16 units throughout, so a cut can never
+ * split a surrogate pair and leave half a character on screen.
+ *
+ * `home` is optional because only one of the two apps can know it. The
+ * phone never sees the desktop's home directory, so it gets the middle
+ * ellipsis without the `~`.
+ */
+export function abbreviatePath(
+  path: string,
+  home: string | undefined,
+  maxChars: number,
+): string {
+  const short = underHome(path, home)
+  if (count(short) <= maxChars) return short
+
+  const segments = short.split('/')
+  const head = segments[0] ?? ''
+  const tail = segments.slice(1)
+  // Nothing to drop from the middle of a single segment, so the only cut
+  // left is the start of the string.
+  if (tail.length <= 1) return clipFromStart(short, maxChars)
+
+  let kept = tail.slice(-1)
+  for (let i = tail.length - 2; i > 0; i--) {
+    const candidate = [tail[i] as string, ...kept]
+    if (count(`${head}/…/${candidate.join('/')}`) > maxChars) break
+    kept = candidate
+  }
+  const line = `${head}/…/${kept.join('/')}`
+  return count(line) <= maxChars ? line : clipFromStart(line, maxChars)
+}
+
+function underHome(path: string, home: string | undefined): string {
+  const trimmed = path.length > 1 ? path.replace(/\/$/, '') : path
+  if (home === undefined || home === '') return trimmed
+  const root = home.replace(/\/$/, '')
+  if (trimmed === root) return '~'
+  return trimmed.startsWith(`${root}/`)
+    ? `~${trimmed.slice(root.length)}`
+    : trimmed
+}
+
+function count(value: string): number {
+  return [...value].length
+}
+
+/** Keeps the end, which is the part that names the directory. */
+function clipFromStart(value: string, maxChars: number): string {
+  const points = [...value]
+  if (points.length <= maxChars) return value
+  return `…${points.slice(points.length - (maxChars - 1)).join('')}`
+}
+
+/**
  * The name to show for a session.
  *
  * A name the user typed is always kept. Otherwise the directory stands in

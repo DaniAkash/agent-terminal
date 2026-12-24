@@ -34,6 +34,18 @@ const FIXTURE = {
   sig: 'e26e2e3eabfcdba29c4ccd0a344c037c',
 } as const
 
+/**
+ * The v2 half of the same pair: one added field, carrying why a blocked
+ * agent is blocked. A desktop sends this shape only to a phone whose
+ * registration says it can read one.
+ */
+const FIXTURE_V2 = {
+  ...FIXTURE,
+  v: 2,
+  kind: 'permission',
+  sig: '2fae707d71a8bf458f6c3ba0731de46b',
+} as const
+
 function devices(over: Partial<DevicesState> = {}): DevicesState {
   return {
     loaded: true,
@@ -67,6 +79,26 @@ describe('the shared fixture', () => {
   test('the signature matches the one Rust produces', async () => {
     expect(await signWith(digest, KEY, canonical(FIXTURE))).toBe(FIXTURE.sig)
   })
+
+  test('the v2 canonical string matches the Rust side byte for byte', () => {
+    expect(canonical(FIXTURE_V2)).toBe(
+      'v2|e7a1c3f0-2b44-4d19-9c7e-5f0a8b61d204|proj_01HQ|tab_04|awaiting|1762338240000|permission',
+    )
+  })
+
+  test('the v2 signature matches the one Rust produces', async () => {
+    expect(await signWith(digest, KEY, canonical(FIXTURE_V2))).toBe(
+      FIXTURE_V2.sig,
+    )
+  })
+
+  // A v2 payload with nothing to name still carries the field, or it
+  // would hash to the same bytes as a shorter field list.
+  test('an absent kind is an empty v2 field, not a missing one', () => {
+    expect(canonical({ ...FIXTURE, v: 2 })).toBe(
+      'v2|e7a1c3f0-2b44-4d19-9c7e-5f0a8b61d204|proj_01HQ|tab_04|awaiting|1762338240000|',
+    )
+  })
 })
 
 describe('decideRoute', () => {
@@ -96,10 +128,28 @@ describe('decideRoute', () => {
     expect(d).toEqual({ kind: 'ignore', reason: 'unknown-device' })
   })
 
+  test('routes a v2 payload to that tab', async () => {
+    expect(await route(FIXTURE_V2)).toEqual({
+      kind: 'route',
+      deviceId: DEVICE_ID,
+      href: '/tab/proj_01HQ/tab_04',
+      switchDesktop: false,
+    })
+  })
+
   test('reports a future payload version rather than calling it malformed', async () => {
-    expect(await route({ ...FIXTURE, v: 2 })).toEqual({
+    expect(await route({ ...FIXTURE, v: 3 })).toEqual({
       kind: 'ignore',
       reason: 'unsupported-version',
+    })
+  })
+
+  // The blocked reason is signed, so swapping it is forgery and not a
+  // cosmetic edit.
+  test('refuses a v2 payload with the kind tampered', async () => {
+    expect(await route({ ...FIXTURE_V2, kind: 'auth' })).toEqual({
+      kind: 'ignore',
+      reason: 'bad-signature',
     })
   })
 

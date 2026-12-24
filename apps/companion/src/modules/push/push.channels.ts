@@ -28,7 +28,7 @@ const CHANNELS = [
     id: 'agent-error',
     name: 'Agent errors',
     importance: Notifications.AndroidImportance.HIGH,
-    description: 'An agent exited unexpectedly.',
+    description: 'An agent reported an error.',
   },
   {
     id: 'agent-completed',

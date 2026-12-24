@@ -21,6 +21,7 @@ mock.module('@tauri-apps/api/event', () => ({
 }))
 
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { IPC } from '@/modules/ipc/commands'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabRecency, $tabRecencyTimes } from '@/modules/stores/$tabRecency'
 import type { Project } from '@/screens/workspace/workspace.types'
@@ -46,10 +47,9 @@ function seed(): void {
       id: 'p1',
       name: 'browseros',
       path: '/tmp/browseros',
-      pinned: false,
       tabs: [
-        { id: 'shell-a3f9', label: 'claude', cmd: '', pinned: false },
-        { id: 'shell-b1c2', label: 'tests', cmd: '', pinned: false },
+        { id: 'shell-a3f9', label: 'claude', cmd: '' },
+        { id: 'shell-b1c2', label: 'tests', cmd: '' },
       ],
     },
   ]
@@ -67,10 +67,9 @@ function seedAmbiguous(): void {
       id: 'p1',
       name: 'browseros',
       path: '/tmp/browseros',
-      pinned: false,
       tabs: [
-        { id: 'p1:shell', label: 'ambiguous', cmd: '', pinned: false },
-        { id: 'shell', label: 'plain', cmd: '', pinned: false },
+        { id: 'p1:shell', label: 'ambiguous', cmd: '' },
+        { id: 'shell', label: 'plain', cmd: '' },
       ],
     },
   ])
@@ -107,13 +106,23 @@ describe('tab ops addressed by the composed wire id', () => {
     expect(tabs()[0]?.userRenamed).toBe(true)
   })
 
-  test('set_tab_pinned still works, as it did before', () => {
+  test('a pin from a companion built before pinning was removed is a no-op', () => {
+    const before = $projects.get()
+    const ok = IPC.reportMobileOpOk as ReturnType<typeof mock>
+    const failed = IPC.reportMobileOpError as ReturnType<typeof mock>
+    ok.mockClear()
+    failed.mockClear()
+
     send('set_tab_pinned', {
       project_id: 'p1',
       tab_id: WIRE_TAB_ID,
       pinned: true,
     })
-    expect(tabs().find((t) => t.id === 'shell-a3f9')?.pinned).toBe(true)
+    send('set_project_pinned', { project_id: 'p1', pinned: true })
+
+    expect($projects.get()).toBe(before)
+    expect(ok).toHaveBeenCalledTimes(2)
+    expect(failed).not.toHaveBeenCalled()
   })
 
   test('bump_recency keys the MRU entry the way the desktop does', () => {

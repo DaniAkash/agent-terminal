@@ -1,4 +1,4 @@
-import type { TabVisual } from '../agent/agent.types'
+import type { AgentReport, TabVisual } from '../agent/agent.types'
 
 /**
  * One session, in the shape both apps can produce and neither has to
@@ -19,16 +19,21 @@ export interface SessionNode {
   key: string
   projectId: string
   projectName: string
-  projectPinned: boolean
   projectExpanded: boolean
   /** Raw id with the project prefix off, which is what routes want. */
   tabId: string
   label: string
-  pinned: boolean
   /** Epoch ms, or absent for a session never opened in the tracked window. */
   lastActiveAt?: number | undefined
   isCurrent: boolean
   visual: TabVisual
+  /**
+   * Where the session is, for the surfaces that show more than a name.
+   * Absent for a session whose shell has not reported one yet.
+   */
+  cwd?: string | undefined
+  /** What the agent said about its own turn, for the agents that can. */
+  report?: AgentReport | undefined
 }
 
 /** A session in a flat, recency-ordered list. */
@@ -44,7 +49,6 @@ export interface SessionRow extends SessionNode {
 export interface WorkspaceGroup {
   projectId: string
   projectName: string
-  pinned: boolean
   expanded: boolean
   /** 1-based display position, which the desktop also uses for Cmd+N. */
   position: number

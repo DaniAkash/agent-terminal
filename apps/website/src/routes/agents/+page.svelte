@@ -17,7 +17,7 @@ const agents = [
     logo: claude,
     status: 'Supported',
     command: 'claude',
-    integration: 'Native hooks + terminal signals',
+    integration: 'OSC 7501 program status',
     url: 'https://code.claude.com/docs/en/quickstart',
   },
   {
@@ -25,7 +25,7 @@ const agents = [
     logo: codex,
     status: 'Supported',
     command: 'codex',
-    integration: 'Native hooks + terminal signals',
+    integration: 'OSC 7501 program status',
     url: 'https://developers.openai.com/codex/cli',
   },
   {
@@ -33,7 +33,7 @@ const agents = [
     logo: opencode,
     status: 'Supported',
     command: 'opencode',
-    integration: 'Session plugin',
+    integration: 'OSC 7501 program status',
     url: 'https://opencode.ai/docs/',
   },
   {
@@ -53,11 +53,11 @@ const agents = [
     url: 'https://kilo.ai/docs/code-with-ai/platforms/cli',
   },
   {
-    name: 'Kimi CLI',
+    name: 'Kimi Code',
     logo: kimi,
     status: 'Experimental',
     command: 'kimi',
-    integration: 'Lifecycle hooks',
+    integration: 'OSC 7501 program status',
     url: 'https://www.kimi.com/en/help/kimi-code/code-docs-index',
   },
   {
@@ -122,7 +122,7 @@ const planned = [
                         'Codex CLI',
                         'Amp',
                         'Kimi',
-                        'Kimi CLI',
+                        'Kimi Code',
                       ].includes(agent.name)}
                     ></span
                   ><strong>{agent.name}</strong>

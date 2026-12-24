@@ -18,7 +18,7 @@ pub async fn collect(client: &reqwest::Client) -> Outcome {
             return Outcome {
                 owner: None,
                 result: Err(CollectionError::temporary(
-                    "Could not read the OpenCode session.",
+                    "Couldn't read the OpenCode session.",
                 )),
             }
         }
