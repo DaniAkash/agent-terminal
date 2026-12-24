@@ -1,6 +1,6 @@
 use crate::mod_engine::ModEngine;
 use crate::net;
-use crate::pairing::{PairedDevice, PairedTokens, PairingWindow};
+use crate::pairing::{PairedDevice, PairedTokens, PairingApprovals, PairingWindow};
 use crate::projects_cache::{ProjectsCache, StoredProject};
 use crate::protocol::ServerFrame;
 use crate::wss_server::{MobileOpInboxes, PairedConnMap};
@@ -495,6 +495,16 @@ pub async fn list_projects() -> Result<serde_json::Value, String> {
     serde_json::from_str(&raw).map_err(|e| e.to_string())
 }
 
+/// The endpoints to put in a pairing QR, from [`BoundNet::current`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentNet {
+    /// `.local` mDNS name.
+    pub local_host: Option<String>,
+    /// Tailscale MagicDNS name.
+    pub tailscale_host: Option<String>,
+    pub ips: Vec<String>,
+}
+
 /// The network endpoints the desktop is reachable at.
 ///
 /// `port` is genuinely fixed: it is whichever of the port trio the server
@@ -526,11 +536,22 @@ impl BoundNet {
     /// Enumerating interfaces is cheap and this runs once per pairing QR,
     /// so there is no reason to cache it. Falls back to the startup values
     /// if enumeration comes back empty, which beats handing out nothing.
-    pub fn current(&self) -> (Option<String>, Vec<String>) {
-        self.resolve(
-            net::local_hostname(),
-            net::lan_ipv4s().iter().map(ToString::to_string).collect(),
-        )
+    ///
+    /// The lookup asks the Tailscale CLI, a child process, so it runs on
+    /// the blocking pool and never stalls an async worker.
+    pub async fn current(&self) -> CurrentNet {
+        let live = tokio::task::spawn_blocking(net::advertised)
+            .await
+            .unwrap_or_default();
+        let (local_host, ips) = self.resolve(
+            live.local_host,
+            live.ips.iter().map(ToString::to_string).collect(),
+        );
+        CurrentNet {
+            local_host,
+            tailscale_host: live.tailscale_host,
+            ips,
+        }
     }
 
     /// Choose between what the machine reports now and the startup
@@ -567,8 +588,12 @@ pub struct PairingQrPayload {
     /// mobile clients fall back to IP-only in that case.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// Every RFC 1918 IPv4 the desktop is currently bound to. Mobile
-    /// stores the first one as its fast-path address.
+    /// MagicDNS FQDN when Tailscale is connected and MagicDNS is on,
+    /// e.g. `desk.tail1234.ts.net`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tailscale_host: Option<String>,
+    /// Every RFC 1918 IPv4 the desktop is bound to, then its tailnet
+    /// IPv4s when Tailscale is connected.
     pub ips: Vec<String>,
     /// Currently-bound WSS port. Mobile stores it and iterates through
     /// the standardised trio on failure.
@@ -594,6 +619,7 @@ pub async fn open_pairing_window(
     fingerprint: State<'_, TlsFingerprint>,
     net: State<'_, BoundNet>,
     window: State<'_, Arc<PairingWindow>>,
+    approvals: State<'_, Arc<PairingApprovals>>,
     paired: State<'_, Arc<PairedTokens>>,
 ) -> Result<PairingQrPayload, String> {
     // Opening the dialog is the first need for someone who has never
@@ -606,17 +632,19 @@ pub async fn open_pairing_window(
         .0
         .clone()
         .ok_or_else(|| "TLS fingerprint unavailable; cannot pair".to_string())?;
+    // A new window replaces the old token, so requests made under it end.
+    approvals.cancel_all();
     let pairing_token = window.open();
-    let (hostname, ips) = net.current();
-    let device_hint = derive_device_hint(&hostname);
+    let current = net.current().await;
     Ok(PairingQrPayload {
         v: 1,
-        host: hostname,
-        ips,
+        device_hint: derive_device_hint(&current.local_host),
+        host: current.local_host,
+        tailscale_host: current.tailscale_host,
+        ips: current.ips,
         port: net.port,
         fingerprint: fp,
         pairing_token,
-        device_hint,
     })
 }
 
@@ -626,8 +654,10 @@ pub async fn open_pairing_window(
 #[tauri::command]
 pub async fn close_pairing_window(
     window: State<'_, Arc<PairingWindow>>,
+    approvals: State<'_, Arc<PairingApprovals>>,
 ) -> Result<(), String> {
     window.close();
+    approvals.cancel_all();
     Ok(())
 }
 
@@ -654,12 +684,13 @@ pub async fn get_pairing_qr_payload(
     let Some(fp) = fingerprint.0.clone() else {
         return Ok(None);
     };
-    let (hostname, ips) = net.current();
+    let current = net.current().await;
     Ok(Some(PairingQrPayload {
         v: 1,
-        device_hint: derive_device_hint(&hostname),
-        host: hostname,
-        ips,
+        device_hint: derive_device_hint(&current.local_host),
+        host: current.local_host,
+        tailscale_host: current.tailscale_host,
+        ips: current.ips,
         port: net.port,
         fingerprint: fp,
         pairing_token: token,
@@ -697,6 +728,16 @@ pub async fn revoke_paired_device(
     }
     let closed = conns.revoke_and_close(&device_id);
     Ok(closed)
+}
+
+/// Respond to a pending mobile pairing approval request.
+#[tauri::command]
+pub async fn respond_pairing_approval(
+    approvals: State<'_, Arc<PairingApprovals>>,
+    request_id: String,
+    approved: bool,
+) -> Result<bool, String> {
+    Ok(approvals.respond(&request_id, approved))
 }
 
 /// Derive the "Dani's MacBook Pro"-style hint from a `.local` hostname

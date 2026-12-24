@@ -96,7 +96,23 @@ export function ConfirmStage({
   )
 }
 
-export function PairingStage({ hint }: { hint: string }) {
+export function PairingStage({ hint, code }: { hint: string; code?: string }) {
+  if (code !== undefined) {
+    return (
+      <View className="flex-1 items-center justify-center gap-3 p-6">
+        <Text className="text-foreground text-lg">Approve on {hint}</Text>
+        <Text
+          accessibilityLabel={`Pairing code ${code}`}
+          className="text-foreground font-mono text-4xl tracking-widest"
+        >
+          {code}
+        </Text>
+        <Text className="text-muted-foreground text-center text-sm">
+          Check that the desktop shows the same code, then approve it there.
+        </Text>
+      </View>
+    )
+  }
   return (
     <View className="flex-1 items-center justify-center gap-2 p-6">
       <Text className="text-foreground text-lg">Pairing with {hint}…</Text>
@@ -195,6 +211,12 @@ function describeError(error: PairError): string {
       return 'The pairing window expired. Open the Companion dialog on the desktop again to get a fresh QR.'
     case 'timeout':
       return 'Pairing timed out. Check that the desktop is on the same Wi-Fi and try again.'
+    case 'declined':
+      return 'The pairing request was declined on the desktop.'
+    case 'not-approved':
+      return 'The desktop did not approve the request. Open the Companion dialog on the desktop and try again.'
+    case 'contested':
+      return 'Another device used the same code at the same moment, so neither was paired. Scan the new code on the desktop.'
     case 'unknown':
       return error.reason
   }

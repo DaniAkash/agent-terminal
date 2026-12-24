@@ -301,6 +301,13 @@ pub enum ServerFrame {
         body: PairingCompleteBody,
     },
 
+    /// Sent during pairing once the desktop has asked its user to
+    /// approve the request. The phone shows `code` and the desktop's
+    /// prompt shows the same code, so the person approving can tell
+    /// their own phone's request from anyone else's. Phones that predate
+    /// it ignore the frame and pair as before.
+    PairingCode { code: String },
+
     /// Push capability advertisement, sent unprompted right after
     /// AuthOk and again after every RegisterPush / UnregisterPush.
     ///
@@ -849,6 +856,7 @@ mod tests {
                     device_id: "aa0e1400-e29b-41d4-a716-446655440000".into(),
                 },
             },
+            ServerFrame::PairingCode { code: "482 913".into() },
         ];
         for case in cases {
             let s = serde_json::to_string(&case).expect("encode");
@@ -864,6 +872,15 @@ mod tests {
     // without hand-rolling parsing that could drift from serde's output.
     // If any of these fail, the wire format changed and the mobile client
     // needs a coordinated update.
+
+    #[test]
+    fn pairing_code_wire_shape() {
+        let frame = ServerFrame::PairingCode { code: "482 913".into() };
+        assert_eq!(
+            serde_json::to_value(&frame).unwrap(),
+            json!({ "op": "pairing_code", "body": { "code": "482 913" } })
+        );
+    }
 
     #[test]
     fn client_auth_wire_shape() {

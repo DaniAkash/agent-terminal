@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { Smartphone, Tablet, XCircle } from 'lucide-react'
+import { Check, Smartphone, Tablet, X, XCircle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
@@ -14,12 +14,25 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { $companion } from '@/modules/stores/$companion'
-import { revokeCopy, revokeErrorCopy } from './companion.copy'
+import {
+  $pairingApproval,
+  $pairingNotice,
+  type PendingPairingApproval,
+} from '@/modules/stores/$pairingApproval'
+import {
+  approvalCopy,
+  approvalRemainingCopy,
+  revokeCopy,
+  revokeErrorCopy,
+  tailscaleBadgeCopy,
+} from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
+  respondPairingApproval,
   revokeDevice,
 } from './companion.data'
+import { addressLine, deviceLine, isCgnatIpv4 } from './companion.helpers'
 import type { PairedDevice } from './companion.types'
 
 /**
@@ -32,6 +45,9 @@ import type { PairedDevice } from './companion.types'
  */
 export function CompanionDialog() {
   const { open, payload, devices, error, loading } = useStore($companion)
+  const pending = useStore($pairingApproval)
+  const notice = useStore($pairingNotice)
+  const approval = pending ? approvalCopy(pending.deviceName) : null
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -93,16 +109,28 @@ export function CompanionDialog() {
       >
         <DialogContent className={DIALOG_WIDTH.wide}>
           <DialogHeader>
-            <DialogTitle>Pair a mobile device</DialogTitle>
+            <DialogTitle>
+              {approval?.title ?? 'Pair a mobile device'}
+            </DialogTitle>
             <DialogDescription>
-              Open Agent Terminal on your phone and scan this code. Check that
-              the fingerprint matches on both screens before you confirm.
+              {approval?.description ??
+                'Open Agent Terminal on your phone and scan this code. Check that the fingerprint matches on both screens before you confirm.'}
             </DialogDescription>
           </DialogHeader>
 
-          <PairingSection payload={payload} error={error} loading={loading} />
+          {notice && (
+            <p className="text-fg-2 text-label border-border/60 rounded-md border px-3 py-2">
+              {notice}
+            </p>
+          )}
 
-          <div className="border-border/60 border-t pt-3">
+          {pending ? (
+            <PendingApprovalView pending={pending} />
+          ) : (
+            <PairingSection payload={payload} error={error} loading={loading} />
+          )}
+
+          <div className="border-border/60 min-w-0 border-t pt-3">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-fg-3 text-caption font-medium">
                 Paired devices
@@ -147,6 +175,87 @@ export function CompanionDialog() {
   )
 }
 
+function PendingApprovalView({ pending }: { pending: PendingPairingApproval }) {
+  // A ticking clock is an external source; the countdown re-renders from it.
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 250)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const copy = approvalCopy(pending.deviceName)
+  const remainingMs = Math.max(0, pending.expiresAt - now)
+  const pct = Math.min(100, (remainingMs / pending.timeoutMs) * 100)
+  const isTablet = /ipad|tablet/i.test(
+    `${pending.platform} ${pending.model ?? ''}`,
+  )
+  const DeviceIcon = isTablet ? Tablet : Smartphone
+  const address = addressLine(pending.peerIp)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="border-border/60 flex flex-col items-center gap-1 rounded-md border px-4 py-3">
+        <span className="text-fg-3 text-caption">{copy.codeLabel}</span>
+        <span className="text-fg-1 text-display font-mono tracking-[0.2em]">
+          {pending.code}
+        </span>
+      </div>
+
+      <div className="flex items-start gap-3">
+        <div className="bg-selected text-fg-2 flex size-8 shrink-0 items-center justify-center rounded-md">
+          <DeviceIcon className="size-4" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-fg-1 text-body truncate font-medium">
+            {pending.deviceName}
+          </div>
+          <div className="text-fg-3 text-caption truncate">
+            {deviceLine(pending.platform, pending.model)}
+          </div>
+          {address && (
+            <div className="text-fg-3 text-caption truncate">{address}</div>
+          )}
+        </div>
+      </div>
+
+      <p className="text-fg-3 text-caption">{copy.olderPhones}</p>
+
+      <div className="space-y-1.5">
+        <div className="bg-selected h-1 w-full overflow-hidden rounded-full">
+          <div
+            className="bg-primary h-full transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <div className="text-fg-3 text-caption">
+          {approvalRemainingCopy(
+            Math.ceil(remainingMs / 1000),
+            pending.responding,
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="secondary"
+          disabled={pending.responding}
+          onClick={() => void respondPairingApproval(pending.requestId, false)}
+        >
+          <X className="size-4" aria-hidden="true" />
+          {copy.decline}
+        </Button>
+        <Button
+          disabled={pending.responding}
+          onClick={() => void respondPairingApproval(pending.requestId, true)}
+        >
+          <Check className="size-4" aria-hidden="true" />
+          {copy.approve}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 interface PairingSectionProps {
   payload: ReturnType<typeof useStore<typeof $companion>>['payload']
   error: string | null
@@ -170,11 +279,24 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
     )
   }
   const qrValue = JSON.stringify(payload)
+  const isTailscaleActive =
+    Boolean(payload.tailscale_host) || payload.ips.some(isCgnatIpv4)
+  const badge = tailscaleBadgeCopy(payload.tailscale_host)
+
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="border-border/60 rounded-md border bg-white p-3">
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
+      {isTailscaleActive && (
+        <div className="bg-status-running/10 text-status-running-text text-caption flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium">
+          <span className="bg-status-running size-1.5 rounded-full" />
+          <span>{badge.label}</span>
+          {badge.host && (
+            <span className="text-fg-3 font-normal">{badge.host}</span>
+          )}
+        </div>
+      )}
       <div className="w-full space-y-1 text-center">
         <div className="text-muted-foreground text-caption">Fingerprint</div>
         <Fingerprint value={payload.fingerprint} />
@@ -215,6 +337,7 @@ interface DeviceRowProps {
 
 function DeviceRow({ device, onRevoke }: DeviceRowProps) {
   const Icon = device.platform === 'android' ? Tablet : Smartphone
+  const address = addressLine(device.last_ip)
   return (
     <li className="hover:bg-hover flex items-center gap-3 rounded-sm px-2 py-2">
       <Icon size={18} className="text-muted-foreground shrink-0" />
@@ -222,6 +345,14 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
         <div className="text-label truncate font-medium">
           {device.device_name}
         </div>
+        <div className="text-muted-foreground text-caption truncate">
+          {deviceLine(device.platform, device.model)}
+        </div>
+        {address && (
+          <div className="text-muted-foreground text-caption truncate">
+            {address}
+          </div>
+        )}
         <div className="text-muted-foreground text-caption truncate">
           {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
             device.last_seen,
