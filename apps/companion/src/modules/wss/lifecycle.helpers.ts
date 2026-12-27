@@ -97,7 +97,7 @@ export type NetInfoAction = 'skip' | 'force-close' | 'reconnect'
  * exports; tests pass fakes that record what got called.
  */
 export interface LifecycleDeps<TRecord> {
-  autoConnect: (record: TRecord) => Promise<void>
+  autoConnect: (record: TRecord) => Promise<unknown>
   probeConnection: () => Promise<'alive' | 'dead'>
   forceClose: (reason: string) => void
 }

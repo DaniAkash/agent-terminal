@@ -10,17 +10,17 @@ import type {
   ClientFrame,
   CreateProjectBody,
   CreateTabBody,
+  RegisterPushBody,
   RemoveProjectBody,
   RemoveTabBody,
   RenameProjectBody,
-  RegisterPushBody,
   RenameTabBody,
   ReorderTabsBody,
   ServerFrame,
   TabStateSummary,
 } from '@/modules/wss/protocol.gen'
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
-import { computeBackoffDelay } from './client.helpers'
+import { computeBackoffDelay, shouldWalkLadder } from './client.helpers'
 import {
   drainWrites,
   enqueueWrite,
@@ -66,6 +66,7 @@ type ConnectionState = {
   lastFrameAt: number | null
   intentionallyDisconnected: boolean
   probing: boolean
+  ladderInFlight: boolean
 }
 
 const state: ConnectionState = {
@@ -80,6 +81,7 @@ const state: ConnectionState = {
   lastFrameAt: null,
   intentionallyDisconnected: false,
   probing: false,
+  ladderInFlight: false,
 }
 
 const HEARTBEAT_INTERVAL_MS = 15_000
@@ -125,7 +127,7 @@ function connect(url: string, token: string): void {
  */
 export async function autoConnect(
   device: import('@/modules/stores/$devices').DeviceRecord,
-): Promise<void> {
+): Promise<boolean> {
   const { resolveWssCandidates } = await import('./resolver')
   const candidates = resolveWssCandidates(device)
   // Log a count + the desktop hint but never the actual candidate
@@ -142,7 +144,7 @@ export async function autoConnect(
     if (reachable) {
       console.log('[wss.client] autoConnect rung hit', { rung: i + 1 })
       connect(candidate, device.token)
-      return
+      return true
     }
   }
   console.warn('[wss.client] autoConnect: all rungs failed')
@@ -151,6 +153,7 @@ export async function autoConnect(
     'lastError',
     `Can't find desktop on this network (${device.deviceHint})`,
   )
+  return false
 }
 
 function probeSocket(url: string, timeoutMs: number): Promise<boolean> {
@@ -841,12 +844,32 @@ function handleAuthFail(reason: string): void {
 }
 
 function scheduleReconnect(): void {
-  const delay = computeBackoffDelay(state.reconnectAttempts)
+  const attempt = state.reconnectAttempts
+  const delay = computeBackoffDelay(attempt)
   state.reconnectAttempts += 1
   state.reconnectTimer = setTimeout(() => {
     state.reconnectTimer = null
-    openSocket()
+    void reconnectOnce(attempt)
   }, delay)
+}
+
+async function reconnectOnce(attempt: number): Promise<void> {
+  if (state.intentionallyDisconnected || state.ladderInFlight) return
+  // Lazy for the same reason as in handleAuthOk: no eager dep on the
+  // devices store from the client module.
+  const { $activeDevice } = await import('@/modules/stores/$devices')
+  const record = $activeDevice.get().record
+  if (!record || !shouldWalkLadder(attempt, true)) {
+    openSocket()
+    return
+  }
+  state.ladderInFlight = true
+  try {
+    const hit = await autoConnect(record)
+    if (!hit && !state.intentionallyDisconnected) scheduleReconnect()
+  } finally {
+    state.ladderInFlight = false
+  }
 }
 
 function startHeartbeat(): void {

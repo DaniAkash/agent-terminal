@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { computeBackoffDelay } from './client.helpers'
+import {
+  computeBackoffDelay,
+  SAME_URL_RETRIES_BEFORE_LADDER,
+  shouldWalkLadder,
+} from './client.helpers'
 
 describe('computeBackoffDelay', () => {
   // Zero-jitter random for deterministic assertions on the exponential
@@ -50,5 +54,24 @@ describe('computeBackoffDelay', () => {
       expect(d).toBeGreaterThanOrEqual(1_000)
       expect(d).toBeLessThanOrEqual(1_249)
     }
+  })
+})
+
+describe('shouldWalkLadder', () => {
+  test('retries the last working URL first', () => {
+    for (let attempt = 0; attempt < SAME_URL_RETRIES_BEFORE_LADDER; attempt++) {
+      expect(shouldWalkLadder(attempt, true)).toBe(false)
+    }
+  })
+
+  test('walks every route once the last working URL keeps failing', () => {
+    expect(shouldWalkLadder(SAME_URL_RETRIES_BEFORE_LADDER, true)).toBe(true)
+    expect(shouldWalkLadder(SAME_URL_RETRIES_BEFORE_LADDER + 5, true)).toBe(
+      true,
+    )
+  })
+
+  test('never walks a ladder without a paired device', () => {
+    expect(shouldWalkLadder(10, false)).toBe(false)
   })
 })

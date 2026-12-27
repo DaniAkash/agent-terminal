@@ -6,6 +6,19 @@ const BACKOFF_MIN_MS = 1_000
 const BACKOFF_MAX_MS = 30_000
 const JITTER_MAX_MS = 250
 
+/**
+ * Same-URL reconnects to try before walking the device's full resolver
+ * ladder. The URL that last worked can stop existing while the phone
+ * stays on the same network (Tailscale switched off at home), and the
+ * ladder is the only path that reaches the `.local` name and LAN IPs.
+ */
+export const SAME_URL_RETRIES_BEFORE_LADDER = 2
+
+/** Whether reconnect attempt N (0-indexed) should walk the full ladder. */
+export function shouldWalkLadder(attempt: number, hasDevice: boolean): boolean {
+  return hasDevice && attempt >= SAME_URL_RETRIES_BEFORE_LADDER
+}
+
 export interface BackoffDeps {
   /** Injected for tests. Defaults to `Math.random`. */
   random?: () => number
