@@ -3,7 +3,7 @@ import { router } from 'expo-router'
 import { Alert } from 'react-native'
 import { $activeDevice, clearDevice } from '@/modules/stores/$devices'
 import { $session } from '@/modules/stores/$session'
-import { autoConnect, disconnect } from '@/modules/wss/client'
+import { disconnect, reconnectFresh } from '@/modules/wss/client'
 
 /**
  * Home screen state. Three-way split driven by `$activeDevice` (has a
@@ -44,7 +44,7 @@ export function useHomeData() {
     disconnect,
     /** Kick the resolver ladder again from an "unreachable" state. */
     retry: () => {
-      if (record) void autoConnect(record)
+      if (record) void reconnectFresh(record)
     },
     /**
      * Escape from any bricked state (unreachable, or connecting-and-

@@ -23,6 +23,12 @@ type Session = {
   projectsLoaded: boolean
   lastError: string | null
   lastConnectedAt: number | null
+  /**
+   * True once the client stopped retrying because no route answered (no
+   * shared Wi-Fi, no Tailscale, or no network). `lastError` then says what
+   * to do; a network change, foreground or Retry starts again.
+   */
+  stopped: boolean
 }
 
 export const $session = map<Session>({
@@ -32,6 +38,7 @@ export const $session = map<Session>({
   projectsLoaded: false,
   lastError: null,
   lastConnectedAt: null,
+  stopped: false,
 })
 
 export function resetSession(): void {
@@ -42,5 +49,6 @@ export function resetSession(): void {
     projectsLoaded: false,
     lastError: null,
     lastConnectedAt: null,
+    stopped: false,
   })
 }

@@ -1,3 +1,5 @@
+import type { DesktopRoutes } from '@/modules/wss/protocol.gen'
+import { isTailnetIp } from '@/modules/wss/route-policy.helpers'
 import type { DeviceRecord, DevicesIndex } from './$devices.types'
 
 /**
@@ -86,4 +88,51 @@ export function deviceStorageSlug(deviceId: string): string {
     out += ch.toString(16).padStart(2, '0')
   }
   return out
+}
+
+/**
+ * Fold the routes a desktop announced after auth into its paired record.
+ *
+ * LAN addresses and the `.local` name are replaced, so a desktop that
+ * moved to another address after a DHCP renewal heals on the next
+ * connection. Tailscale entries are replaced when the desktop reports
+ * them and kept when it reports none: Tailscale may only be paused on the
+ * Mac, and forgetting it would strand a phone that later leaves the house.
+ * The cached endpoint is left alone; the route policy decides how much to
+ * trust it.
+ */
+export function mergeDesktopRoutes(
+  record: DeviceRecord,
+  routes: DesktopRoutes,
+): { record: DeviceRecord; changed: boolean } {
+  const lan = routes.ips.filter((ip) => !isTailnetIp(ip))
+  const announcedTailnet = routes.ips.filter(isTailnetIp)
+  const hasTailscale =
+    routes.tailscale_host !== undefined || announcedTailnet.length > 0
+  const tailnetIps = hasTailscale
+    ? announcedTailnet
+    : record.ips.filter(isTailnetIp)
+  const tailscaleHost = hasTailscale
+    ? routes.tailscale_host
+    : record.tailscaleHost
+  const host = routes.host ?? record.host
+  const ips = [...new Set([...lan, ...tailnetIps])]
+  const port = routes.port > 0 ? routes.port : record.port
+
+  const next: DeviceRecord = {
+    ...record,
+    ips: ips.length > 0 ? ips : record.ips,
+    port,
+  }
+  if (host === undefined) delete next.host
+  else next.host = host
+  if (tailscaleHost === undefined) delete next.tailscaleHost
+  else next.tailscaleHost = tailscaleHost
+
+  const changed =
+    next.port !== record.port ||
+    next.host !== record.host ||
+    next.tailscaleHost !== record.tailscaleHost ||
+    next.ips.join(',') !== record.ips.join(',')
+  return { record: changed ? next : record, changed }
 }

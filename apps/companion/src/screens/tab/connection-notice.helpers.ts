@@ -70,6 +70,19 @@ export function nextNotice(
     return { state: { last: next, warned: false }, notice }
   }
 
+  // Stopping is said even after the outage was announced: "still
+  // retrying" is no longer true, and the user needs to know it waits on them
+  // or on a network change.
+  if (next === 'stopped') {
+    return {
+      state: { last: next, warned: true },
+      notice: {
+        text: "can't reach the desktop on Wi-Fi or Tailscale, it reconnects when the network changes",
+        tone: 'alarm',
+      },
+    }
+  }
+
   if (warned) return { state: moved, notice: null }
 
   if (next === 'unreachable') {
