@@ -609,6 +609,19 @@ async fn connection_task(
         return;
     }
 
+    // Where this desktop is reachable right now. The phone merges it into
+    // its paired record, so a new LAN address or Tailscale started after
+    // pairing never needs a re-pair. Skipped when the lookup is unavailable
+    // (tests, a failed bind) or slow, which leaves the phone on what it has.
+    if let Some(routes) = current_routes(&state).await {
+        if send_frame(&mut socket, &ServerFrame::Routes(routes))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
+
     // Step 4: enter the frame dispatch loop.
     //
     // Per-connection state:
@@ -1488,6 +1501,29 @@ fn request_attention(state: &ServerState) {
         return;
     }
     let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+}
+
+/// How long the post-auth routes lookup may take. It asks the Tailscale
+/// CLI, which has its own 2s deadline; the session should not wait that long
+/// for something the phone already has a stored copy of.
+const ROUTES_LOOKUP_BUDGET: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// The routes to announce after auth, from the same source as the pairing QR.
+async fn current_routes(state: &ServerState) -> Option<crate::protocol::DesktopRoutes> {
+    use tauri::Manager;
+    let bound = state
+        .app_handle
+        .as_ref()?
+        .try_state::<crate::commands::BoundNet>()?
+        .inner()
+        .clone();
+    if bound.port == 0 {
+        return None;
+    }
+    let current = tokio::time::timeout(ROUTES_LOOKUP_BUDGET, bound.current())
+        .await
+        .ok()?;
+    Some(crate::commands::desktop_routes(&current, bound.port))
 }
 
 #[cfg(test)]

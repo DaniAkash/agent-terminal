@@ -270,6 +270,13 @@ pub enum ServerFrame {
     },
     Pong,
 
+    /// The addresses this desktop can be reached at right now, sent once
+    /// after `Projects` on an authenticated session. The phone merges them
+    /// into its paired record, so a new LAN address or Tailscale started
+    /// after pairing never needs a re-pair. Older phones ignore the op;
+    /// older desktops never send it and the phone keeps what pairing stored.
+    Routes(DesktopRoutes),
+
     /// A mobile-originated CRUD op failed. `op_id` echoes the client's
     /// correlation id so the sender can reject the matching pending
     /// promise. The next `Projects` push does NOT arrive after an
@@ -337,6 +344,21 @@ pub enum ServerFrame {
         #[serde(skip_serializing_if = "Option::is_none")]
         last_error: Option<String>,
     },
+}
+
+/// Body of [`ServerFrame::Routes`]: the same endpoints a pairing QR carries.
+#[typeshare]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesktopRoutes {
+    /// `.local` mDNS name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// Tailscale MagicDNS name, only while Tailscale is running.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tailscale_host: Option<String>,
+    /// LAN addresses first, then Tailscale addresses.
+    pub ips: Vec<String>,
+    pub port: u16,
 }
 
 // -------- Phase B body structs --------
@@ -790,6 +812,12 @@ mod tests {
             ServerFrame::AuthFail {
                 reason: "bad token".into(),
             },
+            ServerFrame::Routes(DesktopRoutes {
+                host: Some("mac.local".into()),
+                tailscale_host: Some("mac.example.ts.net".into()),
+                ips: vec!["192.168.1.42".into(), "100.101.102.103".into()],
+                port: 47823,
+            }),
             ServerFrame::Projects {
                 data: vec![ProjectSummary {
                     project_id: "p1".into(),

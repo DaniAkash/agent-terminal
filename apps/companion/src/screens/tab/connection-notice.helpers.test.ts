@@ -123,3 +123,21 @@ describe('renderNotice', () => {
     )
   })
 })
+
+describe('stopping', () => {
+  test('is announced even after the outage was already announced', () => {
+    let state = INITIAL_NOTICE_STATE
+    state = nextNotice(state, 'connected', 0).state
+    state = nextNotice(state, 'unreachable', 0).state
+    const stopped = nextNotice(state, 'stopped', 0)
+    expect(stopped.notice?.tone).toBe('alarm')
+    expect(stopped.notice?.text).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  test('reconnecting after a stop says reconnected', () => {
+    let state = INITIAL_NOTICE_STATE
+    state = nextNotice(state, 'connected', 0).state
+    state = nextNotice(state, 'stopped', 0).state
+    expect(nextNotice(state, 'connected', 0).notice?.text).toBe('reconnected')
+  })
+})

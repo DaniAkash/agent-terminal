@@ -44,6 +44,17 @@ export interface CreateTabBody {
   cwd?: string
 }
 
+/** Body of [`ServerFrame::Routes`]: the same endpoints a pairing QR carries. */
+export interface DesktopRoutes {
+  /** `.local` mDNS name. */
+  host?: string
+  /** Tailscale MagicDNS name, only while Tailscale is running. */
+  tailscale_host?: string
+  /** LAN addresses first, then Tailscale addresses. */
+  ips: string[]
+  port: number
+}
+
 /**
  * Server reply to `PairingStart`. Carries the freshly-minted
  * long-lived device token the mobile stashes in secure-store.
@@ -566,6 +577,14 @@ export type ServerFrame =
       }
     }
   | { op: 'pong'; body?: undefined }
+  /**
+   * The addresses this desktop can be reached at right now, sent once
+   * after `Projects` on an authenticated session. The phone merges them
+   * into its paired record, so a new LAN address or Tailscale started
+   * after pairing never needs a re-pair. Older phones ignore the op;
+   * older desktops never send it and the phone keeps what pairing stored.
+   */
+  | { op: 'routes'; body: DesktopRoutes }
   /**
    * A mobile-originated CRUD op failed. `op_id` echoes the client's
    * correlation id so the sender can reject the matching pending

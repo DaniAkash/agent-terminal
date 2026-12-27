@@ -6,10 +6,11 @@ import type { DeviceRecord } from '@/modules/stores/$devices'
 import { $activeDevice } from '@/modules/stores/$devices'
 import { $session } from '@/modules/stores/$session'
 import {
-  autoConnect,
   forceCloseFromLifecycle,
+  migrateRoute,
   probeConnection,
   reclaimTabSubscriptions,
+  reconnectFresh,
   releaseTabSubscriptions,
 } from './client'
 import {
@@ -20,9 +21,11 @@ import {
   executeForegroundAction,
   executeNetInfoAction,
   type LifecycleDeps,
+  netContextFromNetInfo,
   type SessionStatusHint,
   toAppStateStatus,
 } from './lifecycle.helpers'
+import { currentNetwork, setCurrentNetwork } from './net-context'
 
 /**
  * Real production side-effect wiring. Static per module load: the
@@ -30,9 +33,13 @@ import {
  * share across every handler invocation.
  */
 const deps: LifecycleDeps<DeviceRecord> = {
-  autoConnect,
+  // Every reconnect these listeners start gets a fresh give-up window: a
+  // network change or coming back to the app is a new chance to reach the
+  // desktop, even after the client stopped retrying.
+  autoConnect: reconnectFresh,
   probeConnection,
   forceClose: forceCloseFromLifecycle,
+  migrate: migrateRoute,
 }
 
 let initialized = false
@@ -48,9 +55,12 @@ let netInfoUnsub: (() => void) | null = null
  * - Foreground after a short background: probe the socket. Reconnect
  *   only if the probe fails.
  * - Foreground after a long background: reconnect unconditionally.
- * - Network drop: force-close so the reconnect ladder can start the
- *   instant the network comes back.
- * - Network back: kick autoConnect if we were unreachable.
+ * - No network: force-close so the reconnect ladder can start the
+ *   instant a network comes back.
+ * - Network moved (Wi-Fi to cellular, another Wi-Fi) while connected:
+ *   re-choose the route, preferring the LAN on Wi-Fi and Tailscale on
+ *   cellular, without dropping the sessions.
+ * - Any network while unreachable or stopped: start again.
  *
  * Every decision routes through the pure helpers in
  * `lifecycle.helpers.ts`; this file is the thin shell that wires the
@@ -114,7 +124,18 @@ async function handleForegroundResume(elapsedMs: number): Promise<void> {
 function handleNetInfoChange(net: NetInfoState): void {
   const record = $activeDevice.get().record
   const status = $session.get().status as SessionStatusHint
-  const action = classifyNetInfoChange(net, status, record !== null)
-  if (action !== 'skip') console.log('[wss.lifecycle] net action:', action)
+  const prev = currentNetwork()
+  const next = netContextFromNetInfo(net)
+  setCurrentNetwork(next)
+  const action = classifyNetInfoChange(
+    prev,
+    next,
+    net.isInternetReachable,
+    status,
+    record !== null,
+  )
+  if (action !== 'skip') {
+    console.log('[wss.lifecycle] net action:', action, { network: next.kind })
+  }
   executeNetInfoAction(action, record, deps)
 }
