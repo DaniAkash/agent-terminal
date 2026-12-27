@@ -1,9 +1,11 @@
 import * as SecureStore from 'expo-secure-store'
 import { computed, map } from 'nanostores'
+import type { DesktopRoutes } from '@/modules/wss/protocol.gen'
 import {
   deviceStorageSlug,
   isDeviceRecord,
   isDevicesIndex,
+  mergeDesktopRoutes,
   nextActiveId,
   reconcileIndex,
 } from './$devices.helpers'
@@ -144,25 +146,42 @@ export async function saveDeviceToSecureStore(
 }
 
 /**
- * Update the cached `lastIp` + `lastPort` on the active desktop after a
- * successful connection. Best-effort persist; a write failure only means
- * the next connect starts one rung further down the resolver ladder.
+ * Rewrite the active desktop's record through `change`, which returns null
+ * when there is nothing to write. Best-effort persist: a failed write still
+ * updates this session.
  */
-export async function updateLastEndpoint(
-  ip: string,
-  port: number,
+async function rewriteActiveRecord(
+  change: (cur: DeviceRecord) => DeviceRecord | null,
 ): Promise<void> {
   const state = $devices.get()
-  const id = state.activeId
-  const cur = id ? state.byId[id] : null
-  if (!id || !cur) return
-  const next: DeviceRecord = { ...cur, lastIp: ip, lastPort: port }
-  try {
-    await SecureStore.setItemAsync(recordKey(id), JSON.stringify(next))
-  } catch {
-    // Swallow: the in-memory update below still helps this session.
-  }
+  const id = state.activeId ?? ''
+  const cur = state.byId[id]
+  const next = cur ? change(cur) : null
+  if (!next) return
+  await SecureStore.setItemAsync(recordKey(id), JSON.stringify(next)).catch(
+    () => {},
+  )
   $devices.set({ ...state, byId: { ...state.byId, [id]: next } })
+}
+
+/**
+ * Update the cached `lastIp` + `lastPort` on the active desktop after a
+ * successful connection. A write failure only means the next connect starts
+ * one rung further down the route list.
+ */
+export function updateLastEndpoint(ip: string, port: number): Promise<void> {
+  return rewriteActiveRecord((cur) => ({ ...cur, lastIp: ip, lastPort: port }))
+}
+
+/**
+ * Apply the routes the active desktop announced after auth (see
+ * `mergeDesktopRoutes`). Writes only when something changed.
+ */
+export function applyDesktopRoutes(routes: DesktopRoutes): Promise<void> {
+  return rewriteActiveRecord((cur) => {
+    const { record, changed } = mergeDesktopRoutes(cur, routes)
+    return changed ? record : null
+  })
 }
 
 /**

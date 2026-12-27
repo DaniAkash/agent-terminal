@@ -2,7 +2,8 @@ import {
   clearDesktopPushStatus,
   noteDesktopPushStatus,
 } from '@/modules/push/$push'
-import { $activeDevice } from '@/modules/stores/$devices'
+import { $activeDevice, applyDesktopRoutes } from '@/modules/stores/$devices'
+import type { DeviceRecord } from '@/modules/stores/$devices.types'
 import { $session, resetSession } from '@/modules/stores/$session'
 import { clearTabStates, noteTabState } from '@/modules/stores/$tabState'
 import type {
@@ -20,13 +21,28 @@ import type {
   TabStateSummary,
 } from '@/modules/wss/protocol.gen'
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
-import { computeBackoffDelay, shouldWalkLadder } from './client.helpers'
+import {
+  computeBackoffDelay,
+  lanProbeDelay,
+  SAME_URL_RETRIES_BEFORE_LADDER,
+  shouldProbeForLan,
+  shouldStopRetrying,
+  shouldWalkLadder,
+  stoppedMessage,
+} from './client.helpers'
+import { currentNetwork } from './net-context'
 import {
   drainWrites,
   enqueueWrite,
   type QueuedWrite,
   tallyByTab,
 } from './outbox.helpers'
+import {
+  kindsFor,
+  localCandidates,
+  routeCandidates,
+  routeKind,
+} from './route-policy.helpers'
 
 export type TabHandlers = {
   onSnapshot: (payload: string, seq: number) => void
@@ -67,6 +83,15 @@ type ConnectionState = {
   intentionallyDisconnected: boolean
   probing: boolean
   ladderInFlight: boolean
+  /** Ladder passes that failed in a row since the last connection or reset. */
+  failedPasses: number
+  /** True once retrying stopped because no route answered. */
+  stopped: boolean
+  /** True while switching to a better route, so the UI stays "connected". */
+  migrating: boolean
+  /** Timer for the next LAN probe while connected over Tailscale. */
+  upgradeTimer: ReturnType<typeof setTimeout> | null
+  lanProbes: number
 }
 
 const state: ConnectionState = {
@@ -82,6 +107,11 @@ const state: ConnectionState = {
   intentionallyDisconnected: false,
   probing: false,
   ladderInFlight: false,
+  failedPasses: 0,
+  stopped: false,
+  migrating: false,
+  upgradeTimer: null,
+  lanProbes: 0,
 }
 
 const HEARTBEAT_INTERVAL_MS = 15_000
@@ -107,53 +137,229 @@ function connect(url: string, token: string): void {
     tokenLen: token.length,
   })
   clearTimers()
+  dropSocket()
   state.url = url
   state.token = token
   state.intentionallyDisconnected = false
+  state.stopped = false
   state.reconnectAttempts = 0
   openSocket()
 }
 
 /**
- * Kick the resolver ladder against a persisted DeviceRecord. Walks
- * `resolveWssCandidates(device)` and probes each with a bounded 2s
- * TCP-level socket-open attempt; on the first success, hands off to
- * `connect(url, device.token)` and returns. On full ladder
- * exhaustion, marks the session as `unreachable` so the UI can
- * surface a retry.
- *
- * Kept separate from `connect()` so the ladder stays testable (the
- * `/connect`) can bypass the ladder entirely.
+ * Let go of the current socket without treating it as a failure: no
+ * reconnect, no status change. The generation bump makes any late callback
+ * from it a no-op.
  */
-export async function autoConnect(
-  device: import('@/modules/stores/$devices').DeviceRecord,
-): Promise<boolean> {
-  const { resolveWssCandidates } = await import('./resolver')
-  const candidates = resolveWssCandidates(device)
-  // Log a count + the desktop hint but never the actual candidate
-  // URLs. LAN IPs + `.local` names are private network topology
-  // that ends up attached to shared bug reports otherwise.
-  console.log('[wss.client] autoConnect ladder', {
-    rungs: candidates.length,
-    hint: device.deviceHint,
+function dropSocket(): void {
+  if (!state.socket) return
+  state.socketGeneration += 1
+  try {
+    state.socket.close()
+  } catch {
+    /* best-effort; a dead socket may throw */
+  }
+  state.socket = null
+}
+
+/**
+ * Walk the routes this network can use for a paired desktop, in the order
+ * the route policy gives (LAN first on Wi-Fi, Tailscale only on cellular),
+ * probing each with a bounded 2s TLS-pinned open. The first that answers is
+ * handed to `connect()`.
+ *
+ * A pass where nothing answers counts towards the give-up window: after
+ * `FAILED_PASSES_BEFORE_STOP` passes, or at once when there is no route to
+ * try, the client stops with a message instead of retrying forever, and
+ * resumes on the next network change, foreground or Retry. Otherwise the
+ * next pass is scheduled with backoff.
+ *
+ * Only one pass runs at a time; a call while one is running returns false
+ * without counting.
+ */
+export async function autoConnect(device: DeviceRecord): Promise<boolean> {
+  if (state.ladderInFlight) return false
+  state.ladderInFlight = true
+  try {
+    const network = currentNetwork().kind
+    const candidates = routeCandidates(device, network)
+    // A count, the network kind and the desktop hint, never the URLs: LAN
+    // addresses and names are private topology that ends up in bug reports.
+    console.log('[wss.client] autoConnect ladder', {
+      rungs: candidates.length,
+      network,
+      hint: device.deviceHint,
+    })
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i]
+      if (candidate === undefined) continue
+      if (state.intentionallyDisconnected) break
+      const reachable = await probeSocket(candidate, 2000)
+      if (reachable) {
+        console.log('[wss.client] autoConnect rung hit', {
+          rung: i + 1,
+          route: routeKind(candidate, device),
+        })
+        connect(candidate, device.token)
+        return true
+      }
+    }
+    state.failedPasses += 1
+    console.warn('[wss.client] autoConnect: all rungs failed', {
+      failedPasses: state.failedPasses,
+    })
+    $session.setKey('status', 'unreachable')
+    if (shouldStopRetrying(state.failedPasses, candidates.length)) {
+      stopRetrying(network === 'none')
+      return false
+    }
+    $session.setKey(
+      'lastError',
+      `Can't find desktop on this network (${device.deviceHint})`,
+    )
+    if (!state.intentionallyDisconnected) {
+      state.reconnectAttempts = Math.max(
+        state.reconnectAttempts,
+        SAME_URL_RETRIES_BEFORE_LADDER,
+      )
+      scheduleReconnect()
+    }
+    return false
+  } finally {
+    state.ladderInFlight = false
+  }
+}
+
+/**
+ * Stop retrying: no route answered for the whole window, or there is no
+ * route to try. The screen says why and offers Retry; a network change or
+ * foreground starts again on its own.
+ */
+function stopRetrying(offline: boolean): void {
+  console.warn('[wss.client] stopped retrying', { offline })
+  state.stopped = true
+  clearTimers()
+  $session.set({
+    ...$session.get(),
+    status: 'unreachable',
+    stopped: true,
+    lastError: stoppedMessage(offline),
   })
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i]
-    if (candidate === undefined) continue
-    const reachable = await probeSocket(candidate, 2000)
-    if (reachable) {
-      console.log('[wss.client] autoConnect rung hit', { rung: i + 1 })
-      connect(candidate, device.token)
-      return true
+}
+
+/**
+ * Start connecting again with a fresh give-up window. Used by the network
+ * and foreground listeners and by Retry.
+ */
+export function reconnectFresh(device: DeviceRecord): Promise<boolean> {
+  state.intentionallyDisconnected = false
+  state.stopped = false
+  state.failedPasses = 0
+  state.reconnectAttempts = 0
+  if ($session.get().stopped) $session.setKey('stopped', false)
+  return autoConnect(device)
+}
+
+/**
+ * Re-choose the route after the network moved while connected.
+ *
+ * Probes, in policy order, every route better than the current one for the
+ * new network; the first that answers gets the connection (see
+ * `switchRoute`). When none does, a current route this network can still
+ * use is kept; one it cannot (a LAN address after leaving Wi-Fi) is closed
+ * so the reconnect path takes over with the new order.
+ */
+export async function migrateRoute(device: DeviceRecord): Promise<void> {
+  if (state.migrating || state.ladderInFlight) return
+  state.lanProbes = 0
+  if ($session.get().status !== 'connected' || state.url === null) {
+    await reconnectFresh(device)
+    return
+  }
+  const network = currentNetwork().kind
+  const candidates = routeCandidates(device, network)
+  const currentIdx = candidates.indexOf(state.url)
+  const better =
+    currentIdx === -1 ? candidates : candidates.slice(0, currentIdx)
+  for (const url of better) {
+    if ($session.get().status !== 'connected') return
+    if (await probeSocket(url, 2000)) {
+      switchRoute(url, device)
+      return
     }
   }
-  console.warn('[wss.client] autoConnect: all rungs failed')
-  $session.setKey('status', 'unreachable')
-  $session.setKey(
-    'lastError',
-    `Can't find desktop on this network (${device.deviceHint})`,
-  )
-  return false
+  if (currentIdx === -1) {
+    forceCloseAndReconnect('network changed')
+    return
+  }
+  scheduleLanProbe(true)
+}
+
+/**
+ * Move the live connection onto `url`, which has just answered a probe.
+ *
+ * The old socket is dropped and the new one opened under the migrating
+ * flag, so the status stays `connected` and the UI does not flash a
+ * reconnect. Every terminal keeps its stream cursor, and the auth handshake
+ * replays them as resumes, so the sessions continue from where they were.
+ * The gap is one TLS handshake plus auth. Holding two authenticated
+ * sockets at once would need a second copy of the outbox, cursors and
+ * heartbeat; probing first gives the same guarantee of never leaving a
+ * working route for a dead one.
+ */
+function switchRoute(url: string, device: DeviceRecord): void {
+  console.log('[wss.client] switching route', {
+    from: state.url ? routeKind(state.url, device) : null,
+    to: routeKind(url, device),
+  })
+  state.migrating = true
+  clearTimers()
+  dropSocket()
+  rejectAllPending(new Error('connection moved to a better route'))
+  state.url = url
+  state.reconnectAttempts = 0
+  openSocket()
+}
+
+/**
+ * While connected over Tailscale on a network that may have a local path,
+ * keep looking for the LAN and move to it when it answers: coming home
+ * should not leave the phone on the slower route.
+ */
+function scheduleLanProbe(reset: boolean): void {
+  if (state.upgradeTimer) clearTimeout(state.upgradeTimer)
+  state.upgradeTimer = null
+  if (reset) state.lanProbes = 0
+  const device = $activeDevice.get().record
+  if (!device || state.url === null) return
+  const network = currentNetwork().kind
+  const locals = localCandidates(device, network)
+  if (
+    !shouldProbeForLan(routeKind(state.url, device), network, locals.length)
+  ) {
+    return
+  }
+  const delay = lanProbeDelay(state.lanProbes)
+  state.lanProbes += 1
+  state.upgradeTimer = setTimeout(() => {
+    state.upgradeTimer = null
+    void probeForLan()
+  }, delay)
+}
+
+async function probeForLan(): Promise<void> {
+  const device = $activeDevice.get().record
+  if (!device || state.migrating || $session.get().status !== 'connected') {
+    return
+  }
+  for (const url of localCandidates(device, currentNetwork().kind)) {
+    if ($session.get().status !== 'connected') return
+    if (await probeSocket(url, 2000)) {
+      switchRoute(url, device)
+      return
+    }
+  }
+  scheduleLanProbe(false)
 }
 
 function probeSocket(url: string, timeoutMs: number): Promise<boolean> {
@@ -570,7 +776,7 @@ function openSocket(): void {
     console.warn('[wss.client] openSocket skipped, missing url or token')
     return
   }
-  $session.setKey('status', 'connecting')
+  if (!state.migrating) $session.setKey('status', 'connecting')
   // Nothing has been advertised on the socket about to open, and the
   // desktop answering it may not be the one that answered the last.
   clearDesktopPushStatus()
@@ -652,6 +858,7 @@ function handleOpen(): void {
  */
 function forceCloseAndReconnect(reason: string): void {
   console.log('[wss.client] forceClose:', reason)
+  state.migrating = false
   state.socketGeneration += 1
   try {
     state.socket?.close()
@@ -735,6 +942,13 @@ function dispatchFrame(frame: ServerFrame): void {
     state.pongDeadline = null
     return
   }
+  if (frame.op === 'routes') {
+    // The desktop's addresses as they are now: a new DHCP address, or
+    // Tailscale started after pairing, reaches the paired record here, so
+    // no route change ever needs a re-pair.
+    void applyDesktopRoutes(frame.body)
+    return
+  }
   if (frame.op === 'op_error') {
     const pending = pendingOps.get(frame.body.op_id)
     if (pending) {
@@ -782,6 +996,9 @@ function dispatchBytes(tabId: string, seq: number, b64: string): void {
 
 function handleAuthOk(deviceName: string): void {
   state.reconnectAttempts = 0
+  state.failedPasses = 0
+  state.stopped = false
+  state.migrating = false
   // Nothing has been pushed on this connection yet, and what is left over
   // belongs to the previous one, possibly a different desktop entirely.
   clearTabStates()
@@ -794,6 +1011,7 @@ function handleAuthOk(deviceName: string): void {
     projectsLoaded: false,
     lastError: null,
     lastConnectedAt: Date.now(),
+    stopped: false,
   })
   // Remember which resolver rung actually worked so the next cold
   // start goes straight to the fast path. Parses out the host+port
@@ -808,6 +1026,7 @@ function handleAuthOk(deviceName: string): void {
     }
   }
   startHeartbeat()
+  scheduleLanProbe(true)
   // Subscriptions first: flushOutbox only sends into sessions that are
   // subscribed, so replaying them before it is what lets anything through.
   replayOpenSubscriptions()
@@ -844,6 +1063,8 @@ function handleAuthFail(reason: string): void {
 }
 
 function scheduleReconnect(): void {
+  if (state.stopped || state.intentionallyDisconnected) return
+  if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
   const attempt = state.reconnectAttempts
   const delay = computeBackoffDelay(attempt)
   state.reconnectAttempts += 1
@@ -854,22 +1075,28 @@ function scheduleReconnect(): void {
 }
 
 async function reconnectOnce(attempt: number): Promise<void> {
-  if (state.intentionallyDisconnected || state.ladderInFlight) return
-  // Lazy for the same reason as in handleAuthOk: no eager dep on the
-  // devices store from the client module.
-  const { $activeDevice } = await import('@/modules/stores/$devices')
+  if (
+    state.intentionallyDisconnected ||
+    state.stopped ||
+    state.ladderInFlight
+  ) {
+    return
+  }
   const record = $activeDevice.get().record
-  if (!record || !shouldWalkLadder(attempt, true)) {
+  if (!record) {
     openSocket()
     return
   }
-  state.ladderInFlight = true
-  try {
-    const hit = await autoConnect(record)
-    if (!hit && !state.intentionallyDisconnected) scheduleReconnect()
-  } finally {
-    state.ladderInFlight = false
+  // A remembered URL this network cannot use (a LAN address on cellular)
+  // goes straight to the ladder instead of spending the backoff on it.
+  const usableHere =
+    state.url !== null &&
+    kindsFor(currentNetwork().kind).includes(routeKind(state.url, record))
+  if (state.url !== null && !shouldWalkLadder(attempt, true, usableHere)) {
+    openSocket()
+    return
   }
+  await autoConnect(record)
 }
 
 function startHeartbeat(): void {
@@ -954,7 +1181,9 @@ export function forceCloseFromLifecycle(reason: string): void {
 function clearTimers(): void {
   if (state.reconnectTimer) clearTimeout(state.reconnectTimer)
   if (state.heartbeatTimer) clearInterval(state.heartbeatTimer)
+  if (state.upgradeTimer) clearTimeout(state.upgradeTimer)
   state.reconnectTimer = null
   state.heartbeatTimer = null
+  state.upgradeTimer = null
   state.pongDeadline = null
 }
