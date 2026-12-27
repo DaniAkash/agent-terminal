@@ -14,12 +14,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { $companion } from '@/modules/stores/$companion'
-import { revokeCopy, revokeErrorCopy } from './companion.copy'
+import {
+  revokeCopy,
+  revokeErrorCopy,
+  tailscaleBadgeCopy,
+} from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
   revokeDevice,
 } from './companion.data'
+import { isCgnatIpv4 } from './companion.helpers'
 import type { PairedDevice } from './companion.types'
 
 /**
@@ -170,11 +175,24 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
     )
   }
   const qrValue = JSON.stringify(payload)
+  const isTailscaleActive =
+    Boolean(payload.tailscale_host) || payload.ips.some(isCgnatIpv4)
+  const badge = tailscaleBadgeCopy(payload.tailscale_host)
+
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="border-border/60 rounded-md border bg-white p-3">
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
+      {isTailscaleActive && (
+        <div className="bg-status-running/10 text-status-running-text text-caption flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium">
+          <span className="bg-status-running size-1.5 rounded-full" />
+          <span>{badge.label}</span>
+          {badge.host && (
+            <span className="text-fg-3 font-normal">{badge.host}</span>
+          )}
+        </div>
+      )}
       <div className="w-full space-y-1 text-center">
         <div className="text-muted-foreground text-caption">Fingerprint</div>
         <Fingerprint value={payload.fingerprint} />

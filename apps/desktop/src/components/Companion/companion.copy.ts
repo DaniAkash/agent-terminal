@@ -15,3 +15,11 @@ export function revokeCopy(deviceName: string | undefined): DialogCopy {
 export function revokeErrorCopy(cause: unknown): string {
   return `Couldn't revoke: ${cause instanceof Error ? cause.message : String(cause)}`
 }
+
+/** The pill under the pairing code when this desktop can also be reached over Tailscale. */
+export function tailscaleBadgeCopy(host: string | null | undefined): {
+  label: string
+  host: string | null
+} {
+  return { label: 'Reachable over Tailscale', host: host ?? null }
+}

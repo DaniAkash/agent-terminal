@@ -94,7 +94,7 @@ export function useConnectionNotices(
     return $session.subscribe((session) => {
       const { state, notice } = nextNotice(
         noticeState.current,
-        session.status,
+        session.stopped ? 'stopped' : session.status,
         flushedWritesFor(tabId),
       )
       noticeState.current = state
