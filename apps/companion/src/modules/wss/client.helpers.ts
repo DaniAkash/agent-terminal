@@ -109,3 +109,16 @@ export function computeBackoffDelay(
   const base = Math.min(raw, BACKOFF_MAX_MS)
   return base + Math.floor(random() * JITTER_MAX_MS)
 }
+
+/**
+ * What a finished ladder pass means. A pass cut short by an intentional
+ * disconnect (unpair, switching desktops) says nothing about reachability,
+ * so it must not count toward giving up or paint "Can't reach".
+ */
+export function ladderPassResult(
+  hit: boolean,
+  abortedByIntent: boolean,
+): 'hit' | 'aborted' | 'failed' {
+  if (hit) return 'hit'
+  return abortedByIntent ? 'aborted' : 'failed'
+}

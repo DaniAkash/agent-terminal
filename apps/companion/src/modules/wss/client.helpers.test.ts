@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   computeBackoffDelay,
   FAILED_PASSES_BEFORE_STOP,
+  ladderPassResult,
   lanProbeDelay,
   SAME_URL_RETRIES_BEFORE_LADDER,
   shouldProbeForLan,
@@ -123,5 +124,17 @@ describe('stoppedMessage', () => {
     }
     expect(stoppedMessage(false)).toContain('Tailscale')
     expect(stoppedMessage(true)).toContain('offline')
+  })
+})
+
+describe('ladderPassResult', () => {
+  test('a hit is a hit', () => {
+    expect(ladderPassResult(true, false)).toBe('hit')
+  })
+  test('a pass cut short by an intentional disconnect does not count as failed', () => {
+    expect(ladderPassResult(false, true)).toBe('aborted')
+  })
+  test('a pass that tried every route and found none is failed', () => {
+    expect(ladderPassResult(false, false)).toBe('failed')
   })
 })

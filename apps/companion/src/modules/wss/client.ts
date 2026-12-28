@@ -23,6 +23,7 @@ import type {
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
 import {
   computeBackoffDelay,
+  ladderPassResult,
   lanProbeDelay,
   SAME_URL_RETRIES_BEFORE_LADDER,
   shouldProbeForLan,
@@ -177,7 +178,7 @@ function dropSocket(): void {
  * Only one pass runs at a time; a call while one is running returns false
  * without counting.
  */
-export async function autoConnect(device: DeviceRecord): Promise<boolean> {
+async function autoConnect(device: DeviceRecord): Promise<boolean> {
   if (state.ladderInFlight) return false
   state.ladderInFlight = true
   try {
@@ -190,10 +191,14 @@ export async function autoConnect(device: DeviceRecord): Promise<boolean> {
       network,
       hint: device.deviceHint,
     })
+    let abortedByIntent = false
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i]
       if (candidate === undefined) continue
-      if (state.intentionallyDisconnected) break
+      if (state.intentionallyDisconnected) {
+        abortedByIntent = true
+        break
+      }
       const reachable = await probeSocket(candidate, 2000)
       if (reachable) {
         console.log('[wss.client] autoConnect rung hit', {
@@ -204,6 +209,7 @@ export async function autoConnect(device: DeviceRecord): Promise<boolean> {
         return true
       }
     }
+    if (ladderPassResult(false, abortedByIntent) === 'aborted') return false
     state.failedPasses += 1
     console.warn('[wss.client] autoConnect: all rungs failed', {
       failedPasses: state.failedPasses,
