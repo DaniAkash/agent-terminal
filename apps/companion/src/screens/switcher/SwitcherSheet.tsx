@@ -198,9 +198,14 @@ function SwitcherItemRow({
 }) {
   if (item.type === 'empty') {
     return (
-      <Text className="text-fg-2 text-body px-3 py-6 text-center">
-        No tabs on this desktop yet.
-      </Text>
+      // Left-aligned at the rows' label column, as the desktop sidebar's
+      // empty lines are.
+      <View className="gap-0.5 pt-3 pb-1 pl-7">
+        <Text className="text-fg-2 text-body">No tabs on this desktop yet</Text>
+        <Text className="text-fg-3 text-caption">
+          Add a project below to open its first tab.
+        </Text>
+      </View>
     )
   }
 

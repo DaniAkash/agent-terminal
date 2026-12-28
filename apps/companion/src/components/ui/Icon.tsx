@@ -11,6 +11,7 @@ import CircleX from 'lucide-react-native/icons/circle-x'
 import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical'
 import GripVertical from 'lucide-react-native/icons/grip-vertical'
 import Plus from 'lucide-react-native/icons/plus'
+import QrCode from 'lucide-react-native/icons/qr-code'
 import Sparkles from 'lucide-react-native/icons/sparkles'
 import type { Palette } from '@/modules/theme/palette'
 import { usePalette } from '@/modules/theme/theme.hooks'
@@ -32,6 +33,7 @@ const ICONS = {
   'ellipsis-vertical': EllipsisVertical,
   'grip-vertical': GripVertical,
   plus: Plus,
+  'qr-code': QrCode,
   sparkles: Sparkles,
 } as const satisfies Record<string, LucideIcon>
 

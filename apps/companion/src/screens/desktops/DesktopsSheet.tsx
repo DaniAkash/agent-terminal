@@ -57,9 +57,12 @@ export function DesktopsSheet() {
       </View>
 
       {rows.length === 0 ? (
-        <Text className="text-fg-2 text-body px-4 py-6">
-          No desktops paired yet.
-        </Text>
+        <View className="gap-0.5 px-4 pt-3 pb-1">
+          <Text className="text-fg-2 text-body">No desktops paired yet</Text>
+          <Text className="text-fg-3 text-caption">
+            Pair one to see its tabs here.
+          </Text>
+        </View>
       ) : (
         <View className="gap-1 p-2">
           {rows.map((row) => (

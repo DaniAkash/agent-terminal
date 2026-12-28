@@ -1,6 +1,7 @@
-import { Link, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
+import { BrandMark } from '@/components/ui/BrandMark'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { useHomeData } from './home.data'
@@ -36,39 +37,39 @@ export function HomeScreen() {
   }
 }
 
+// The desktop's first-run pattern: one left-aligned block, centred on the
+// screen, holding the mark, a title, one line and the one action.
 function UnpairedHome() {
+  const router = useRouter()
   return (
-    <View className="bg-surface-0 flex-1 items-center justify-center gap-6 p-6">
-      <View className="items-center gap-2">
-        <Text className="text-fg-1 text-display font-semibold">
+    <View className="bg-surface-0 flex-1 items-center justify-center p-6">
+      <View className="w-full max-w-88 items-start">
+        <BrandMark size={40} />
+        <Text className="text-fg-1 text-title mt-4 font-semibold">
           Agent Terminal
         </Text>
-        <Text className="text-fg-2 text-body text-center">
+        <Text className="text-fg-2 text-body mt-1">
           Pair with a desktop to view and drive its tabs from here.
         </Text>
-      </View>
-      <View className="w-full gap-3">
-        <Link href="/pair" asChild>
-          <Pressable className="bg-primary items-center rounded-sm px-6 py-3">
-            <Text className="text-primary-foreground text-body font-medium">
-              Scan QR to pair
-            </Text>
-          </Pressable>
-        </Link>
-        {/* Manual token flow is a dev-only escape hatch for simulator
-            runs where the camera + QR path is impractical. `__DEV__`
-            is Metro's build-time constant: true in dev bundles,
-            statically false in production so the branch dead-code-
-            eliminates from the shipped bundle. */}
-        {__DEV__ && (
-          <Link href="/connect" asChild>
-            <Pressable className="border-border items-center rounded-sm border px-6 py-3">
-              <Text className="text-fg-1 text-body font-medium">
-                Use manual token (dev only)
-              </Text>
-            </Pressable>
-          </Link>
-        )}
+        <View className="mt-4 w-full gap-2">
+          <Button
+            label="Scan QR to pair"
+            icon="qr-code"
+            onPress={() => router.push('/pair')}
+          />
+          {/* Manual token flow is a dev-only escape hatch for simulator
+              runs where the camera + QR path is impractical. `__DEV__`
+              is Metro's build-time constant: true in dev bundles,
+              statically false in production so the branch dead-code-
+              eliminates from the shipped bundle. */}
+          {__DEV__ && (
+            <Button
+              label="Use manual token (dev only)"
+              variant="ghost"
+              onPress={() => router.push('/connect')}
+            />
+          )}
+        </View>
       </View>
     </View>
   )

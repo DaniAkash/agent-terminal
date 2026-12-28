@@ -28,9 +28,12 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
 
   if (!status) {
     return (
-      <View className="bg-surface-raised flex-1 items-center justify-center p-6">
-        <Text className="text-fg-2 text-body">
-          This session is no longer on the desktop.
+      <View className="bg-surface-raised flex-1 gap-0.5 px-4 pt-4">
+        <Text className="text-fg-1 text-body">
+          This session is no longer on the desktop
+        </Text>
+        <Text className="text-fg-3 text-caption">
+          It was closed there. Pick another from the session list.
         </Text>
       </View>
     )

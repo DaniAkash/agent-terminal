@@ -42,9 +42,12 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
 
   if (!project) {
     return (
-      <View className="bg-surface-0 flex-1 items-center justify-center p-6">
-        <Text className="text-fg-2 text-body">
-          This workspace is no longer on the desktop.
+      <View className="flex-1 gap-0.5 px-4 pt-4">
+        <Text className="text-fg-1 text-body">
+          This project is no longer on the desktop
+        </Text>
+        <Text className="text-fg-3 text-caption">
+          It was deleted there. Its tabs went with it.
         </Text>
       </View>
     )
