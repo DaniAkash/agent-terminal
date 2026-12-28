@@ -6,6 +6,8 @@
  */
 @import 'tailwindcss';
 @import 'uniwind';
+/* Role and status values, generated from packages/core-ui/src/tokens. */
+@import './tokens.generated.css';
 
 @theme inline {
   --color-background: var(--background);
@@ -22,6 +24,32 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+
+  /* The desktop's role names, from the shared tokens. */
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-raised: var(--surface-raised);
+  --color-fg-1: var(--fg-1);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-primary-soft: var(--primary-soft);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-pressed: var(--pressed);
+  --color-ring: var(--primary);
+  --color-status-running: var(--status-running);
+  --color-status-running-text: var(--status-running-text);
+  --color-status-done: var(--status-running);
+  --color-status-done-text: var(--status-running-text);
+  --color-status-awaiting: var(--status-awaiting);
+  --color-status-awaiting-text: var(--status-awaiting-text);
+  --color-status-error: var(--status-error);
+  --color-status-error-text: var(--status-error-text);
+  --color-status-idle: var(--status-idle);
+  --color-status-warning: var(--status-awaiting);
+  --color-status-warning-text: var(--status-awaiting-text);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -50,7 +78,6 @@
       --accent-soft: oklch(0.55 0.18 225 / 0.1);
       --border: rgba(0, 0, 0, 0.08);
       --input: rgba(0, 0, 0, 0.08);
-      --destructive: #c23648;
       --success: #2e8b3d;
       --warning: #b26a00;
     }
@@ -67,7 +94,6 @@
       --accent-soft: oklch(0.68 0.15 225 / 0.14);
       --border: rgba(255, 255, 255, 0.08);
       --input: rgba(255, 255, 255, 0.08);
-      --destructive: #f7768e;
       --success: #9ece6a;
       --warning: #e0af68;
     }

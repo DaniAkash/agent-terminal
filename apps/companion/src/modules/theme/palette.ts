@@ -1,23 +1,16 @@
-/**
- * Companion color palette. Mirrors the CSS variables declared in
- * `global.css` (inside `@layer theme > :root > @variant light|dark`)
- * so React Navigation's header chrome shares the exact visual
- * language as the app body.
- *
- * Uniwind renders CSS `oklch()` values by resolving them through
- * sRGB and clamping out-of-gamut channels. The accent values here
- * are the hex output of that same conversion:
- *   oklch(0.55 0.18 225) -> #0082bf  (light accent)
- *   oklch(0.68 0.15 225) -> #00aadd  (dark accent)
- * Keeping them as literal hex avoids depending on any specific
- * runtime's oklch implementation.
- *
- * KEEP IN SYNC WITH `companion/global.css`. Any palette change here
- * needs a matching change to the corresponding CSS variable, and
- * vice versa.
- */
+import {
+  COLOR_ROLES,
+  type ColorRoles,
+  STATUS,
+  type StatusColors,
+  type Theme,
+} from '@agent-terminal/core-ui'
 
-export interface Palette {
+/**
+ * The companion's pre-token names, kept at their old values while the
+ * screens move onto the shared roles.
+ */
+interface LegacyPalette {
   background: string
   foreground: string
   card: string
@@ -29,41 +22,63 @@ export interface Palette {
   accentSoft: string
   border: string
   input: string
-  destructive: string
   success: string
   warning: string
 }
 
+const LEGACY_ONLY: Record<
+  Theme,
+  Pick<
+    LegacyPalette,
+    'muted' | 'mutedForeground' | 'accent' | 'accentSoft' | 'success'
+  >
+> = {
+  light: {
+    muted: 'rgba(0, 0, 0, 0.03)',
+    mutedForeground: 'rgba(0, 0, 0, 0.55)',
+    accent: '#0082bf',
+    accentSoft: 'rgba(0, 130, 191, 0.10)',
+    success: '#2e8b3d',
+  },
+  dark: {
+    muted: 'rgba(255, 255, 255, 0.04)',
+    mutedForeground: 'rgba(255, 255, 255, 0.55)',
+    accent: '#00aadd',
+    accentSoft: 'rgba(0, 170, 221, 0.14)',
+    success: '#9ece6a',
+  },
+}
+
+function legacy(theme: Theme): LegacyPalette {
+  const roles = COLOR_ROLES[theme]
+  return {
+    ...LEGACY_ONLY[theme],
+    background: roles.surface0,
+    foreground: roles.fg1,
+    card: roles.surface0,
+    cardForeground: roles.fg1,
+    accentForeground: roles.primaryForeground,
+    border: roles.windowBorder,
+    input: roles.inputBorder,
+    warning: STATUS[theme].awaiting,
+  }
+}
+
+/**
+ * Literal colours for renderers that cannot read a class (SVG fills, the
+ * navigation theme, icon tints). The values come from the shared token
+ * module, the same source the uniwind theme is generated from.
+ */
+export type Palette = ColorRoles & StatusColors & LegacyPalette
+
 export const lightPalette: Palette = {
-  background: '#ffffff',
-  foreground: 'rgba(20, 22, 25, 0.9)',
-  card: '#ffffff',
-  cardForeground: 'rgba(20, 22, 25, 0.9)',
-  muted: 'rgba(0, 0, 0, 0.03)',
-  mutedForeground: 'rgba(0, 0, 0, 0.55)',
-  accent: '#0082bf',
-  accentForeground: '#ffffff',
-  accentSoft: 'rgba(0, 130, 191, 0.10)',
-  border: 'rgba(0, 0, 0, 0.08)',
-  input: 'rgba(0, 0, 0, 0.08)',
-  destructive: '#c23648',
-  success: '#2e8b3d',
-  warning: '#b26a00',
+  ...COLOR_ROLES.light,
+  ...STATUS.light,
+  ...legacy('light'),
 }
 
 export const darkPalette: Palette = {
-  background: '#0e0f10',
-  foreground: 'rgba(230, 232, 235, 0.92)',
-  card: '#0e0f10',
-  cardForeground: 'rgba(230, 232, 235, 0.92)',
-  muted: 'rgba(255, 255, 255, 0.04)',
-  mutedForeground: 'rgba(255, 255, 255, 0.55)',
-  accent: '#00aadd',
-  accentForeground: '#000000',
-  accentSoft: 'rgba(0, 170, 221, 0.14)',
-  border: 'rgba(255, 255, 255, 0.08)',
-  input: 'rgba(255, 255, 255, 0.08)',
-  destructive: '#f7768e',
-  success: '#9ece6a',
-  warning: '#e0af68',
+  ...COLOR_ROLES.dark,
+  ...STATUS.dark,
+  ...legacy('dark'),
 }
