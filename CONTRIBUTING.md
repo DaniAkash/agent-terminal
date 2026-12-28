@@ -466,9 +466,9 @@ Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the 
 ### Cutting a release
 
 1. **Bump the version** in three places so the tag matches the bundle metadata:
-   - `package.json`
+   - `apps/desktop/package.json`
    - `apps/desktop/src-tauri/tauri.conf.json`
-   - `apps/desktop/Cargo.toml`
+   - `apps/desktop/src-tauri/Cargo.toml`
 
    Then refresh `apps/desktop/Cargo.lock` (`cargo update -p agent-terminal`) and open a PR titled `chore(release): vX.Y.Z`. The `chore(release)` prefix is filtered out of the next changelog.
 
