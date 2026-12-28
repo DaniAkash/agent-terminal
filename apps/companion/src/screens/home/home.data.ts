@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { router } from 'expo-router'
 import { Alert } from 'react-native'
 import { $activeDevice, clearDevice } from '@/modules/stores/$devices'
+import { $revocation, clearRevocation } from '@/modules/stores/$revocation'
 import { $session } from '@/modules/stores/$session'
 import {
   disconnect,
@@ -21,18 +22,35 @@ import { homeKind } from './home.helpers'
  * - `unreachable`: device present, ladder exhausted or auth failed.
  *   Show retry.
  * - `disconnected`: the person tapped Disconnect. Show Reconnect.
+ * - `revoked`: the desktop revoked this phone. Say so, offer to pair again.
  */
 export function useHomeData() {
   const session = useStore($session)
   const device = useStore($activeDevice)
+  const revocation = useStore($revocation)
   const record = device.record
-  const kind = homeKind({ hasRecord: record !== null, status: session.status })
+  const kind = homeKind({
+    revoked: revocation !== null,
+    hasRecord: record !== null,
+    status: session.status,
+  })
 
   return {
     kind,
     session,
     device,
     hint: record?.deviceHint ?? null,
+    revokedDesk: revocation?.desk ?? null,
+    /** Another paired desktop now active after the revoke, if any. */
+    nextDesk:
+      record && record.deviceId !== revocation?.deviceId
+        ? record.deviceHint
+        : null,
+    pairAgain: () => {
+      clearRevocation()
+      router.push('/pair')
+    },
+    dismissRevocation: clearRevocation,
     projectCount: session.projects.length,
     // Includes sleeping tabs (tabs defined in projects.json but not
     // currently spawned). Matches the desktop sidebar's "defined" count.

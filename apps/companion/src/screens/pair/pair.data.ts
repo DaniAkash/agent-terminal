@@ -2,6 +2,7 @@ import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import type { DeviceRecord } from '@/modules/stores/$devices'
 import { saveDeviceToSecureStore } from '@/modules/stores/$devices'
+import { clearRevocation } from '@/modules/stores/$revocation'
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
 import {
   buildPairingAttemptUrls,
@@ -63,6 +64,7 @@ export async function completePairing(
           : { tailscaleHost: qr.tailscale_host }),
       }
       await saveDeviceToSecureStore(record)
+      clearRevocation()
       console.log(`[pair] success via ${maskUrl(url)}`)
       return record
     } catch (e) {

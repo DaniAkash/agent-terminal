@@ -35,3 +35,18 @@ export function decideDeviceAction(
   }
   return drivenDeviceId === null ? 'connect' : 'switch'
 }
+
+/**
+ * Reasons the desktop returns in `ServerFrame::AuthFail` that mean "your
+ * device_token is no longer valid": the desktop revoked this phone
+ * (Companion dialog, Revoke) or no longer knows the token (Keychain wiped,
+ * dev config reset). A substring match rides out small wording drift on
+ * the desktop side.
+ */
+const REVOKED_REASONS = ['revoked', 'bad token'] as const
+
+export function isRevokedAuthFail(reason: string | null): boolean {
+  if (!reason) return false
+  const lower = reason.toLowerCase()
+  return REVOKED_REASONS.some((r) => lower.includes(r))
+}

@@ -5,7 +5,7 @@ import { BrandMark } from '@/components/ui/BrandMark'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { useHomeData } from './home.data'
-import { disconnectedCopy } from './home.helpers'
+import { disconnectedCopy, revokedCopy } from './home.helpers'
 
 /**
  * How long we wait on ConnectingHome before showing the escape-hatch
@@ -20,6 +20,15 @@ const STUCK_CONNECTING_MS = 10_000
 export function HomeScreen() {
   const data = useHomeData()
   switch (data.kind) {
+    case 'revoked':
+      return (
+        <RevokedHome
+          desk={data.revokedDesk ?? 'The desktop'}
+          nextDesk={data.nextDesk}
+          onPair={data.pairAgain}
+          onDismiss={data.dismissRevocation}
+        />
+      )
     case 'unpaired':
       return <UnpairedHome />
     case 'connecting':
@@ -157,6 +166,33 @@ function UnreachableHome({
           variant="ghost"
           onPress={onUnpair}
         />
+      </View>
+    </View>
+  )
+}
+
+function RevokedHome({
+  desk,
+  nextDesk,
+  onPair,
+  onDismiss,
+}: {
+  desk: string
+  nextDesk: string | null
+  onPair: () => void
+  onDismiss: () => void
+}) {
+  const copy = revokedCopy(desk, nextDesk)
+  return (
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      <View className="flex-row items-center gap-2">
+        <Icon name="circle-x" size={16} tone="error" />
+        <Text className="text-fg-1 text-title font-semibold">{copy.title}</Text>
+      </View>
+      <Text className="text-fg-2 text-body text-center">{copy.body}</Text>
+      <View className="mt-2 w-full max-w-88 gap-2">
+        <Button label={copy.pair} icon="qr-code" onPress={onPair} />
+        <Button label={copy.dismiss} variant="ghost" onPress={onDismiss} />
       </View>
     </View>
   )

@@ -5,8 +5,9 @@ import {
 } from '@/modules/stores/$devices'
 import { migrateDevicesV1ToV2 } from '@/modules/stores/$devices.migrate'
 import { loadLastSessions } from '@/modules/stores/$lastSession'
+import { noteRevocation } from '@/modules/stores/$revocation'
 import { $session } from '@/modules/stores/$session'
-import { decideDeviceAction } from './bootstrap.helpers'
+import { decideDeviceAction, isRevokedAuthFail } from './bootstrap.helpers'
 import { disconnect, reconnectFresh } from './client'
 import { initLifecycleWiring, resetLifecycleWiring } from './lifecycle'
 import type { SessionStatusHint } from './lifecycle.helpers'
@@ -39,21 +40,6 @@ let unsubscribeDevice: (() => void) | null = null
 let unsubscribeSession: (() => void) | null = null
 /** The desktop the current socket belongs to, so a switch can be spotted. */
 let drivenDeviceId: string | null = null
-
-/**
- * Reasons the desktop returns in `ServerFrame::AuthFail` that mean
- * "your device_token is no longer valid" — either the desktop
- * revoked us (Companion dialog → Revoke) or the token itself is
- * gone (Keychain wiped, dev config reset). Substring match keeps us
- * resilient to small wording drift on the desktop side.
- */
-const REVOKED_REASONS = ['revoked', 'bad token'] as const
-
-function isRevokedAuthFail(reason: string | null): boolean {
-  if (!reason) return false
-  const lower = reason.toLowerCase()
-  return REVOKED_REASONS.some((r) => lower.includes(r))
-}
 
 export async function initWssBootstrap(): Promise<void> {
   if (initialized) return
@@ -101,6 +87,8 @@ export async function initWssBootstrap(): Promise<void> {
     console.log(
       `[wss] auth_failed "${state.lastError}"; unpairing locally (desktop revoked / token invalid)`,
     )
+    const record = $activeDevice.get().record
+    if (record) noteRevocation(record.deviceId, record.deviceHint)
     disconnect()
     void clearDevice()
   })

@@ -1084,8 +1084,9 @@ function replayOpenSubscriptions(): void {
 
 function handleAuthFail(reason: string): void {
   console.warn('[wss.client] auth failed:', reason)
-  $session.setKey('status', 'auth_failed')
-  $session.setKey('lastError', reason)
+  // One write, so a subscriber reading the status also sees why: the
+  // terminal tells a revoked phone apart from any other refusal.
+  $session.set({ ...$session.get(), status: 'auth_failed', lastError: reason })
   state.intentionallyDisconnected = true
   state.socket?.close()
 }

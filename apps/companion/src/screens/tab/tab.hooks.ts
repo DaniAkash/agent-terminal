@@ -6,6 +6,7 @@ import {
   INITIAL_NOTICE_STATE,
   type NoticeState,
   nextNotice,
+  noticeStatus,
   renderNotice,
 } from './connection-notice.helpers'
 import { splitTabId } from './tab.helpers'
@@ -94,7 +95,7 @@ export function useConnectionNotices(
     return $session.subscribe((session) => {
       const { state, notice } = nextNotice(
         noticeState.current,
-        session.stopped ? 'stopped' : session.status,
+        noticeStatus(session),
         flushedWritesFor(tabId),
       )
       noticeState.current = state

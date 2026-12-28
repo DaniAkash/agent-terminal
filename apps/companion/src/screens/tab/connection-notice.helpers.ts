@@ -1,3 +1,5 @@
+import { isRevokedAuthFail } from '@/modules/wss/bootstrap.helpers'
+
 /**
  * What the terminal should say when the connection changes under it.
  *
@@ -83,6 +85,14 @@ export function nextNotice(
     }
   }
 
+  // Said even mid-outage: this one is final, and no retry will fix it.
+  if (next === 'revoked') {
+    return {
+      state: { last: next, warned: true },
+      notice: { text: 'access revoked on the desktop', tone: 'alarm' },
+    }
+  }
+
   if (warned) return { state: moved, notice: null }
 
   if (next === 'unreachable') {
@@ -107,4 +117,20 @@ export function nextNotice(
     }
   }
   return { state: moved, notice: null }
+}
+
+/**
+ * The status the narration keys off. A refusal that means the desktop
+ * revoked this phone gets its own key, so it is not told as a plain
+ * "refused".
+ */
+export function noticeStatus(session: {
+  status: string
+  stopped: boolean
+  lastError: string | null
+}): string {
+  if (session.stopped) return 'stopped'
+  if (session.status === 'auth_failed' && isRevokedAuthFail(session.lastError))
+    return 'revoked'
+  return session.status
 }

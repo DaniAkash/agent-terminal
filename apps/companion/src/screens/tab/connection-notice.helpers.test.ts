@@ -3,6 +3,7 @@ import {
   INITIAL_NOTICE_STATE,
   type NoticeState,
   nextNotice,
+  noticeStatus,
   renderNotice,
 } from './connection-notice.helpers'
 
@@ -139,5 +140,26 @@ describe('stopping', () => {
     state = nextNotice(state, 'connected', 0).state
     state = nextNotice(state, 'stopped', 0).state
     expect(nextNotice(state, 'connected', 0).notice?.text).toBe('reconnected')
+  })
+})
+
+describe('a phone the desktop revoked', () => {
+  test('says access was revoked on the desktop, even mid-outage', () => {
+    expect(narrate(['connected', 'revoked'])).toEqual([
+      'access revoked on the desktop',
+    ])
+    expect(narrate(['connected', 'unreachable', 'revoked'])).toEqual([
+      'desktop unreachable, still retrying',
+      'access revoked on the desktop',
+    ])
+  })
+
+  test('a revoked or unknown token reads as revoked, any other refusal does not', () => {
+    const refused = { status: 'auth_failed', stopped: false }
+    expect(noticeStatus({ ...refused, lastError: 'revoked' })).toBe('revoked')
+    expect(noticeStatus({ ...refused, lastError: 'bad token' })).toBe('revoked')
+    expect(noticeStatus({ ...refused, lastError: 'not paired' })).toBe(
+      'auth_failed',
+    )
   })
 })
