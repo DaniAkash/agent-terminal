@@ -1,6 +1,13 @@
-import { type AgentArt, markInk, type TabVisual } from '@agent-terminal/core-ui'
-import { type ReactNode, useEffect, useRef } from 'react'
-import { Animated, View } from 'react-native'
+import {
+  type AgentArt,
+  LAYOUT,
+  MOTION,
+  markInk,
+  type TabVisual,
+} from '@agent-terminal/core-ui'
+import type { ReactNode } from 'react'
+import { View } from 'react-native'
+import Animated, { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { Icon } from '@/components/ui/Icon'
 import { usePalette, useScheme } from '@/modules/theme/theme.hooks'
@@ -11,8 +18,10 @@ import { dotClass } from './tab-status.helpers'
  *
  * Every decision arrives in `visual`, made by the shared package the
  * desktop also calls, so this file only turns a decision into elements.
- * Three things do not survive the platform change and are not faked: the
- * CSS keyframes become an `Animated` loop, the completed badge's ring
+ * The desktop's two keyframes (pulse-ring and agent-breathe) run as
+ * reanimated CSS animations with the same timing, and stop under the OS
+ * reduce-motion setting as the desktop's do. Two things do not survive
+ * the platform change and are not faked: the completed badge's ring
  * becomes a border, and the in-progress drop-shadow glow is dropped
  * because React Native has no filter. The pulsing ring already says
  * "something is happening", so the glow was carrying no signal of its
@@ -34,11 +43,9 @@ export function SessionGlyph({
   // A dead socket says nothing about what the agent is doing now, so the
   // dot reports the connection instead of the last thing it heard.
   if (!connected) {
-    return <View className="bg-status-error h-2 w-2 rounded-full" />
+    return <View className="bg-status-error h-1.5 w-1.5 rounded-full" />
   }
-  if (visual.kind === 'shell') {
-    return <Dot visual={visual} pulses={visual.pulses} />
-  }
+  if (visual.kind === 'shell') return <ShellDot visual={visual} />
   // An agent this build has no artwork for: a newer desktop naming an
   // agent this one has never heard of. The desktop draws the same mark
   // for the same case, so the two still agree about what they do not
@@ -63,7 +70,7 @@ function AgentMark({
   // A pale brand colour switches to its light ink, as on the desktop.
   const color = markInk(art.brand, scheme)
   const { viewBox, fillRule, paths } = art.mark
-  const badge = Math.max(7, Math.round(size * 0.46))
+  const badge = Math.max(LAYOUT.cornerBadgeMin, Math.round(size * 0.46))
   const markSize = markSizeFor(visual.state, size)
 
   return (
@@ -71,7 +78,7 @@ function AgentMark({
       style={{ width: size, height: size }}
       className="items-center justify-center"
     >
-      {visual.pulses && <PulseRing size={size} color={color} />}
+      {visual.pulses && <PulseRing color={color} />}
       <View style={{ opacity: visual.dimmed ? 0.45 : 1 }}>
         <Svg width={markSize} height={markSize} viewBox={viewBox}>
           {paths.map((d) => (
@@ -118,37 +125,51 @@ function UnknownAgentMark({ size }: { size: number }) {
       style={{ width: size, height: size }}
       className="items-center justify-center"
     >
-      <Icon name="sparkles" size={Math.max(8, Math.round(size * 0.8))} />
+      <Icon
+        name="sparkles"
+        size={Math.max(8, Math.round(size * 0.8))}
+        tone="fg2"
+      />
     </View>
   )
 }
 
-/** Plain dot for a shell tab. */
-function Dot({ visual, pulses }: { visual: TabVisual; pulses: boolean }) {
-  const opacity = usePulse(pulses)
+/** A shell tab's dot: pulsing while a command runs, still otherwise. */
+function ShellDot({ visual }: { visual: TabVisual }) {
+  if (visual.pulses) return <RunningDot />
+  return <View className={`h-1.5 w-1.5 rounded-full ${dotClass(visual)}`} />
+}
+
+/** The desktop's running dot: a 4px core inside a pulsing 6px halo. */
+function RunningDot() {
+  const pulse = usePulseRing()
   return (
-    <Animated.View style={{ opacity }}>
-      <View className={`h-2 w-2 rounded-full ${dotClass(visual)}`} />
-    </Animated.View>
+    <View className="relative h-1.5 w-1.5">
+      <Animated.View
+        className="bg-status-running absolute inset-0 rounded-full"
+        style={[{ opacity: 0.3 }, pulse]}
+      />
+      <View className="bg-status-running absolute inset-px rounded-full" />
+    </View>
   )
 }
 
-function PulseRing({ size, color }: { size: number; color: string }) {
-  const opacity = usePulse(true)
+function PulseRing({ color }: { color: string }) {
+  const pulse = usePulseRing()
   return (
     <Animated.View
       pointerEvents="none"
-      style={{
-        position: 'absolute',
-        top: -3,
-        left: -3,
-        width: size + 6,
-        height: size + 6,
-        borderRadius: (size + 6) / 2,
-        borderWidth: 1,
-        borderColor: color,
-        opacity,
-      }}
+      style={[
+        {
+          position: 'absolute',
+          inset: -3,
+          borderRadius: 999,
+          borderWidth: 1,
+          borderColor: color,
+          opacity: 0.4,
+        },
+        pulse,
+      ]}
     />
   )
 }
@@ -242,16 +263,18 @@ function ErrorBadge({ size }: { size: number }) {
 
 /** Amber chat bubble, top-right, breathing. */
 function AwaitingBadge({ size }: { size: number }) {
-  const opacity = usePulse(true)
+  const breathe = useBreathe()
   const palette = usePalette()
   return (
     <Animated.View
-      style={{
-        position: 'absolute',
-        right: -Math.round(size * 0.2),
-        top: -Math.round(size * 0.2),
-        opacity,
-      }}
+      style={[
+        {
+          position: 'absolute',
+          right: -Math.round(size * 0.2),
+          top: -Math.round(size * 0.2),
+        },
+        breathe,
+      ]}
     >
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Path
@@ -267,37 +290,35 @@ function AwaitingBadge({ size }: { size: number }) {
 }
 
 /**
- * Breathing opacity, or a steady 1 when nothing is in flight.
- *
- * useEffect exception: an imperative animation loop tied to a value, one
- * of the cases CLAUDE.md keeps the hook for. The loop has to be stopped
- * when the turn ends, hence the cleanup.
+ * The desktop's pulse-ring keyframes: grow to 2.2 times while fading out,
+ * every 1.6s, eased out. Nothing at all under reduce motion.
  */
-function usePulse(active: boolean): Animated.Value {
-  const pulseRef = useRef<Animated.Value | null>(null)
-  pulseRef.current ??= new Animated.Value(1)
-  const pulse = pulseRef.current
-  useEffect(() => {
-    if (!active) {
-      pulse.setValue(1)
-      return
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 0.3,
-          duration: 650,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 650,
-          useNativeDriver: true,
-        }),
-      ]),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [active, pulse])
-  return pulse
+function usePulseRing() {
+  const reduceMotion = useReducedMotion()
+  if (reduceMotion) return undefined
+  return {
+    animationName: {
+      from: { transform: [{ scale: 1 }], opacity: 0.3 },
+      to: { transform: [{ scale: 2.2 }], opacity: 0 },
+    },
+    animationDuration: MOTION.pulseRing,
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'ease-out',
+  } as const
+}
+
+/** The desktop's agent-breathe keyframes, every 1.8s, eased in and out. */
+function useBreathe() {
+  const reduceMotion = useReducedMotion()
+  if (reduceMotion) return undefined
+  return {
+    animationName: {
+      '0%': { transform: [{ scale: 1 }], opacity: 1 },
+      '50%': { transform: [{ scale: 1.12 }], opacity: 0.82 },
+      '100%': { transform: [{ scale: 1 }], opacity: 1 },
+    },
+    animationDuration: MOTION.breathe,
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'ease-in-out',
+  } as const
 }
