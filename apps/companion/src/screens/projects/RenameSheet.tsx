@@ -100,12 +100,12 @@ export function RenameSheet({ target, onDismiss }: Props) {
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
-            className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
+            className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
           />
         )}
       />
       {errors.name?.message && (
-        <Text className="text-destructive text-caption mt-1">
+        <Text className="text-status-error-text text-caption mt-1">
           {errors.name.message}
         </Text>
       )}

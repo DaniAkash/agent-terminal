@@ -42,7 +42,7 @@ export function SwitcherRowItem({
   return (
     <View
       className={`flex-row items-center rounded-lg ${
-        node.isCurrent ? 'bg-accent-soft' : ''
+        node.isCurrent ? 'bg-selected' : ''
       }`}
     >
       <Pressable
@@ -65,7 +65,7 @@ export function SwitcherRowItem({
         accessibilityRole="button"
         accessibilityLabel={`Options for ${node.label}`}
         hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
-        className="rounded-lg py-3 pr-3 pl-1 active:opacity-60"
+        className="active:bg-pressed rounded-lg py-3 pr-3 pl-1"
       >
         <Icon name="ellipsis-vertical" size={16} />
       </Pressable>
@@ -101,7 +101,7 @@ export function SwitcherChildRowItem({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${status}, under ${parent.label}`}
-      className="flex-row items-center gap-3 rounded-lg py-2 pr-2 pl-9 active:opacity-60"
+      className="active:bg-pressed flex-row items-center gap-3 rounded-lg py-2 pr-2 pl-9"
     >
       <View className="h-3.5 w-3.5 items-center justify-center">
         <SessionGlyph visual={childVisual(parent.visual, child)} size={11} />
@@ -109,11 +109,11 @@ export function SwitcherChildRowItem({
       <View className="flex-1">
         <Text
           numberOfLines={1}
-          className="text-foreground text-mono-caption font-mono"
+          className="text-fg-1 text-mono-caption font-mono"
         >
           {label}
         </Text>
-        <Text numberOfLines={1} className="text-muted-foreground text-caption">
+        <Text numberOfLines={1} className="text-fg-3 text-caption">
           {status}
         </Text>
       </View>
@@ -139,15 +139,12 @@ function RowBody({
       <View className="flex-1">
         <Text
           numberOfLines={1}
-          className="text-foreground text-mono-label font-mono font-medium"
+          className="text-fg-1 text-mono-label font-mono font-medium"
         >
           {node.label}
         </Text>
         {standalone && (
-          <Text
-            numberOfLines={1}
-            className="text-muted-foreground text-caption"
-          >
+          <Text numberOfLines={1} className="text-fg-3 text-caption">
             {node.projectName}
           </Text>
         )}
@@ -163,7 +160,7 @@ function RowTrailing({ danger, age }: { danger: boolean; age: string }) {
     <>
       {danger && <DangerBadge />}
       {age !== '' && (
-        <Text className="text-muted-foreground text-mono-caption font-mono tabular-nums">
+        <Text className="text-fg-3 text-mono-caption font-mono tabular-nums">
           {age}
         </Text>
       )}

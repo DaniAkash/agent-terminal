@@ -41,7 +41,7 @@ function replayPendingRoute(): void {
 
 function Spinner() {
   return (
-    <View className="bg-background flex-1 items-center justify-center">
+    <View className="bg-surface-0 flex-1 items-center justify-center">
       <ActivityIndicator />
     </View>
   )

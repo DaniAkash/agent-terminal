@@ -41,8 +41,8 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
 
   if (!project) {
     return (
-      <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-body">
+      <View className="bg-surface-0 flex-1 items-center justify-center p-6">
+        <Text className="text-fg-2 text-body">
           This workspace is no longer on the desktop.
         </Text>
       </View>
@@ -136,14 +136,14 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <View className="flex-1">
           <Text
             numberOfLines={1}
-            className="text-foreground text-title font-semibold"
+            className="text-fg-1 text-title font-semibold"
           >
             {project.name}
           </Text>
           {project.path && (
             <Text
               numberOfLines={1}
-              className="text-muted-foreground text-mono-caption font-mono"
+              className="text-fg-3 text-mono-caption font-mono"
             >
               {project.path}
             </Text>
@@ -152,24 +152,24 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <Pressable
           onPress={() => setShowNewTab(true)}
           accessibilityRole="button"
-          className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
+          className="border-border active:bg-pressed rounded-md border px-2 py-1"
         >
           <View className="flex-row items-center gap-1">
-            <Icon name="plus" size={12} tone="foreground" />
-            <Text className="text-foreground text-label">Session</Text>
+            <Icon name="plus" size={12} tone="fg1" />
+            <Text className="text-fg-1 text-label">Session</Text>
           </View>
         </Pressable>
         <Pressable
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
           accessibilityLabel="Project options"
-          className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
+          className="border-border active:bg-pressed rounded-md border px-2 py-1"
         >
-          <Icon name="ellipsis-vertical" size={14} tone="foreground" />
+          <Icon name="ellipsis-vertical" size={14} tone="fg1" />
         </Pressable>
       </View>
 
-      <Text className="text-muted-foreground text-caption px-4 pb-2">
+      <Text className="text-fg-3 text-caption px-4 pb-2">
         Drag the handle to reorder. Long press a session for more.
       </Text>
 
@@ -209,7 +209,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
   // trying to rearrange, and it left the handle as decoration.
   return (
     <View
-      className={`border-border bg-card mb-1 flex-row items-center rounded-md border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
+      className={`border-border bg-surface-0 mb-1 flex-row items-center rounded-md border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
     >
       <Pressable
         onLongPress={drag}
@@ -220,7 +220,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
         className="px-3 py-3"
       >
-        <Text className="text-muted-foreground text-label">⠿</Text>
+        <Text className="text-fg-2 text-label">⠿</Text>
       </Pressable>
       <Pressable
         onLongPress={onMore}
@@ -232,12 +232,12 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
       >
         <Text
           numberOfLines={1}
-          className="text-foreground text-mono-label flex-1 font-mono"
+          className="text-fg-1 text-mono-label flex-1 font-mono"
         >
           {sessionLabel(item)}
         </Text>
         {sleeping && (
-          <Text className="bg-muted text-muted-foreground text-caption rounded px-1.5 py-0.5">
+          <Text className="bg-selected text-fg-3 text-caption rounded px-1.5 py-0.5">
             sleeping
           </Text>
         )}

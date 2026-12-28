@@ -36,19 +36,19 @@ export function HomeScreen() {
 
 function UnpairedHome() {
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-6 p-6">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-6 p-6">
       <View className="items-center gap-2">
-        <Text className="text-foreground text-display font-semibold">
+        <Text className="text-fg-1 text-display font-semibold">
           Agent Terminal
         </Text>
-        <Text className="text-muted-foreground text-body text-center">
+        <Text className="text-fg-2 text-body text-center">
           Pair with a desktop to view and drive its tabs from here.
         </Text>
       </View>
       <View className="w-full gap-3">
         <Link href="/pair" asChild>
-          <Pressable className="bg-accent items-center rounded-md px-6 py-3">
-            <Text className="text-accent-foreground text-body font-medium">
+          <Pressable className="bg-primary items-center rounded-md px-6 py-3">
+            <Text className="text-primary-foreground text-body font-medium">
               Scan QR to pair
             </Text>
           </Pressable>
@@ -61,7 +61,7 @@ function UnpairedHome() {
         {__DEV__ && (
           <Link href="/connect" asChild>
             <Pressable className="border-border items-center rounded-md border px-6 py-3">
-              <Text className="text-foreground text-body font-medium">
+              <Text className="text-fg-1 text-body font-medium">
                 Use manual token (dev only)
               </Text>
             </Pressable>
@@ -81,17 +81,17 @@ function ConnectingHome({
 }) {
   const stuck = useStuckTimer(STUCK_CONNECTING_MS)
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-4 p-6">
       <ActivityIndicator size="large" />
-      <Text className="text-foreground text-title text-center font-semibold">
+      <Text className="text-fg-1 text-title text-center font-semibold">
         Connecting to {hint ?? 'desktop'}…
       </Text>
-      <Text className="text-muted-foreground text-body text-center">
+      <Text className="text-fg-2 text-body text-center">
         Looking for the desktop on your local network.
       </Text>
       {stuck && (
         <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-          <Text className="text-muted-foreground text-body text-center underline">
+          <Text className="text-fg-2 text-body text-center underline">
             Stuck? Unpair
           </Text>
         </Pressable>
@@ -129,24 +129,24 @@ function UnreachableHome({
   onUnpair: () => void
 }) {
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
-      <Text className="text-destructive text-title text-center font-semibold">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-4 p-6">
+      <Text className="text-status-error-text text-title text-center font-semibold">
         Can't reach {hint ?? 'desktop'}
       </Text>
-      <Text className="text-muted-foreground text-body text-center">
+      <Text className="text-fg-2 text-body text-center">
         {lastError ??
           'Check that the desktop app is running and both devices are on the same Wi-Fi.'}
       </Text>
       <Pressable
         onPress={onRetry}
-        className="bg-accent items-center rounded-md px-6 py-3"
+        className="bg-primary items-center rounded-md px-6 py-3"
       >
-        <Text className="text-accent-foreground text-body font-medium">
+        <Text className="text-primary-foreground text-body font-medium">
           Retry
         </Text>
       </Pressable>
       <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-        <Text className="text-muted-foreground text-body text-center underline">
+        <Text className="text-fg-2 text-body text-center underline">
           Unpair from desktop
         </Text>
       </Pressable>
@@ -163,15 +163,15 @@ function PairedHome({
   disconnect,
 }: PairedHomeProps) {
   return (
-    <View className="bg-background flex-1 gap-6 p-6">
+    <View className="bg-surface-0 flex-1 gap-6 p-6">
       <View className="gap-1">
-        <Text className="text-muted-foreground text-caption">Connected to</Text>
+        <Text className="text-fg-3 text-caption">Connected to</Text>
         {/* The desktop's name, not this phone's. `session.deviceName` is
             the name the phone sent at pairing so the desktop could mint a
             token, which makes it the wrong end of the connection to show
             here. The connecting and unreachable states above already use
             `hint`; this is the one that did not. */}
-        <Text className="text-foreground text-display font-semibold">
+        <Text className="text-fg-1 text-display font-semibold">
           {hint ?? 'your desktop'}
         </Text>
       </View>
@@ -180,19 +180,17 @@ function PairedHome({
         <StatTile label="Tabs" value={tabCount} />
       </View>
       <Link href="/switcher" asChild>
-        <Pressable className="bg-accent items-center rounded-md px-4 py-3">
-          <Text className="text-accent-foreground text-body font-medium">
+        <Pressable className="bg-primary items-center rounded-md px-4 py-3">
+          <Text className="text-primary-foreground text-body font-medium">
             Browse projects
           </Text>
         </Pressable>
       </Link>
       <Pressable
         onPress={disconnect}
-        className="border-border bg-muted items-center rounded-md border px-4 py-3"
+        className="border-border bg-surface-0 active:bg-pressed items-center rounded-md border px-4 py-3"
       >
-        <Text className="text-foreground text-body font-medium">
-          Disconnect
-        </Text>
+        <Text className="text-fg-1 text-body font-medium">Disconnect</Text>
       </Pressable>
     </View>
   )
@@ -200,9 +198,9 @@ function PairedHome({
 
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <View className="border-border bg-card flex-1 rounded-md border p-4">
-      <Text className="text-muted-foreground text-caption">{label}</Text>
-      <Text className="text-foreground text-display font-semibold tabular-nums">
+    <View className="border-border bg-surface-0 flex-1 rounded-md border p-4">
+      <Text className="text-fg-3 text-caption">{label}</Text>
+      <Text className="text-fg-1 text-display font-semibold tabular-nums">
         {value}
       </Text>
     </View>

@@ -45,21 +45,18 @@ export function ActiveTabBar({
         connected,
         agent,
       )}
-      className="border-border bg-muted active:bg-accent-soft flex-row items-center gap-2 border-b px-4 py-1.5"
+      className="border-border bg-surface-1 active:bg-pressed flex-row items-center gap-2 border-b px-4 py-1.5"
     >
       <View className="h-4 w-4 items-center justify-center">
         <SessionGlyph visual={visual} size={14} connected={connected} />
       </View>
       <Text
         numberOfLines={1}
-        className="text-foreground text-mono-label font-mono font-medium"
+        className="text-fg-1 text-mono-label font-mono font-medium"
       >
         {label}
       </Text>
-      <Text
-        numberOfLines={1}
-        className="text-muted-foreground text-caption flex-1"
-      >
+      <Text numberOfLines={1} className="text-fg-3 text-caption flex-1">
         {projectName}
       </Text>
       {visual.showDanger && <DangerBadge />}

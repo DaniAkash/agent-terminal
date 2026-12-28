@@ -26,7 +26,7 @@ export function ExtraKeysBar({
   onMore,
 }: ExtraKeysBarProps) {
   return (
-    <View className="border-border bg-muted border-t">
+    <View className="border-border bg-surface-1 border-t">
       <View className="flex-row">
         <KeyButton label="ESC" onPress={() => onKey(SEQ.esc)} />
         <KeyButton label="/" onPress={() => onKey(SEQ.slash)} />
@@ -101,8 +101,8 @@ function KeyButton({
   accessibilityLabel,
   onPress,
 }: KeyButtonProps) {
-  const bgClass = armed ? 'bg-accent' : ''
-  const textClass = armed ? 'text-accent-foreground' : 'text-foreground'
+  const bgClass = armed ? 'bg-primary' : ''
+  const textClass = armed ? 'text-primary-foreground' : 'text-fg-1'
   // A split column is too narrow for a four-letter label at the full
   // size, and a key that wraps onto two lines reads as broken. Only the
   // narrowed keys step down, so the rest of the grid is untouched.
@@ -164,7 +164,7 @@ function KeyFace({
       <Icon
         name={icon}
         size={15}
-        tone={armed ? 'inverted' : 'foreground'}
+        tone={armed ? 'inverted' : 'fg1'}
         label={label}
       />
     )

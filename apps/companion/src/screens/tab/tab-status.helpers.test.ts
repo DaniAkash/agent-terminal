@@ -98,31 +98,52 @@ describe('doneExpiresAt', () => {
 })
 
 describe('dotClass', () => {
-  test('a waiting turn is the warning colour, which nothing else uses', () => {
+  test('a waiting turn is the awaiting colour, which nothing else uses', () => {
     const visual = tabVisualFor(
       tab({ agent_id: 'claude-code', agent_state: 'awaiting' }),
       NOW,
     )
-    expect(dotClass(visual)).toBe('bg-warning')
+    expect(dotClass(visual)).toBe('bg-status-awaiting')
   })
 
-  test('a failure is the destructive colour', () => {
+  test('a failure is the error colour', () => {
     expect(dotClass(tabVisualFor(tab({ agent_state: 'error' }), NOW))).toBe(
-      'bg-destructive',
+      'bg-status-error',
     )
   })
 
-  test('a failed agent turn is destructive too, not the finished green', () => {
+  test('a failed agent turn is the error colour too, not the finished green', () => {
     const visual = tabVisualFor(
       tab({ agent_id: 'claude-code', agent_state: 'error' }),
       NOW,
     )
-    expect(dotClass(visual)).toBe('bg-destructive')
+    expect(dotClass(visual)).toBe('bg-status-error')
   })
 
-  test('idle is deliberately low contrast', () => {
-    expect(dotClass(tabVisualFor(undefined, NOW))).toBe(
-      'bg-muted-foreground/40',
-    )
+  test('idle is deliberately quieter than running', () => {
+    expect(dotClass(tabVisualFor(undefined, NOW))).toBe('bg-status-idle')
+  })
+
+  test('running and done are separate tokens that share a value', () => {
+    expect(
+      dotClass(
+        tabVisualFor(
+          tab({ agent_id: 'claude-code', agent_state: 'running' }),
+          NOW,
+        ),
+      ),
+    ).toBe('bg-status-running')
+    expect(
+      dotClass(
+        tabVisualFor(
+          tab({
+            agent_id: 'claude-code',
+            agent_state: 'done',
+            agent_state_at: NOW,
+          }),
+          NOW,
+        ),
+      ),
+    ).toBe('bg-status-done')
   })
 })

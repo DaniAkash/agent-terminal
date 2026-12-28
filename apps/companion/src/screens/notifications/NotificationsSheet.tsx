@@ -46,12 +46,12 @@ export function NotificationsSheet() {
   const canConfigure = push.prefs.enabled && push.support !== 'unsupported'
 
   return (
-    <View collapsable={false} className="bg-background flex-1">
+    <View collapsable={false} className="bg-surface-0 flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-title font-semibold">
+        <Text className="text-fg-1 text-title font-semibold">
           Notifications
         </Text>
-        <Text className="text-muted-foreground text-body">
+        <Text className="text-fg-2 text-body">
           Your desktop nudges this phone only when you miss a notification at
           your Mac.
         </Text>
@@ -83,17 +83,17 @@ export function NotificationsSheet() {
                   delaySeconds: nextDelay(push.prefs.delaySeconds),
                 })
               }
-              className="active:bg-accent-soft flex-row items-center gap-3 rounded-lg px-3 py-3"
+              className="active:bg-pressed flex-row items-center gap-3 rounded-lg px-3 py-3"
             >
               <View className="flex-1">
-                <Text className="text-foreground text-body">
+                <Text className="text-fg-1 text-body">
                   Wait before notifying
                 </Text>
-                <Text className="text-muted-foreground text-caption">
+                <Text className="text-fg-3 text-caption">
                   Long enough that noticing it yourself wins the race.
                 </Text>
               </View>
-              <Text className="text-accent text-body">
+              <Text className="text-primary text-body">
                 {formatDelay(push.prefs.delaySeconds)}
               </Text>
             </Pressable>
@@ -112,7 +112,7 @@ export function NotificationsSheet() {
         ) : null}
       </View>
 
-      <Text className="text-muted-foreground text-caption px-4 pt-1">
+      <Text className="text-fg-3 text-caption px-4 pt-1">
         Tapping a notification opens the terminal that raised it.
       </Text>
     </View>
@@ -120,20 +120,18 @@ export function NotificationsSheet() {
 }
 
 const TONE_CLASS = {
-  ok: 'text-success',
-  bad: 'text-destructive',
-  warn: 'text-warning',
-  muted: 'text-muted-foreground',
+  ok: 'text-status-running-text',
+  bad: 'text-status-error-text',
+  warn: 'text-status-awaiting-text',
+  muted: 'text-fg-3',
 } as const
 
 function StatusRow({ status }: { status: StatusView }) {
   const body = (
     <View className="flex-row items-center gap-3 rounded-lg px-3 py-3">
       <View className="flex-1">
-        <Text className="text-foreground text-body">Status</Text>
-        <Text className="text-muted-foreground text-caption">
-          {status.detail}
-        </Text>
+        <Text className="text-fg-1 text-body">Status</Text>
+        <Text className="text-fg-3 text-caption">{status.detail}</Text>
       </View>
       <Text className={`text-caption ${TONE_CLASS[status.tone]}`}>
         {status.label}
@@ -150,7 +148,7 @@ function StatusRow({ status }: { status: StatusView }) {
       accessibilityRole="button"
       accessibilityLabel="Open system notification settings"
       onPress={() => void Linking.openSettings()}
-      className="active:bg-accent-soft rounded-lg"
+      className="active:bg-pressed rounded-lg"
     >
       {body}
     </Pressable>
@@ -172,8 +170,8 @@ function Row({ title, subtitle, disabled, children }: RowProps) {
       }`}
     >
       <View className="flex-1">
-        <Text className="text-foreground text-body">{title}</Text>
-        <Text className="text-muted-foreground text-caption">{subtitle}</Text>
+        <Text className="text-fg-1 text-body">{title}</Text>
+        <Text className="text-fg-3 text-caption">{subtitle}</Text>
       </View>
       {children}
     </View>

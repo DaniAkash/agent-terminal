@@ -46,8 +46,8 @@ export function SheetLayout({
         className="flex-1 justify-end"
       >
         <Pressable className="flex-1 bg-black/40" onPress={onDismiss} />
-        <View className="bg-background rounded-t-2xl p-6">
-          <Text className="text-foreground text-title mb-4 font-semibold">
+        <View className="bg-surface-0 rounded-t-2xl p-6">
+          <Text className="text-fg-1 text-title mb-4 font-semibold">
             {title}
           </Text>
           {children}
@@ -57,7 +57,7 @@ export function SheetLayout({
               className="rounded-md px-4 py-2"
               disabled={isSubmitting}
             >
-              <Text className="text-muted-foreground">Cancel</Text>
+              <Text className="text-fg-2">Cancel</Text>
             </Pressable>
             <Pressable
               onPress={onSubmit}

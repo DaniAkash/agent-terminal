@@ -91,7 +91,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
   // lays out below the visible area at zero height, so every row mounts and
   // nothing paints.
   return (
-    <View collapsable={false} className="bg-background flex-1">
+    <View collapsable={false} className="bg-surface-0 flex-1">
       <FlatList
         data={items}
         keyExtractor={switcherItemKey}
@@ -114,14 +114,14 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   wider than it looks: a control there is visible but
                   unreachable, and the tap drags the sheet instead. */}
               <View className="flex-row items-center gap-2">
-                <Text className="text-foreground text-title font-semibold">
+                <Text className="text-fg-1 text-title font-semibold">
                   Sessions
                 </Text>
                 <Pressable
                   onPress={openNotifications}
                   accessibilityRole="button"
                   accessibilityLabel="Notification settings"
-                  className="bg-muted active:bg-accent-soft rounded-full p-1.5"
+                  className="active:bg-pressed rounded-full p-1.5"
                 >
                   <Icon name="bell" size={13} />
                 </Pressable>
@@ -131,13 +131,10 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   onPress={openDesktops}
                   accessibilityRole="button"
                   accessibilityLabel={`Connected to ${deviceName ?? 'a desktop'}. Switch desktop.`}
-                  className="bg-muted active:bg-accent-soft flex-row items-center gap-1.5 rounded-full px-3 py-1.5"
+                  className="border-border active:bg-pressed flex-row items-center gap-1.5 rounded-full border px-3 py-1.5"
                 >
-                  <View className="bg-success h-1.5 w-1.5 rounded-full" />
-                  <Text
-                    numberOfLines={1}
-                    className="text-foreground text-label"
-                  >
+                  <View className="bg-status-running h-1.5 w-1.5 rounded-full" />
+                  <Text numberOfLines={1} className="text-fg-1 text-label">
                     {deviceName ?? 'desktop'}
                   </Text>
                   <Icon name="chevron-down" size={13} />
@@ -152,9 +149,9 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
           <Pressable
             onPress={() => setShowNewProject(true)}
             accessibilityRole="button"
-            className="border-border active:bg-accent-soft mx-1 mt-3 items-center rounded-lg border px-3 py-2.5"
+            className="border-border active:bg-pressed mx-1 mt-3 items-center rounded-lg border px-3 py-2.5"
           >
-            <Text className="text-foreground text-body">New project</Text>
+            <Text className="text-fg-1 text-body">New project</Text>
           </Pressable>
         }
       />
@@ -196,7 +193,7 @@ function SwitcherItemRow({
 }) {
   if (item.type === 'empty') {
     return (
-      <Text className="text-muted-foreground text-body px-3 py-6 text-center">
+      <Text className="text-fg-2 text-body px-3 py-6 text-center">
         No sessions on this desktop yet.
       </Text>
     )

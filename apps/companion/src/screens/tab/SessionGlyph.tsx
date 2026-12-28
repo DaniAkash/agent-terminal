@@ -34,7 +34,7 @@ export function SessionGlyph({
   // A dead socket says nothing about what the agent is doing now, so the
   // dot reports the connection instead of the last thing it heard.
   if (!connected) {
-    return <View className="bg-destructive h-2 w-2 rounded-full" />
+    return <View className="bg-status-error h-2 w-2 rounded-full" />
   }
   if (visual.kind === 'shell') {
     return <Dot visual={visual} pulses={visual.pulses} />
@@ -173,7 +173,7 @@ function CornerBadge({
 }) {
   return (
     <View
-      className={`border-background absolute items-center justify-center rounded-full ${tint}`}
+      className={`border-surface-0 absolute items-center justify-center rounded-full ${tint}`}
       style={{
         right: -Math.round(size * 0.15),
         bottom: -Math.round(size * 0.15),
@@ -196,10 +196,10 @@ function CornerBadge({
 function CompletedBadge({ size }: { size: number }) {
   const palette = usePalette()
   return (
-    <CornerBadge tint="bg-success" size={size}>
+    <CornerBadge tint="bg-status-done" size={size}>
       <Path
         d="M20 6 9 17l-5-5"
-        stroke={palette.background}
+        stroke={palette.surface0}
         strokeWidth={3.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -217,10 +217,10 @@ function CompletedBadge({ size }: { size: number }) {
 function ErrorBadge({ size }: { size: number }) {
   const palette = usePalette()
   return (
-    <CornerBadge tint="bg-destructive" size={size}>
+    <CornerBadge tint="bg-status-error" size={size}>
       <Path
         d="M12 6.5v7"
-        stroke={palette.background}
+        stroke={palette.surface0}
         strokeWidth={3.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -230,7 +230,7 @@ function ErrorBadge({ size }: { size: number }) {
           stroke weight rather than mixing in a filled circle. */}
       <Path
         d="M12 17.6h.01"
-        stroke={palette.background}
+        stroke={palette.surface0}
         strokeWidth={3.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -256,11 +256,11 @@ function AwaitingBadge({ size }: { size: number }) {
       <Svg width={size} height={size} viewBox="0 0 24 24">
         <Path
           d="M3.2 4.5 A 1.8 1.8 0 0 1 5 2.7 h 14 A 1.8 1.8 0 0 1 20.8 4.5 v 10 A 1.8 1.8 0 0 1 19 16.3 H 10.3 l -4.6 3.8 a 0.5 0.5 0 0 1 -0.8 -0.4 v -3.4 H 5 A 1.8 1.8 0 0 1 3.2 14.5 z"
-          fill={palette.warning}
+          fill={palette.awaiting}
         />
-        <Circle cx={8} cy={9.5} r={1.3} fill={palette.background} />
-        <Circle cx={12} cy={9.5} r={1.3} fill={palette.background} />
-        <Circle cx={16} cy={9.5} r={1.3} fill={palette.background} />
+        <Circle cx={8} cy={9.5} r={1.3} fill={palette.surface0} />
+        <Circle cx={12} cy={9.5} r={1.3} fill={palette.surface0} />
+        <Circle cx={16} cy={9.5} r={1.3} fill={palette.surface0} />
       </Svg>
     </Animated.View>
   )

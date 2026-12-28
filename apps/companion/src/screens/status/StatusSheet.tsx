@@ -28,8 +28,8 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
 
   if (!status) {
     return (
-      <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-body">
+      <View className="bg-surface-0 flex-1 items-center justify-center p-6">
+        <Text className="text-fg-2 text-body">
           This session is no longer on the desktop.
         </Text>
       </View>
@@ -37,20 +37,18 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
   }
 
   return (
-    <View collapsable={false} className="bg-background flex-1 gap-4 px-4 pt-4">
+    <View collapsable={false} className="bg-surface-0 flex-1 gap-4 px-4 pt-4">
       <View className="flex-row items-center gap-2">
         <View
           className={`h-2.5 w-2.5 rounded-full ${dotClass(status.visual)}`}
         />
         <Text
           numberOfLines={1}
-          className="text-foreground text-title flex-1 font-semibold"
+          className="text-fg-1 text-title flex-1 font-semibold"
         >
           {status.label}
         </Text>
-        <Text className="text-muted-foreground text-caption">
-          {status.state}
-        </Text>
+        <Text className="text-fg-3 text-caption">{status.state}</Text>
       </View>
 
       <View className="gap-2.5">
@@ -86,16 +84,12 @@ function SubagentList({
   if (items.length === 0) return null
   return (
     <View className="border-border gap-2 border-t pt-3">
-      <Text className="text-muted-foreground text-caption font-medium">
-        Subagents
-      </Text>
+      <Text className="text-fg-3 text-caption font-medium">Subagents</Text>
       {items.map((child) => (
         <ChildRow key={child.id} child={child} now={now} />
       ))}
       {overflow > 0 && (
-        <Text className="text-muted-foreground text-caption">
-          +{overflow} more
-        </Text>
+        <Text className="text-fg-3 text-caption">+{overflow} more</Text>
       )}
     </View>
   )
@@ -105,13 +99,10 @@ function SubagentList({
 function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
   return (
     <View className="gap-0.5">
-      <Text
-        numberOfLines={1}
-        className="text-foreground text-mono-label font-mono"
-      >
+      <Text numberOfLines={1} className="text-fg-1 text-mono-label font-mono">
         {childLabel(child)}
       </Text>
-      <Text numberOfLines={1} className="text-muted-foreground text-caption">
+      <Text numberOfLines={1} className="text-fg-3 text-caption">
         {childStatus(child, relativeAge(child.updatedAt, now))}
       </Text>
     </View>
@@ -121,11 +112,9 @@ function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
 function FieldRow({ field }: { field: StatusField }) {
   return (
     <View className="flex-row items-start gap-3">
-      <Text className="text-muted-foreground text-caption w-24">
-        {field.label}
-      </Text>
+      <Text className="text-fg-3 text-caption w-24">{field.label}</Text>
       <Text
-        className={`text-foreground flex-1 ${field.mono ? 'text-mono-label font-mono' : 'text-body'}`}
+        className={`text-fg-1 flex-1 ${field.mono ? 'text-mono-label font-mono' : 'text-body'}`}
       >
         {field.value}
       </Text>

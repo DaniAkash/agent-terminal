@@ -22,7 +22,7 @@ export function SwitcherViewToggle({
   onChange: (view: SessionView) => void
 }) {
   return (
-    <View className="bg-muted flex-row gap-0.5 rounded-lg p-0.5">
+    <View className="bg-selected flex-row gap-0.5 rounded-lg p-0.5">
       {OPTIONS.map((opt) => {
         const active = view === opt.value
         return (
@@ -32,12 +32,12 @@ export function SwitcherViewToggle({
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             className={`flex-1 items-center rounded-md px-3 py-1.5 ${
-              active ? 'bg-background' : ''
+              active ? 'bg-surface-0' : ''
             }`}
           >
             <Text
               className={`text-label ${
-                active ? 'text-foreground font-medium' : 'text-muted-foreground'
+                active ? 'text-fg-1 font-medium' : 'text-fg-2'
               }`}
             >
               {opt.label}

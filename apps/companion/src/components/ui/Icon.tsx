@@ -3,19 +3,20 @@ import type { Palette } from '@/modules/theme/palette'
 import { usePalette } from '@/modules/theme/theme.hooks'
 
 /**
- * The tints an icon is allowed to take, named for the role rather than
- * the palette key, so a caller picks an intent and the mapping to a
- * token stays in one place.
+ * The tints an icon is allowed to take, named for the role, so a caller
+ * picks an intent and the mapping to a token stays in one place. fg2 is
+ * the desktop's resting icon tone.
  */
 const TONES = {
-  foreground: 'foreground',
-  /** On an accent-filled surface, where the foreground tone would vanish. */
-  inverted: 'accentForeground',
-  muted: 'mutedForeground',
-  accent: 'accent',
-  destructive: 'destructive',
-  success: 'success',
-  warning: 'warning',
+  fg1: 'fg1',
+  fg2: 'fg2',
+  fg3: 'fg3',
+  /** On a primary-filled surface, where the text tones would vanish. */
+  inverted: 'primaryForeground',
+  primary: 'primary',
+  running: 'running',
+  awaiting: 'awaiting',
+  error: 'error',
 } as const satisfies Record<string, keyof Palette>
 
 type IconTone = keyof typeof TONES
@@ -43,7 +44,7 @@ interface IconProps {
  * `className` for React Native's own components only, and this renders a
  * third party's `Text` subclass.
  */
-export function Icon({ name, size = 16, tone = 'muted', label }: IconProps) {
+export function Icon({ name, size = 16, tone = 'fg2', label }: IconProps) {
   const palette = usePalette()
   return (
     <Lucide

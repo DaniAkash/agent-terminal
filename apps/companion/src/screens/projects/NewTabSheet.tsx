@@ -66,9 +66,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
     >
       <View className="gap-3">
         <View>
-          <Text className="text-muted-foreground text-label mb-1">
-            Label (optional)
-          </Text>
+          <Text className="text-fg-2 text-label mb-1">Label (optional)</Text>
           <Controller
             control={control}
             name="label"
@@ -79,12 +77,12 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="shell"
-                className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
+                className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
               />
             )}
           />
           {errors.label?.message && (
-            <Text className="text-destructive text-caption mt-1">
+            <Text className="text-status-error-text text-caption mt-1">
               {errors.label.message}
             </Text>
           )}
@@ -93,16 +91,14 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
           onPress={() => setAdvanced((v) => !v)}
           className="self-start"
         >
-          <Text className="text-muted-foreground text-body">
+          <Text className="text-fg-2 text-body">
             {advanced ? '− Hide advanced' : '+ Advanced'}
           </Text>
         </Pressable>
         {advanced && (
           <>
             <View>
-              <Text className="text-muted-foreground text-label mb-1">
-                Starting cwd
-              </Text>
+              <Text className="text-fg-2 text-label mb-1">Starting cwd</Text>
               <Controller
                 control={control}
                 name="cwd"
@@ -114,13 +110,13 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                     placeholder="/Users/you/repo"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
+                    className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
                   />
                 )}
               />
             </View>
             <View>
-              <Text className="text-muted-foreground text-label mb-1">
+              <Text className="text-fg-2 text-label mb-1">
                 Command (defaults to $SHELL)
               </Text>
               <Controller
@@ -134,7 +130,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                     placeholder="/bin/zsh"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
+                    className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
                   />
                 )}
               />

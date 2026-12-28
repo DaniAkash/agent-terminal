@@ -119,12 +119,12 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
   // repo's standing rule about keeping it out of _layout.tsx.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View className="bg-background flex-1">
+      <View className="bg-surface-0 flex-1">
         {/* The navigation header used to hold this screen clear of the
             status bar. With the header gone the top inset moves here,
             painted in the bar's own colour so the strip above it reads as
             part of the bar rather than a second band. */}
-        <View className="bg-muted" style={{ paddingTop: insets.top }}>
+        <View className="bg-surface-1" style={{ paddingTop: insets.top }}>
           <ActiveTabBar
             label={active.label}
             projectName={active.projectName}

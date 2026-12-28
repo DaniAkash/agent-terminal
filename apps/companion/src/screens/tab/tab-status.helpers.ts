@@ -88,14 +88,14 @@ export function doneExpiresAt(
 /** Uniwind class for a dot, by the state the shared derivation picked. */
 export function dotClass(visual: TabVisual): string {
   if (visual.kind === 'agent') {
-    if (visual.state === 'awaiting') return 'bg-warning'
-    if (visual.state === 'error') return 'bg-destructive'
-    if (visual.state === 'in-progress' || visual.state === 'completed') {
-      return 'bg-success'
-    }
-    return 'bg-muted-foreground/40'
+    if (visual.state === 'awaiting') return 'bg-status-awaiting'
+    if (visual.state === 'error') return 'bg-status-error'
+    if (visual.state === 'in-progress') return 'bg-status-running'
+    if (visual.state === 'completed') return 'bg-status-done'
+    return 'bg-status-idle'
   }
-  if (visual.dot === 'running' || visual.dot === 'done') return 'bg-success'
-  if (visual.dot === 'error') return 'bg-destructive'
-  return 'bg-muted-foreground/40'
+  if (visual.dot === 'running') return 'bg-status-running'
+  if (visual.dot === 'done') return 'bg-status-done'
+  if (visual.dot === 'error') return 'bg-status-error'
+  return 'bg-status-idle'
 }

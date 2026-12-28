@@ -47,18 +47,16 @@ export function DesktopsSheet() {
   }, [settled, router])
 
   return (
-    <View collapsable={false} className="bg-background flex-1">
+    <View collapsable={false} className="bg-surface-0 flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-title font-semibold">
-          Desktops
-        </Text>
-        <Text className="text-muted-foreground text-body">
+        <Text className="text-fg-1 text-title font-semibold">Desktops</Text>
+        <Text className="text-fg-2 text-body">
           Each desktop keeps its own sessions and its own last-opened one.
         </Text>
       </View>
 
       {rows.length === 0 ? (
-        <Text className="text-muted-foreground text-body px-4 py-6">
+        <Text className="text-fg-2 text-body px-4 py-6">
           No desktops paired yet.
         </Text>
       ) : (
@@ -78,9 +76,9 @@ export function DesktopsSheet() {
       <Pressable
         onPress={() => router.replace('/pair')}
         accessibilityRole="button"
-        className="border-border active:bg-accent-soft mx-4 mt-2 items-center rounded-md border px-3 py-2.5"
+        className="border-border active:bg-pressed mx-4 mt-2 items-center rounded-md border px-3 py-2.5"
       >
-        <Text className="text-foreground text-body font-medium">
+        <Text className="text-fg-1 text-body font-medium">
           Pair another desktop
         </Text>
       </Pressable>
@@ -108,29 +106,26 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={`${row.name}${row.isActive ? ', connected' : ''}. ${row.endpoint}`}
-      className={`active:bg-accent-soft flex-row items-center gap-3 rounded-lg px-3 py-3 ${
-        row.isActive ? 'bg-accent-soft' : ''
+      className={`active:bg-pressed flex-row items-center gap-3 rounded-lg px-3 py-3 ${
+        row.isActive ? 'bg-selected' : ''
       }`}
     >
       <View
         className={`h-2 w-2 rounded-full ${
           failed
-            ? 'bg-destructive'
+            ? 'bg-status-error'
             : row.isActive
-              ? 'bg-success'
-              : 'bg-muted-foreground/40'
+              ? 'bg-status-running'
+              : 'bg-status-idle'
         }`}
       />
       <View className="flex-1">
-        <Text
-          numberOfLines={1}
-          className="text-foreground text-body font-medium"
-        >
+        <Text numberOfLines={1} className="text-fg-1 text-body font-medium">
           {row.name}
         </Text>
         <Text
           numberOfLines={1}
-          className="text-muted-foreground text-mono-caption font-mono"
+          className="text-fg-3 text-mono-caption font-mono"
         >
           {failed ? 'Could not be reached' : row.endpoint}
         </Text>

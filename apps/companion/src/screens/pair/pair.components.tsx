@@ -32,11 +32,11 @@ export function ScanStage({
           </View>
         )}
       </View>
-      <View className="bg-background gap-2 p-6">
-        <Text className="text-foreground text-title text-center font-semibold">
+      <View className="bg-surface-0 gap-2 p-6">
+        <Text className="text-fg-1 text-title text-center font-semibold">
           Scan the QR from your desktop
         </Text>
-        <Text className="text-muted-foreground text-body text-center">
+        <Text className="text-fg-2 text-body text-center">
           Open Agent Terminal on your Mac, click the Companion button in the
           status bar, and point your camera at the QR.
         </Text>
@@ -57,19 +57,17 @@ export function ConfirmStage({
   return (
     <View className="flex-1 justify-center gap-6 p-6">
       <View className="gap-2">
-        <Text className="text-muted-foreground text-caption text-center">
-          Pairing with
-        </Text>
-        <Text className="text-foreground text-display text-center font-semibold">
+        <Text className="text-fg-3 text-caption text-center">Pairing with</Text>
+        <Text className="text-fg-1 text-display text-center font-semibold">
           {payload.device_hint}
         </Text>
       </View>
-      <View className="border-border bg-card gap-2 rounded-md border p-4">
-        <Text className="text-muted-foreground text-caption">Fingerprint</Text>
-        <Text className="text-foreground text-mono-label font-mono">
+      <View className="border-border bg-surface-0 gap-2 rounded-md border p-4">
+        <Text className="text-fg-3 text-caption">Fingerprint</Text>
+        <Text className="text-fg-1 text-mono-label font-mono">
           {formatFingerprintForVisualCompare(payload.fingerprint)}
         </Text>
-        <Text className="text-muted-foreground text-caption mt-1">
+        <Text className="text-fg-3 text-caption mt-1">
           Compare this with the fingerprint shown on the desktop. Only tap
           Confirm if they match exactly.
         </Text>
@@ -77,9 +75,9 @@ export function ConfirmStage({
       <View className="gap-3">
         <Pressable
           onPress={onConfirm}
-          className="bg-accent items-center rounded-md px-4 py-3"
+          className="bg-primary items-center rounded-md px-4 py-3"
         >
-          <Text className="text-accent-foreground text-body font-medium">
+          <Text className="text-primary-foreground text-body font-medium">
             Fingerprints match, confirm
           </Text>
         </Pressable>
@@ -87,9 +85,7 @@ export function ConfirmStage({
           onPress={onCancel}
           className="border-border items-center rounded-md border px-4 py-3"
         >
-          <Text className="text-foreground text-body font-medium">
-            Scan again
-          </Text>
+          <Text className="text-fg-1 text-body font-medium">Scan again</Text>
         </Pressable>
       </View>
     </View>
@@ -100,16 +96,16 @@ export function PairingStage({ hint, code }: { hint: string; code?: string }) {
   if (code !== undefined) {
     return (
       <View className="flex-1 items-center justify-center gap-3 p-6">
-        <Text className="text-foreground text-title font-semibold">
+        <Text className="text-fg-1 text-title font-semibold">
           Approve on {hint}
         </Text>
         <Text
           accessibilityLabel={`Pairing code ${code}`}
-          className="text-foreground text-display font-mono font-semibold"
+          className="text-fg-1 text-display font-mono font-semibold"
         >
           {code}
         </Text>
-        <Text className="text-muted-foreground text-body text-center">
+        <Text className="text-fg-2 text-body text-center">
           Check that the desktop shows the same code, then approve it there.
         </Text>
       </View>
@@ -117,10 +113,10 @@ export function PairingStage({ hint, code }: { hint: string; code?: string }) {
   }
   return (
     <View className="flex-1 items-center justify-center gap-2 p-6">
-      <Text className="text-foreground text-title font-semibold">
+      <Text className="text-fg-1 text-title font-semibold">
         Pairing with {hint}…
       </Text>
-      <Text className="text-muted-foreground text-body">
+      <Text className="text-fg-2 text-body">
         Connecting over your local Wi-Fi.
       </Text>
     </View>
@@ -141,18 +137,18 @@ export function ErrorStage({
 }) {
   return (
     <View className="flex-1 justify-center gap-4 p-6">
-      <Text className="text-destructive text-title text-center font-semibold">
+      <Text className="text-status-error-text text-title text-center font-semibold">
         Pairing failed
       </Text>
-      <Text className="text-foreground text-body text-center">
+      <Text className="text-fg-1 text-body text-center">
         {describeError(error)}
       </Text>
       <View className="gap-2">
         <Pressable
           onPress={onRetry}
-          className="bg-accent items-center rounded-md px-4 py-3"
+          className="bg-primary items-center rounded-md px-4 py-3"
         >
-          <Text className="text-accent-foreground text-body font-medium">
+          <Text className="text-primary-foreground text-body font-medium">
             Scan again
           </Text>
         </Pressable>
@@ -161,7 +157,7 @@ export function ErrorStage({
             onPress={onOpenManualConnect}
             className="border-border items-center rounded-md border px-4 py-3"
           >
-            <Text className="text-foreground text-body font-medium">
+            <Text className="text-fg-1 text-body font-medium">
               Use manual token (dev only)
             </Text>
           </Pressable>
@@ -177,8 +173,8 @@ export function PermissionBlockedStage({
   onOpenManualConnect?: () => void
 }) {
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
-      <Text className="text-foreground text-title text-center font-semibold">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-4 p-6">
+      <Text className="text-fg-1 text-title text-center font-semibold">
         Camera access denied. Enable it in Settings to scan the pairing QR.
       </Text>
       {/* Without this a simulator cannot pair at all, which is where
@@ -192,7 +188,7 @@ export function PermissionBlockedStage({
           accessibilityRole="button"
           className="border-border items-center rounded-md border px-4 py-3"
         >
-          <Text className="text-foreground text-body font-medium">
+          <Text className="text-fg-1 text-body font-medium">
             Use manual token (dev only)
           </Text>
         </Pressable>
@@ -241,10 +237,10 @@ interface NotifyStageProps {
 export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
   return (
     <View className="flex-1 items-center justify-center gap-3 px-8">
-      <Text className="text-foreground text-title text-center font-semibold">
+      <Text className="text-fg-1 text-title text-center font-semibold">
         Know when an agent needs you
       </Text>
-      <Text className="text-muted-foreground text-body text-center">
+      <Text className="text-fg-2 text-body text-center">
         Your desktop will nudge this phone if you miss a notification at your
         Mac. Notification text is delivered through Expo and your platform's
         push service. Terminal output never leaves your network.
@@ -252,18 +248,18 @@ export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
       <Pressable
         onPress={onEnable}
         accessibilityRole="button"
-        className="bg-accent mt-2 w-full items-center rounded-md px-4 py-3 active:opacity-80"
+        className="bg-primary mt-2 w-full items-center rounded-md px-4 py-3 active:opacity-85"
       >
-        <Text className="text-accent-foreground text-body font-medium">
+        <Text className="text-primary-foreground text-body font-medium">
           Turn on notifications
         </Text>
       </Pressable>
       <Pressable
         onPress={onSkip}
         accessibilityRole="button"
-        className="border-border active:bg-accent-soft w-full items-center rounded-md border px-4 py-3"
+        className="border-border active:bg-pressed w-full items-center rounded-md border px-4 py-3"
       >
-        <Text className="text-muted-foreground text-body">Not now</Text>
+        <Text className="text-fg-2 text-body">Not now</Text>
       </Pressable>
     </View>
   )
