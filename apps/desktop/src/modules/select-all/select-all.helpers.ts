@@ -1,7 +1,10 @@
-// Places where ⌘A keeps its usual meaning: fields select their own text and
-// the terminal selects its scrollback.
-const OWNS_SELECT_ALL =
-  'input, textarea, [contenteditable]:not([contenteditable="false"]), .wterm'
+// The terminal is checked first: its own input is a textarea inside `.wterm`.
+const TERMINAL = '.wterm'
+const FIELD =
+  'input, textarea, [contenteditable]:not([contenteditable="false"])'
+
+/** Who answers ⌘A: the terminal selects its scrollback, a field its own text, nothing else does. */
+export type SelectAllOwner = 'terminal' | 'field' | null
 
 interface Closest {
   closest(selector: string): unknown
@@ -15,7 +18,17 @@ export function isSelectAll(
   return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
 }
 
-export function ownsSelectAll(target: unknown): boolean {
-  if (!target || typeof (target as Closest).closest !== 'function') return false
-  return (target as Closest).closest(OWNS_SELECT_ALL) != null
+function ownerOf(node: unknown): SelectAllOwner {
+  if (!node || typeof (node as Closest).closest !== 'function') return null
+  const el = node as Closest
+  if (el.closest(TERMINAL) != null) return 'terminal'
+  if (el.closest(FIELD) != null) return 'field'
+  return null
+}
+
+export function selectAllOwner(
+  target: unknown,
+  activeElement: unknown,
+): SelectAllOwner {
+  return ownerOf(target) ?? ownerOf(activeElement)
 }

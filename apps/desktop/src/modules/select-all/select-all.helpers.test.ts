@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   isSelectAll,
-  ownsSelectAll,
+  selectAllOwner,
 } from '@/modules/select-all/select-all.helpers'
 
 const key = (over: Partial<KeyboardEvent>) => ({
@@ -31,21 +31,40 @@ describe('isSelectAll', () => {
   })
 })
 
-describe('ownsSelectAll', () => {
+describe('selectAllOwner', () => {
   const element = (matches: string[]) => ({
     closest: (selector: string) =>
       selector.split(',').some((s) => matches.includes(s.trim())) ? {} : null,
   })
+  const chrome = element([])
 
-  test('fields and the terminal keep select all', () => {
-    expect(ownsSelectAll(element(['input']))).toBe(true)
-    expect(ownsSelectAll(element(['textarea']))).toBe(true)
-    expect(ownsSelectAll(element(['.wterm']))).toBe(true)
+  test('fields keep their own select all', () => {
+    expect(selectAllOwner(element(['input']), null)).toBe('field')
+    expect(selectAllOwner(element(['textarea']), null)).toBe('field')
+    expect(
+      selectAllOwner(
+        element(['[contenteditable]:not([contenteditable="false"])']),
+        null,
+      ),
+    ).toBe('field')
   })
 
-  test('chrome does not', () => {
-    expect(ownsSelectAll(element([]))).toBe(false)
-    expect(ownsSelectAll(null)).toBe(false)
-    expect(ownsSelectAll({})).toBe(false)
+  test('the terminal owns it, even through its own textarea', () => {
+    expect(selectAllOwner(element(['.wterm']), null)).toBe('terminal')
+    expect(selectAllOwner(element(['.wterm', 'textarea']), null)).toBe(
+      'terminal',
+    )
+  })
+
+  test('falls back to the focused element when the target is chrome', () => {
+    expect(selectAllOwner(chrome, element(['input']))).toBe('field')
+    expect(selectAllOwner(null, element(['.wterm']))).toBe('terminal')
+  })
+
+  test('chrome has no owner, so neither the guard nor the hotkey acts', () => {
+    expect(selectAllOwner(chrome, chrome)).toBe(null)
+    expect(selectAllOwner(chrome, null)).toBe(null)
+    expect(selectAllOwner(null, null)).toBe(null)
+    expect(selectAllOwner({}, {})).toBe(null)
   })
 })
