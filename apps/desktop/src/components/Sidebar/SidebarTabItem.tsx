@@ -2,6 +2,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
+import { MobileSessionIndicator } from '@/components/MobileSessionIndicator'
 import { InsertionLine } from '@/components/Sidebar/InsertionLine'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
@@ -23,7 +24,9 @@ import {
 import { PreviewCard } from '@/components/ui/preview-card'
 import { FOCUS_RING_INSET } from '@/lib/focus-ring'
 import { cn } from '@/lib/utils'
+import { devicesOnTab } from '@/modules/mobile-activity/mobile-activity.helpers'
 import { setTabResumeEager } from '@/modules/resume/store'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
 import {
   $activeProjectId,
   $activeTabId,
@@ -62,6 +65,7 @@ export function SidebarTabItem({
     activeProjectId === projectId && activeTabsByProject[projectId] === tab.id
   const tabKey = runtimeKeyOf(projectId, tab)
   const tabMeta = allTabMeta[tabKey]
+  const phones = devicesOnTab(useStore($activeMobileTabs), projectId, tab)
   const [renaming, setRenaming] = useState(false)
   // A held row showed the selected fill, not :active, in the app's webview,
   // so the pressed layer follows the pointer directly.
@@ -180,6 +184,7 @@ export function SidebarTabItem({
                     {resolveTabLabel(tab, tabMeta?.cwd)}
                   </span>
                   {node.visual.showDanger && <DangerBadge />}
+                  <MobileSessionIndicator devices={phones} />
                 </button>
                 <SidebarTabClose active={isActive} onClose={handleClose} />
               </>

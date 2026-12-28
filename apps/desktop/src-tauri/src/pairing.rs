@@ -986,7 +986,7 @@ fn sha256_hex(input: &str) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn now_unix() -> i64 {
+pub(crate) fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

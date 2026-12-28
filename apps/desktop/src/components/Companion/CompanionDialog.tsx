@@ -13,15 +13,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { presenceOfDevice } from '@/modules/mobile-activity/mobile-activity.helpers'
 import { $companion } from '@/modules/stores/$companion'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
 import {
   $pairingApproval,
   $pairingNotice,
   type PendingPairingApproval,
 } from '@/modules/stores/$pairingApproval'
+import { $projects } from '@/modules/stores/$projects'
+import { $tabMeta } from '@/modules/stores/$tabMeta'
+import {
+  placeOfRuntimeKey,
+  resolveTabLabel,
+} from '@/screens/workspace/workspace.helpers'
 import {
   approvalCopy,
   approvalRemainingCopy,
+  devicePresenceCopy,
   revokeCopy,
   revokeErrorCopy,
   tailscaleBadgeCopy,
@@ -338,6 +347,15 @@ interface DeviceRowProps {
 function DeviceRow({ device, onRevoke }: DeviceRowProps) {
   const Icon = device.platform === 'android' ? Tablet : Smartphone
   const address = addressLine(device.last_ip)
+  const presence = presenceOfDevice(useStore($activeMobileTabs), device.id)
+  const projects = useStore($projects)
+  const tabMeta = useStore($tabMeta)
+  const presenceLine = presence
+    ? devicePresenceCopy(
+        presence.dev.status,
+        tabLabelAt(projects, tabMeta, presence.runtimeKey),
+      )
+    : null
   return (
     <li className="hover:bg-hover flex items-center gap-3 rounded-sm px-2 py-2">
       <Icon size={18} className="text-muted-foreground shrink-0" />
@@ -354,9 +372,11 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
           </div>
         )}
         <div className="text-muted-foreground text-caption truncate">
-          {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
-            device.last_seen,
-          )}`}
+          {presenceLine
+            ? `${presenceLine} · Paired ${relativeTime(device.paired_at)}`
+            : `Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
+                device.last_seen,
+              )}`}
         </div>
       </div>
       <Button
@@ -414,4 +434,18 @@ function relativeTime(unixSeconds: number): string {
   if (delta < 3600) return `${Math.floor(delta / 60)}m ago`
   if (delta < 86_400) return `${Math.floor(delta / 3600)}h ago`
   return `${Math.floor(delta / 86_400)}d ago`
+}
+
+/** The label of the tab whose terminal runs under `runtimeKey`, if it still exists. */
+function tabLabelAt(
+  projects: ReturnType<typeof $projects.get>,
+  tabMeta: ReturnType<typeof $tabMeta.get>,
+  runtimeKey: string,
+): string | null {
+  const place = placeOfRuntimeKey(projects, runtimeKey)
+  if (!place) return null
+  const tab = projects
+    .find((p) => p.id === place.projectId)
+    ?.tabs.find((t) => t.id === place.tabId)
+  return tab ? resolveTabLabel(tab, tabMeta[runtimeKey]?.cwd) : null
 }
