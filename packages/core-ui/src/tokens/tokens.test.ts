@@ -9,7 +9,7 @@ import {
   MOBILE_ADAPTATIONS,
 } from './tokens.geometry'
 import { STATUS } from './tokens.status'
-import { TERMINAL_THEMES } from './tokens.terminal'
+import { coreThemeHex, rgbHex, TERMINAL_THEMES } from './tokens.terminal'
 import { TYPE_SCALE } from './tokens.type'
 import type { Theme } from './tokens.types'
 
@@ -107,9 +107,18 @@ describe('shape', () => {
 
   test('the terminal background is the theme surface', () => {
     for (const theme of THEMES) {
-      const hex = `#${TERMINAL_THEMES[theme].background.toString(16).padStart(6, '0')}`
-      expect(hex).toBe(COLOR_ROLES[theme].surface0)
+      expect(rgbHex(TERMINAL_THEMES[theme].background)).toBe(
+        COLOR_ROLES[theme].surface0,
+      )
     }
+  })
+
+  test('the core reports the palette foreground and background', () => {
+    expect(coreThemeHex(TERMINAL_THEMES.light)).toEqual({
+      foregroundColor: '#333333',
+      backgroundColor: '#ffffff',
+    })
+    expect(rgbHex(0x00000a)).toBe('#00000a')
   })
 
   test('weights stay within the scale', () => {

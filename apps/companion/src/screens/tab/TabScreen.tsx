@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Animated, Easing, Keyboard, Platform, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useScheme } from '@/modules/theme/theme.hooks'
 import { ActiveTabBar } from './ActiveTabBar'
 import { ExtraKeysBar } from './ExtraKeysBar'
 import {
@@ -48,6 +49,7 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
     connected,
   } = useTabData(projectId, tabId)
   const insets = useSafeAreaInsets()
+  const scheme = useScheme()
   // Rests at the bottom inset rather than zero so the last key row clears
   // the home indicator. Sitting in that strip, iOS swallows the touch
   // before it reaches the key: the wider keys still have tappable area
@@ -138,6 +140,7 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
             onResize={onResize}
             onReady={onReady}
             onOpenUrl={onOpenUrl}
+            scheme={scheme}
             dom={DOM_PROPS}
           />
         </View>

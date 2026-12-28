@@ -38,3 +38,19 @@ export const TERMINAL_THEMES: Record<Theme, TerminalPalette> = {
   light: LIGHT,
   dark: DARK,
 }
+
+/** An opaque integer colour as `#rrggbb`. */
+export function rgbHex(value: number): string {
+  return `#${value.toString(16).padStart(6, '0')}`
+}
+
+/** The OSC 10 and OSC 11 colours the core reports, as `#RRGGBB`. */
+export function coreThemeHex(colors: TerminalPalette): {
+  foregroundColor: string
+  backgroundColor: string
+} {
+  return {
+    foregroundColor: rgbHex(colors.foreground),
+    backgroundColor: rgbHex(colors.background),
+  }
+}

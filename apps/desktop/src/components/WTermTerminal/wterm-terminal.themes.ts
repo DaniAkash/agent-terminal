@@ -1,4 +1,7 @@
 import { TERMINAL_THEMES } from '@agent-terminal/core-ui'
+
+export { coreThemeHex } from '@agent-terminal/core-ui'
+
 import type { TerminalThemeColors } from '@wterm/dom'
 
 // The palettes live in packages/core-ui so the companion paints the same
@@ -20,16 +23,4 @@ export function terminalTheme(
   const useDark =
     docTheme === 'dark' ? true : docTheme === 'light' ? false : prefersDark
   return useDark ? DARK_THEME : LIGHT_THEME
-}
-
-/** The OSC 10 and OSC 11 colours the core reports, as `#RRGGBB`. */
-export function coreThemeHex(colors: TerminalThemeColors): {
-  foregroundColor: string
-  backgroundColor: string
-} {
-  const hex = (value: number) => `#${value.toString(16).padStart(6, '0')}`
-  return {
-    foregroundColor: hex(colors.foreground),
-    backgroundColor: hex(colors.background),
-  }
 }

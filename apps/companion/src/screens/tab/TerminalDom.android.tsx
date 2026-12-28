@@ -1,5 +1,6 @@
+import { TERMINAL_THEMES, type Theme } from '@agent-terminal/core-ui'
 import type { Ref } from 'react'
-import { useImperativeHandle, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { WebViewMessageEvent } from 'react-native-webview'
 import { WebView } from 'react-native-webview'
 import {
@@ -9,6 +10,8 @@ import {
 import {
   buildTerminalHtml,
   DEFAULT_TERMINAL_HTML_CONFIG,
+  safeTerminalPalette,
+  terminalThemeConfig,
 } from './terminal-html.helpers'
 
 // Mirrors TerminalDom.tsx's imperative surface. Different underlying
@@ -24,13 +27,18 @@ export interface TerminalHandle {
 
 interface TerminalDomProps extends TerminalCallbacks {
   ref: Ref<TerminalHandle>
+  /** The phone's theme; the terminal follows it, as the desktop's does. */
+  scheme: Theme
   // Accepted for shape parity with iOS, and ignored. Both of these are
   // iOS-only props: react-native-webview implements neither on Android, so
   // passing them here would read as configuration that does nothing.
   dom?: { scrollEnabled?: boolean; hideKeyboardAccessoryView?: boolean }
 }
 
-const HTML = buildTerminalHtml(DEFAULT_TERMINAL_HTML_CONFIG)
+function setThemeScript(scheme: Theme): string {
+  const colors = JSON.stringify(safeTerminalPalette(TERMINAL_THEMES[scheme]))
+  return `window.__terminal_bridge && window.__terminal_bridge.setTheme(${colors}); true;`
+}
 
 type BridgeMessage =
   | { type: 'ready' }
@@ -44,8 +52,19 @@ export default function TerminalDom({
   onResize,
   onReady,
   onOpenUrl,
+  scheme,
   ref,
 }: TerminalDomProps) {
+  // Built once per mount, in the theme the screen opened in: a new
+  // string would reload the WebView and lose the scrollback, so later
+  // theme changes are sent to the running page instead.
+  const [html] = useState(() =>
+    buildTerminalHtml({
+      ...DEFAULT_TERMINAL_HTML_CONFIG,
+      ...terminalThemeConfig(scheme),
+    }),
+  )
+  const schemeRef = useRef(scheme)
   // The explicit generic works around a type regression in
   // react-native-webview 14: the class is declared
   // `WebView<P = undefined> extends Component<WebViewProps & P>`, and
@@ -92,6 +111,14 @@ export default function TerminalDom({
     },
   }))
 
+  // Syncing an external system: the page's terminal repaints in the new
+  // theme. Before it is ready the call is a no-op, and ready applies the
+  // latest theme instead.
+  useEffect(() => {
+    schemeRef.current = scheme
+    webviewRef.current?.injectJavaScript(setThemeScript(scheme))
+  }, [scheme])
+
   function drainPendingWrites(): void {
     const queued = pendingWritesRef.current
     pendingWritesRef.current = []
@@ -114,6 +141,7 @@ export default function TerminalDom({
     }
     if (msg.type === 'ready') {
       readyRef.current = true
+      webviewRef.current?.injectJavaScript(setThemeScript(schemeRef.current))
       drainPendingWrites()
       void onReadyRef.current()
       return
@@ -138,7 +166,7 @@ export default function TerminalDom({
   return (
     <WebView<object>
       ref={webviewRef}
-      source={{ html: HTML, baseUrl: 'https://unpkg.com/' }}
+      source={{ html, baseUrl: 'https://unpkg.com/' }}
       originWhitelist={['https://unpkg.com']}
       onMessage={handleMessage}
       onError={(e) =>

@@ -1,6 +1,15 @@
 'use dom'
 
-import { linkifyRows, openableHref } from '@agent-terminal/core-ui'
+import {
+  COLOR_ROLES,
+  coreThemeHex,
+  linkifyRows,
+  MOBILE_ADAPTATIONS,
+  openableHref,
+  rgbHex,
+  TERMINAL_THEMES,
+  type Theme,
+} from '@agent-terminal/core-ui'
 import { WTerm } from '@wterm/dom'
 import '@wterm/dom/css'
 import { GhosttyCore } from '@wterm/ghostty'
@@ -10,11 +19,11 @@ import wasmAsset from '@wterm/ghostty/ghostty-vt.wasm'
 import type { DOMImperativeFactory, DOMProps } from 'expo/dom'
 import { useDOMImperativeHandle } from 'expo/dom'
 import { type Ref, useEffect, useRef } from 'react'
+import { assetUrl } from './ghostty-wasm.helpers'
 import {
   bootFailureMessage,
   renderBootFailure,
 } from './terminal-boot-error.helpers'
-import { assetUrl } from './ghostty-wasm.helpers'
 import {
   type TerminalCallbacks,
   useTerminalCallbackRefs,
@@ -32,6 +41,8 @@ export interface TerminalHandle extends DOMImperativeFactory {
 
 interface TerminalDomProps extends TerminalCallbacks {
   ref: Ref<TerminalHandle>
+  /** The phone's theme; the terminal follows it, as the desktop's does. */
+  scheme: Theme
   dom?: DOMProps
 }
 
@@ -45,47 +56,55 @@ const CLEAR_SEQUENCE = '\x1b[2J\x1b[3J\x1b[H'
 // for here. The default is 10,000 bytes, about 1,260 rows at that width.
 const SCROLLBACK_BYTES = 2_000_000
 
-const THEME = {
-  background: 0x0e0f10,
-  foreground: 0xe6e8eb,
-  cursor: 0xe6e8eb,
-  palette: [
-    0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd,
-    0xe5e5e5, 0x666666, 0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6,
-    0x29b8db, 0xe5e5e5,
-  ],
-} as const
+const PAD = MOBILE_ADAPTATIONS.terminalPadding
+const FONT_SIZE = MOBILE_ADAPTATIONS.terminalFontSize
+
+/** A fresh copy each time: setThemeColors wants a mutable palette. */
+function themeColors(scheme: Theme) {
+  const colors = TERMINAL_THEMES[scheme]
+  return { ...colors, palette: [...colors.palette] }
+}
 
 // wterm draws cells as DOM nodes and lets the scrollback be a real
 // overflow container, so a finger scrolls it the way it scrolls any
 // other page. The whole touch-scroll shim xterm needed is gone with it.
 // `overscroll-behavior` keeps a flick at the top of the scrollback from
-// becoming a pull-to-refresh on the WebView itself.
-const HOST_CSS = `
-  html, body { margin: 0; padding: 0; background: #0e0f10; }
+// becoming a pull-to-refresh on the WebView itself. Rows size off
+// --term-row-height, set here as on Android so both platforms agree.
+function hostCss(background: string): string {
+  return `
+  html, body { margin: 0; padding: 0; background: ${background}; }
   .wterm {
     width: 100vw;
     height: 100vh;
-    padding: 0;
+    box-sizing: border-box;
+    padding: ${PAD.top}px ${PAD.side}px ${PAD.bottom}px;
     border-radius: 0;
     box-shadow: none;
     overscroll-behavior: contain;
     -webkit-text-size-adjust: 100%;
     --term-font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    --term-font-size: 12px;
+    --term-font-size: ${FONT_SIZE}px;
     --term-line-height: 1.2;
+    --term-row-height: ${Math.round(FONT_SIZE * 1.2)}px;
   }
 `
+}
 
 export default function TerminalDom({
   onData,
   onResize,
   onReady,
   onOpenUrl,
+  scheme,
   ref,
 }: TerminalDomProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<WTerm | null>(null)
+  // The boot effect runs once, so it reads the theme current when the
+  // terminal comes up from here rather than from its closure.
+  const schemeRef = useRef(scheme)
+  const background = rgbHex(TERMINAL_THEMES[scheme].background)
 
   const {
     onData: onDataRef,
@@ -151,8 +170,7 @@ export default function TerminalDom({
       core = await GhosttyCore.load({
         wasmPath: assetUrl(wasmAsset),
         scrollbackLimit: SCROLLBACK_BYTES,
-        foregroundColor: '#e6e8eb',
-        backgroundColor: '#0e0f10',
+        ...coreThemeHex(TERMINAL_THEMES[schemeRef.current]),
       })
       if (disposed) {
         core.dispose()
@@ -182,7 +200,7 @@ export default function TerminalDom({
         return
       }
 
-      term.setThemeColors({ ...THEME, palette: [...THEME.palette] })
+      term.setThemeColors(themeColors(schemeRef.current))
 
       // wterm anchors OSC 8 hyperlinks only, so a printed URL is plain
       // text until it is wrapped. wterm also rebuilds a row's markup on
@@ -226,7 +244,12 @@ export default function TerminalDom({
       // A console line is invisible in a release build, so a failed boot
       // used to read as an app that renders nothing at all. Say what
       // happened on the surface the terminal would have occupied.
-      renderBootFailure(container, bootFailureMessage(err))
+      const roles = COLOR_ROLES[schemeRef.current]
+      renderBootFailure(container, bootFailureMessage(err), {
+        background: roles.surface0,
+        foreground: roles.fg1,
+        muted: roles.fg2,
+      })
     })
 
     return () => {
@@ -242,12 +265,20 @@ export default function TerminalDom({
     }
   }, [onDataRef, onResizeRef, onReadyRef, onOpenUrlRef])
 
+  // Syncing an external system: repaint the running terminal when the
+  // phone's theme changes, in place, so the scrollback survives. Before
+  // boot finishes there is no terminal yet and boot applies the theme.
+  useEffect(() => {
+    schemeRef.current = scheme
+    termRef.current?.setThemeColors(themeColors(scheme))
+  }, [scheme])
+
   return (
     <>
-      <style>{HOST_CSS}</style>
+      <style>{hostCss(background)}</style>
       <div
         ref={containerRef}
-        style={{ width: '100vw', height: '100vh', background: '#0e0f10' }}
+        style={{ width: '100vw', height: '100vh', background }}
       />
     </>
   )
