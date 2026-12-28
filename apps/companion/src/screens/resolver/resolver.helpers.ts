@@ -28,8 +28,13 @@ export function resolveLanding(input: LandingInput): Href | null {
   if (!input.deviceLoaded) return null
   if (!input.hasDevice) return '/pair'
 
-  // Terminal failures stop the wait; anything else is still in flight.
-  if (input.status === 'unreachable' || input.status === 'auth_failed') {
+  // Terminal failures and a chosen Disconnect stop the wait; anything else
+  // is still in flight.
+  if (
+    input.status === 'unreachable' ||
+    input.status === 'auth_failed' ||
+    input.status === 'user_disconnected'
+  ) {
     return '/home'
   }
   // Not just `connected`: the desktop sends its tree in a frame of its own

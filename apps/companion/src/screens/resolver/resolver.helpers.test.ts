@@ -71,6 +71,9 @@ describe('resolveLanding', () => {
   test('stops waiting once the ladder has actually given up', () => {
     expect(resolveLanding({ ...base, status: 'unreachable' })).toBe('/home')
     expect(resolveLanding({ ...base, status: 'auth_failed' })).toBe('/home')
+    expect(resolveLanding({ ...base, status: 'user_disconnected' })).toBe(
+      '/home',
+    )
     // A terminal failure never waits for a tree that will not arrive.
     expect(
       resolveLanding({

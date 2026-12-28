@@ -5,6 +5,7 @@ import { BrandMark } from '@/components/ui/BrandMark'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { useHomeData } from './home.data'
+import { disconnectedCopy } from './home.helpers'
 
 /**
  * How long we wait on ConnectingHome before showing the escape-hatch
@@ -29,6 +30,14 @@ export function HomeScreen() {
           hint={data.hint}
           lastError={data.session.lastError}
           onRetry={data.retry}
+          onUnpair={data.unpair}
+        />
+      )
+    case 'disconnected':
+      return (
+        <DisconnectedHome
+          hint={data.hint}
+          onReconnect={data.retry}
           onUnpair={data.unpair}
         />
       )
@@ -143,6 +152,37 @@ function UnreachableHome({
       </Text>
       <View className="mt-2 w-full max-w-88 gap-2">
         <Button label="Retry" onPress={onRetry} />
+        <Button
+          label="Unpair from desktop"
+          variant="ghost"
+          onPress={onUnpair}
+        />
+      </View>
+    </View>
+  )
+}
+
+// Not a failure, so no red: the idle dot the desktops sheet uses for a
+// desktop that is not connected.
+function DisconnectedHome({
+  hint,
+  onReconnect,
+  onUnpair,
+}: {
+  hint: string | null
+  onReconnect: () => void
+  onUnpair: () => void
+}) {
+  const copy = disconnectedCopy(hint)
+  return (
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      <View className="flex-row items-center gap-2">
+        <View className="bg-status-idle h-2 w-2 rounded-full" />
+        <Text className="text-fg-1 text-title font-semibold">{copy.title}</Text>
+      </View>
+      <Text className="text-fg-2 text-body text-center">{copy.body}</Text>
+      <View className="mt-2 w-full max-w-88 gap-2">
+        <Button label={copy.reconnect} onPress={onReconnect} />
         <Button
           label="Unpair from desktop"
           variant="ghost"

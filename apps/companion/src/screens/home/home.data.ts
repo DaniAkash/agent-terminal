@@ -3,11 +3,16 @@ import { router } from 'expo-router'
 import { Alert } from 'react-native'
 import { $activeDevice, clearDevice } from '@/modules/stores/$devices'
 import { $session } from '@/modules/stores/$session'
-import { disconnect, reconnectFresh } from '@/modules/wss/client'
+import {
+  disconnect,
+  disconnectByUser,
+  reconnectFresh,
+} from '@/modules/wss/client'
+import { homeKind } from './home.helpers'
 
 /**
- * Home screen state. Three-way split driven by `$activeDevice` (has a
- * paired record?) + `$session.status` (WSS live?):
+ * Home screen state, driven by `$activeDevice` (has a paired record?) and
+ * `$session.status` (WSS live?). See `homeKind` for the split:
  *
  * - `unpaired`: no DeviceRecord in secure-store; show the CTA.
  * - `connecting`: device present but the resolver ladder is still
@@ -15,22 +20,13 @@ import { disconnect, reconnectFresh } from '@/modules/wss/client'
  * - `connected`: WSS is up; show the projects/stats/disconnect UI.
  * - `unreachable`: device present, ladder exhausted or auth failed.
  *   Show retry.
+ * - `disconnected`: the person tapped Disconnect. Show Reconnect.
  */
 export function useHomeData() {
   const session = useStore($session)
   const device = useStore($activeDevice)
   const record = device.record
-  const status = session.status
-
-  const isConnected = status === 'connected'
-  const hasDevice = record !== null
-  const kind: 'unpaired' | 'connecting' | 'connected' | 'unreachable' = (() => {
-    if (!hasDevice) return 'unpaired'
-    if (isConnected) return 'connected'
-    if (status === 'unreachable' || status === 'auth_failed')
-      return 'unreachable'
-    return 'connecting'
-  })()
+  const kind = homeKind({ hasRecord: record !== null, status: session.status })
 
   return {
     kind,
@@ -41,8 +37,8 @@ export function useHomeData() {
     // Includes sleeping tabs (tabs defined in projects.json but not
     // currently spawned). Matches the desktop sidebar's "defined" count.
     tabCount: session.projects.reduce((n, p) => n + p.tabs.length, 0),
-    disconnect,
-    /** Kick the resolver ladder again from an "unreachable" state. */
+    disconnect: disconnectByUser,
+    /** Kick the resolver ladder again, from Unreachable or Disconnected. */
     retry: () => {
       if (record) void reconnectFresh(record)
     },

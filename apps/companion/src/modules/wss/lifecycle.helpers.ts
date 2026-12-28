@@ -62,6 +62,7 @@ export type SessionStatusHint =
   | 'unreachable'
   | 'auth_failed'
   | 'disconnected'
+  | 'user_disconnected'
 
 export type ForegroundAction = 'skip' | 'probe' | 'reconnect'
 
@@ -69,6 +70,8 @@ export type ForegroundAction = 'skip' | 'probe' | 'reconnect'
  * Decide what to do when the app comes back to the foreground.
  *
  * - No paired device -> nothing to do, skip.
+ * - The person tapped Disconnect -> coming back is not a request to
+ *   reconnect, skip.
  * - Already reconnecting -> let the ladder finish, skip.
  * - Long background OR was already offline -> reconnect.
  * - Otherwise (short background AND we think we're connected) -> probe.
@@ -79,6 +82,7 @@ export function decideForegroundAction(
   hasRecord: boolean,
 ): ForegroundAction {
   if (!hasRecord) return 'skip'
+  if (status === 'user_disconnected') return 'skip'
   if (status === 'connecting') return 'skip'
   if (elapsedMs > TRUSTED_BACKGROUND_MS) return 'reconnect'
   if (status !== 'connected') return 'reconnect'

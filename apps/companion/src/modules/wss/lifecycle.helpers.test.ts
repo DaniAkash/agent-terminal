@@ -77,6 +77,17 @@ describe('decideForegroundAction', () => {
     expect(decideForegroundAction(0, 'disconnected', true)).toBe('reconnect')
     expect(decideForegroundAction(0, 'auth_failed', true)).toBe('reconnect')
   })
+
+  test('after the person tapped Disconnect, coming back never reconnects', () => {
+    expect(decideForegroundAction(0, 'user_disconnected', true)).toBe('skip')
+    expect(
+      decideForegroundAction(
+        TRUSTED_BACKGROUND_MS + 1,
+        'user_disconnected',
+        true,
+      ),
+    ).toBe('skip')
+  })
 })
 
 describe('netContextFromNetInfo', () => {
@@ -120,6 +131,18 @@ describe('classifyNetInfoChange', () => {
   const otherWifi: NetContext = { kind: 'wifi', key: 'wifi:10.0.0.4:cafe' }
   const cell: NetContext = { kind: 'cellular', key: 'cellular::' }
   const none: NetContext = { kind: 'none', key: 'none' }
+
+  test('after the person tapped Disconnect, no network change reconnects', () => {
+    expect(
+      classifyNetInfoChange(wifi, cell, true, 'user_disconnected', true),
+    ).toBe('skip')
+    expect(
+      classifyNetInfoChange(none, wifi, true, 'user_disconnected', true),
+    ).toBe('skip')
+    expect(
+      classifyNetInfoChange(wifi, wifi, true, 'user_disconnected', true),
+    ).toBe('skip')
+  })
 
   test('no network at all while connected: force-close', () => {
     expect(classifyNetInfoChange(wifi, none, false, 'connected', true)).toBe(
