@@ -3,6 +3,7 @@ import {
   INITIAL_NOTICE_STATE,
   type NoticeState,
   nextNotice,
+  noticeStatus,
   renderNotice,
 } from './connection-notice.helpers'
 
@@ -139,5 +140,43 @@ describe('stopping', () => {
     state = nextNotice(state, 'connected', 0).state
     state = nextNotice(state, 'stopped', 0).state
     expect(nextNotice(state, 'connected', 0).notice?.text).toBe('reconnected')
+  })
+})
+
+describe('a phone the desktop revoked', () => {
+  test('says access was revoked on the desktop, even mid-outage', () => {
+    expect(narrate(['connected', 'revoked'])).toEqual([
+      'access revoked on the desktop',
+    ])
+    expect(narrate(['connected', 'unreachable', 'revoked'])).toEqual([
+      'desktop unreachable, still retrying',
+      'access revoked on the desktop',
+    ])
+  })
+
+  test('a revoked or unknown token reads as revoked, any other refusal does not', () => {
+    const refused = { status: 'auth_failed', stopped: false }
+    expect(noticeStatus({ ...refused, lastError: 'revoked' }, false)).toBe(
+      'revoked',
+    )
+    expect(noticeStatus({ ...refused, lastError: 'bad token' }, false)).toBe(
+      'revoked',
+    )
+    expect(noticeStatus({ ...refused, lastError: 'not paired' }, false)).toBe(
+      'auth_failed',
+    )
+  })
+
+  test('reads as revoked once the session was already reset under it', () => {
+    const reset = { status: 'disconnected', stopped: false, lastError: null }
+    expect(noticeStatus(reset, true)).toBe('revoked')
+    expect(narrate(['connected', noticeStatus(reset, true)])).toEqual([
+      'access revoked on the desktop',
+    ])
+  })
+
+  test('another desktop connecting after a revoke is narrated as usual', () => {
+    const up = { status: 'connected', stopped: false, lastError: null }
+    expect(noticeStatus(up, true)).toBe('connected')
   })
 })

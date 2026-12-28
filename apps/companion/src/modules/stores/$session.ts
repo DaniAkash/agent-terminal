@@ -3,6 +3,8 @@ import type { ProjectSummary } from '@/modules/wss/protocol.gen'
 
 type SessionStatus =
   | 'disconnected'
+  /** The person tapped Disconnect; nothing reconnects until they ask. */
+  | 'user_disconnected'
   | 'connecting'
   | 'connected'
   | 'auth_failed'

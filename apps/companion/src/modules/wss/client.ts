@@ -200,6 +200,12 @@ async function autoConnect(device: DeviceRecord): Promise<boolean> {
         break
       }
       const reachable = await probeSocket(candidate, 2000)
+      // A Disconnect that landed while this probe was out must win: connect()
+      // would clear the intent and open a socket behind the person's back.
+      if (state.intentionallyDisconnected) {
+        abortedByIntent = true
+        break
+      }
       if (reachable) {
         console.log('[wss.client] autoConnect rung hit', {
           rung: i + 1,
@@ -258,6 +264,10 @@ function stopRetrying(offline: boolean): void {
  * and foreground listeners and by Retry.
  */
 export function reconnectFresh(device: DeviceRecord): Promise<boolean> {
+  // The ladder can take seconds before a socket opens and says so itself.
+  if ($session.get().status === 'user_disconnected') {
+    $session.setKey('status', 'connecting')
+  }
   state.intentionallyDisconnected = false
   state.stopped = false
   state.failedPasses = 0
@@ -314,6 +324,8 @@ export async function migrateRoute(device: DeviceRecord): Promise<void> {
  * working route for a dead one.
  */
 function switchRoute(url: string, device: DeviceRecord): void {
+  // The probe that found this route may have finished after a Disconnect.
+  if (state.intentionallyDisconnected) return
   console.log('[wss.client] switching route', {
     from: state.url ? routeKind(state.url, device) : null,
     to: routeKind(url, device),
@@ -437,6 +449,16 @@ export function disconnect(): void {
   // Push capability is a property of the connection, not of the app
   // run. See clearDesktopPushStatus.
   clearDesktopPushStatus()
+}
+
+/**
+ * The person tapped Disconnect: tear down, and stay down until they tap
+ * Reconnect or pair again. The lifecycle listeners skip this status, so
+ * neither a foreground nor a network change brings the socket back.
+ */
+export function disconnectByUser(): void {
+  disconnect()
+  $session.setKey('status', 'user_disconnected')
 }
 
 /**
@@ -1062,8 +1084,9 @@ function replayOpenSubscriptions(): void {
 
 function handleAuthFail(reason: string): void {
   console.warn('[wss.client] auth failed:', reason)
-  $session.setKey('status', 'auth_failed')
-  $session.setKey('lastError', reason)
+  // One write, so a subscriber reading the status also sees why: the
+  // terminal tells a revoked phone apart from any other refusal.
+  $session.set({ ...$session.get(), status: 'auth_failed', lastError: reason })
   state.intentionallyDisconnected = true
   state.socket?.close()
 }
