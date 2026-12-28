@@ -43,9 +43,13 @@
   --color-status-warning: var(--status-awaiting);
   --color-status-warning-text: var(--status-awaiting-text);
 
-  --radius-sm: 4.8px;
-  --radius-md: 6.4px;
-  --radius-lg: 8px;
+  /* Radius scale, the only one (packages/core-ui RADIUS). Tailwind's
+     defaults are cleared so an off-scale step cannot creep back in. */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
   /* Type scale, the desktop's (packages/core-ui TYPE_SCALE). */
   --text-caption: 11px;

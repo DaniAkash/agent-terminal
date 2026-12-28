@@ -80,7 +80,7 @@ function UrlField({ control, errors }: FieldProps) {
         name="url"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-3"
+            className="border-input bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-3"
             placeholder="ws://192.168.1.42:47823/stream"
             autoCapitalize="none"
             autoCorrect={false}
@@ -103,7 +103,7 @@ function TokenField({ control, errors }: FieldProps) {
         name="token"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-surface-0 text-fg-1 text-mono-label rounded-md border px-3 py-3 font-mono"
+            className="border-input bg-surface-0 text-fg-1 text-mono-label rounded-sm border px-3 py-3 font-mono"
             placeholder="paste the UUID from companion-dev.json"
             autoCapitalize="none"
             autoCorrect={false}
@@ -125,7 +125,7 @@ function FingerprintField({ control, errors }: FieldProps) {
         name="fingerprint"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-surface-0 text-fg-1 text-mono-label rounded-md border px-3 py-3 font-mono"
+            className="border-input bg-surface-0 text-fg-1 text-mono-label rounded-sm border px-3 py-3 font-mono"
             placeholder="paste the fingerprint from companion-dev.json"
             autoCapitalize="none"
             autoCorrect={false}
@@ -170,7 +170,7 @@ function SubmitButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className="bg-primary items-center rounded-md px-4 py-3"
+      className="bg-primary items-center rounded-sm px-4 py-3"
     >
       <Text className="text-primary-foreground text-body font-medium">
         {disabled ? 'Connecting…' : 'Connect'}

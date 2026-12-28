@@ -41,7 +41,7 @@ export function SwitcherRowItem({
 
   return (
     <View
-      className={`flex-row items-center rounded-lg ${
+      className={`flex-row items-center rounded-sm ${
         node.isCurrent ? 'bg-selected' : ''
       }`}
     >
@@ -51,7 +51,7 @@ export function SwitcherRowItem({
         delayLongPress={350}
         accessibilityRole="button"
         accessibilityLabel={rowSpokenLabel(node, age)}
-        className={`flex-1 flex-row items-center gap-3 rounded-lg pr-2 ${
+        className={`flex-1 flex-row items-center gap-3 rounded-sm pr-2 ${
           standalone ? 'py-3 pl-3' : 'py-2.5 pl-6'
         }`}
       >
@@ -65,7 +65,7 @@ export function SwitcherRowItem({
         accessibilityRole="button"
         accessibilityLabel={`Options for ${node.label}`}
         hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
-        className="active:bg-pressed rounded-lg py-3 pr-3 pl-1"
+        className="active:bg-pressed rounded-sm py-3 pr-3 pl-1"
       >
         <Icon name="ellipsis-vertical" size={16} />
       </Pressable>
@@ -101,7 +101,7 @@ export function SwitcherChildRowItem({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${status}, under ${parent.label}`}
-      className="active:bg-pressed flex-row items-center gap-3 rounded-lg py-2 pr-2 pl-9"
+      className="active:bg-pressed flex-row items-center gap-3 rounded-sm py-2 pr-2 pl-9"
     >
       <View className="h-3.5 w-3.5 items-center justify-center">
         <SessionGlyph visual={childVisual(parent.visual, child)} size={11} />

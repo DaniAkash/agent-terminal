@@ -152,7 +152,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <Pressable
           onPress={() => setShowNewTab(true)}
           accessibilityRole="button"
-          className="border-border active:bg-pressed rounded-md border px-2 py-1"
+          className="border-border active:bg-pressed rounded-sm border px-2 py-1"
         >
           <View className="flex-row items-center gap-1">
             <Icon name="plus" size={12} tone="fg1" />
@@ -163,7 +163,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
           accessibilityLabel="Project options"
-          className="border-border active:bg-pressed rounded-md border px-2 py-1"
+          className="border-border active:bg-pressed rounded-sm border px-2 py-1"
         >
           <Icon name="ellipsis-vertical" size={14} tone="fg1" />
         </Pressable>
@@ -209,7 +209,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
   // trying to rearrange, and it left the handle as decoration.
   return (
     <View
-      className={`border-border bg-surface-0 mb-1 flex-row items-center rounded-md border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
+      className={`border-border bg-surface-0 mb-1 flex-row items-center rounded-sm border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
     >
       <Pressable
         onLongPress={drag}
@@ -237,7 +237,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
           {sessionLabel(item)}
         </Text>
         {sleeping && (
-          <Text className="bg-selected text-fg-3 text-caption rounded px-1.5 py-0.5">
+          <Text className="bg-selected text-fg-3 text-caption rounded-xs px-1.5 py-0.5">
             sleeping
           </Text>
         )}

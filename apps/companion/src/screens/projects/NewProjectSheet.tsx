@@ -72,7 +72,7 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="Notes"
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
               />
             )}
           />
@@ -95,7 +95,7 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
                 placeholder="/Users/you/notes"
                 autoCapitalize="none"
                 autoCorrect={false}
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
               />
             )}
           />

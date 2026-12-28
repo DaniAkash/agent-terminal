@@ -1,4 +1,5 @@
 import '../../global.css'
+import { RADIUS, TYPE_SCALE } from '@agent-terminal/core-ui'
 import { ActionSheetProvider } from '@expo/react-native-action-sheet'
 import { Stack } from 'expo-router'
 import { ThemeProvider } from 'expo-router/react-navigation'
@@ -6,12 +7,13 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { Uniwind } from 'uniwind'
+import { initPush } from '@/modules/push'
 import { loadSessionView } from '@/modules/stores/$sessionView'
 import {
   navigationDarkTheme,
   navigationLightTheme,
 } from '@/modules/theme/navigation'
-import { initPush } from '@/modules/push'
+import { darkPalette, lightPalette } from '@/modules/theme/palette'
 import { initWssBootstrap } from '@/modules/wss/bootstrap'
 
 // Follow the OS light/dark preference. Uniwind ignores
@@ -65,13 +67,32 @@ export default function RootLayout() {
   const scheme = useColorScheme()
   const navTheme =
     scheme === 'dark' ? navigationDarkTheme : navigationLightTheme
+  const palette = scheme === 'dark' ? darkPalette : lightPalette
+  // A sheet paints the surface its screen paints, so no seam shows under
+  // the native grabber. The switcher is a list on the base surface; the
+  // rest are raised, like the desktop's dialogs.
+  const sheet = (backgroundColor: string) =>
+    ({
+      presentation: 'formSheet',
+      sheetGrabberVisible: true,
+      sheetCornerRadius: RADIUS.lg,
+      headerShown: false,
+      contentStyle: { backgroundColor },
+    }) as const
   return (
     <ActionSheetProvider>
       <ThemeProvider value={navTheme}>
         {/* biome-ignore lint/complexity/noUselessFragments: ActionSheetProvider uses React.Children.only internally, so the sibling StatusBar + Stack must be wrapped as a single fragment child. */}
         <>
           <StatusBar style="auto" />
-          <Stack>
+          <Stack
+            screenOptions={{
+              headerTitleStyle: {
+                fontSize: TYPE_SCALE.title.size,
+                fontWeight: '600',
+              },
+            }}
+          >
             {/* Renders no UI; redirects to the last session or to home. */}
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen
@@ -102,49 +123,26 @@ export default function RootLayout() {
             <Stack.Screen
               name="switcher"
               options={{
-                presentation: 'formSheet',
+                ...sheet(palette.surface0),
                 sheetAllowedDetents: [0.5, 1],
                 sheetInitialDetentIndex: 0,
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 16,
-                headerShown: false,
               }}
             />
             <Stack.Screen
               name="desktops"
-              options={{
-                presentation: 'formSheet',
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 16,
-                headerShown: false,
-              }}
+              options={sheet(palette.surfaceRaised)}
             />
             <Stack.Screen
               name="notifications"
-              options={{
-                presentation: 'formSheet',
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 16,
-                headerShown: false,
-              }}
+              options={sheet(palette.surfaceRaised)}
             />
             <Stack.Screen
               name="project/[projectId]/edit"
-              options={{
-                presentation: 'formSheet',
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 16,
-                headerShown: false,
-              }}
+              options={sheet(palette.surfaceRaised)}
             />
             <Stack.Screen
               name="status/[projectId]/[tabId]"
-              options={{
-                presentation: 'formSheet',
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 16,
-                headerShown: false,
-              }}
+              options={sheet(palette.surfaceRaised)}
             />
           </Stack>
         </>

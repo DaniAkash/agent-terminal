@@ -77,7 +77,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="shell"
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
               />
             )}
           />
@@ -110,7 +110,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                     placeholder="/Users/you/repo"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+                    className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
                   />
                 )}
               />
@@ -130,7 +130,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
                     placeholder="/bin/zsh"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+                    className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
                   />
                 )}
               />

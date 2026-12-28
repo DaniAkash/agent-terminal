@@ -45,9 +45,9 @@ describe('token parity', () => {
     expectRadiusScale(css)
   })
 
-  test('the companion type scale matches the token module', async () => {
-    expectTypeScale(
-      await Bun.file(join(root, 'apps/companion/global.css')).text(),
-    )
+  test('the companion type and radius scales match the token module', async () => {
+    const css = await Bun.file(join(root, 'apps/companion/global.css')).text()
+    expectTypeScale(css)
+    expectRadiusScale(css)
   })
 })

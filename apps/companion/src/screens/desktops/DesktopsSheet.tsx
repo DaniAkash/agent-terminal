@@ -76,7 +76,7 @@ export function DesktopsSheet() {
       <Pressable
         onPress={() => router.replace('/pair')}
         accessibilityRole="button"
-        className="border-border active:bg-pressed mx-4 mt-2 items-center rounded-md border px-3 py-2.5"
+        className="border-border active:bg-pressed mx-4 mt-2 items-center rounded-sm border px-3 py-2.5"
       >
         <Text className="text-fg-1 text-body font-medium">
           Pair another desktop
@@ -106,7 +106,7 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={`${row.name}${row.isActive ? ', connected' : ''}. ${row.endpoint}`}
-      className={`active:bg-pressed flex-row items-center gap-3 rounded-lg px-3 py-3 ${
+      className={`active:bg-pressed flex-row items-center gap-3 rounded-sm px-3 py-3 ${
         row.isActive ? 'bg-selected' : ''
       }`}
     >

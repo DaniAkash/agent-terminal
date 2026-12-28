@@ -1,6 +1,35 @@
-import Lucide, { type LucideIconName } from '@react-native-vector-icons/lucide'
+import type { LucideIcon } from 'lucide-react-native'
+import ArrowDown from 'lucide-react-native/icons/arrow-down'
+import ArrowLeft from 'lucide-react-native/icons/arrow-left'
+import ArrowRight from 'lucide-react-native/icons/arrow-right'
+import ArrowUp from 'lucide-react-native/icons/arrow-up'
+import Bell from 'lucide-react-native/icons/bell'
+import ChevronDown from 'lucide-react-native/icons/chevron-down'
+import ChevronRight from 'lucide-react-native/icons/chevron-right'
+import ChevronUp from 'lucide-react-native/icons/chevron-up'
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical'
+import Plus from 'lucide-react-native/icons/plus'
+import Sparkles from 'lucide-react-native/icons/sparkles'
 import type { Palette } from '@/modules/theme/palette'
 import { usePalette } from '@/modules/theme/theme.hooks'
+
+/**
+ * The icons the app draws, imported one file each: the package index
+ * re-exports every Lucide icon, and Metro bundles whatever is imported.
+ */
+const ICONS = {
+  'arrow-down': ArrowDown,
+  'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
+  'arrow-up': ArrowUp,
+  bell: Bell,
+  'chevron-down': ChevronDown,
+  'chevron-right': ChevronRight,
+  'chevron-up': ChevronUp,
+  'ellipsis-vertical': EllipsisVertical,
+  plus: Plus,
+  sparkles: Sparkles,
+} as const satisfies Record<string, LucideIcon>
 
 /**
  * The tints an icon is allowed to take, named for the role, so a caller
@@ -20,7 +49,10 @@ const TONES = {
 } as const satisfies Record<string, keyof Palette>
 
 type IconTone = keyof typeof TONES
-export type IconName = LucideIconName
+export type IconName = keyof typeof ICONS
+
+/** The desktop draws every Lucide icon at this stroke (its LucideProvider). */
+const STROKE_WIDTH = 1.5
 
 interface IconProps {
   name: IconName
@@ -36,24 +68,21 @@ interface IconProps {
 }
 
 /**
- * Lucide, the same icon set the desktop imports from `lucide-react`,
- * drawn here from the icon font so the two apps use one set rather than
- * two that happen to look similar.
- *
- * The tint is a prop rather than a class because uniwind resolves
- * `className` for React Native's own components only, and this renders a
- * third party's `Text` subclass.
+ * Lucide, the set the desktop imports from `lucide-react`, drawn as SVG so
+ * the stroke can match the desktop's 1.5 rather than an icon font's fixed
+ * weight. The tint is a prop because the SVG cannot read a class.
  */
-export function Icon({ name, size = 16, tone = 'fg2', label }: IconProps) {
+export function Icon({ name, size = 14, tone = 'fg2', label }: IconProps) {
   const palette = usePalette()
+  const Glyph = ICONS[name]
   return (
-    <Lucide
-      name={name}
+    <Glyph
       size={size}
       color={palette[TONES[tone]]}
-      accessible={label !== undefined}
-      accessibilityLabel={label}
-      importantForAccessibility={label === undefined ? 'no' : 'yes'}
+      strokeWidth={STROKE_WIDTH}
+      {...(label === undefined
+        ? { accessible: false, importantForAccessibility: 'no' as const }
+        : { accessible: true, accessibilityLabel: label })}
     />
   )
 }

@@ -30,7 +30,7 @@ export function WorkspaceHeader({
         accessibilityState={{ expanded: !collapsed }}
         accessibilityLabel={headerLabel(group)}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        className="active:bg-pressed flex-1 flex-row items-center gap-2 rounded-md py-1"
+        className="active:bg-pressed flex-1 flex-row items-center gap-2 rounded-sm py-1"
       >
         <View className="w-3 items-center">
           <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={13} />
@@ -47,7 +47,7 @@ export function WorkspaceHeader({
         accessibilityRole="button"
         accessibilityLabel={`New session in ${group.projectName}`}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        className="active:bg-pressed rounded-md px-2 py-1"
+        className="active:bg-pressed rounded-sm px-2 py-1"
       >
         <Icon name="plus" size={16} />
       </Pressable>

@@ -100,7 +100,7 @@ export function RenameSheet({ target, onDismiss }: Props) {
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
-            className="border-border bg-surface-0 text-fg-1 text-body rounded-md border px-3 py-2"
+            className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
           />
         )}
       />

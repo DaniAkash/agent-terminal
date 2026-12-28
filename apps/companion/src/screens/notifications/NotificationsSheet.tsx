@@ -83,7 +83,7 @@ export function NotificationsSheet() {
                   delaySeconds: nextDelay(push.prefs.delaySeconds),
                 })
               }
-              className="active:bg-pressed flex-row items-center gap-3 rounded-lg px-3 py-3"
+              className="active:bg-pressed flex-row items-center gap-3 rounded-sm px-3 py-3"
             >
               <View className="flex-1">
                 <Text className="text-fg-1 text-body">
@@ -128,7 +128,7 @@ const TONE_CLASS = {
 
 function StatusRow({ status }: { status: StatusView }) {
   const body = (
-    <View className="flex-row items-center gap-3 rounded-lg px-3 py-3">
+    <View className="flex-row items-center gap-3 rounded-sm px-3 py-3">
       <View className="flex-1">
         <Text className="text-fg-1 text-body">Status</Text>
         <Text className="text-fg-3 text-caption">{status.detail}</Text>
@@ -148,7 +148,7 @@ function StatusRow({ status }: { status: StatusView }) {
       accessibilityRole="button"
       accessibilityLabel="Open system notification settings"
       onPress={() => void Linking.openSettings()}
-      className="active:bg-pressed rounded-lg"
+      className="active:bg-pressed rounded-sm"
     >
       {body}
     </Pressable>
@@ -165,7 +165,7 @@ interface RowProps {
 function Row({ title, subtitle, disabled, children }: RowProps) {
   return (
     <View
-      className={`flex-row items-center gap-3 rounded-lg px-3 py-3 ${
+      className={`flex-row items-center gap-3 rounded-sm px-3 py-3 ${
         disabled ? 'opacity-50' : ''
       }`}
     >

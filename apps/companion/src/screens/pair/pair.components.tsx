@@ -75,7 +75,7 @@ export function ConfirmStage({
       <View className="gap-3">
         <Pressable
           onPress={onConfirm}
-          className="bg-primary items-center rounded-md px-4 py-3"
+          className="bg-primary items-center rounded-sm px-4 py-3"
         >
           <Text className="text-primary-foreground text-body font-medium">
             Fingerprints match, confirm
@@ -83,7 +83,7 @@ export function ConfirmStage({
         </Pressable>
         <Pressable
           onPress={onCancel}
-          className="border-border items-center rounded-md border px-4 py-3"
+          className="border-border items-center rounded-sm border px-4 py-3"
         >
           <Text className="text-fg-1 text-body font-medium">Scan again</Text>
         </Pressable>
@@ -146,7 +146,7 @@ export function ErrorStage({
       <View className="gap-2">
         <Pressable
           onPress={onRetry}
-          className="bg-primary items-center rounded-md px-4 py-3"
+          className="bg-primary items-center rounded-sm px-4 py-3"
         >
           <Text className="text-primary-foreground text-body font-medium">
             Scan again
@@ -155,7 +155,7 @@ export function ErrorStage({
         {onOpenManualConnect !== undefined && (
           <Pressable
             onPress={onOpenManualConnect}
-            className="border-border items-center rounded-md border px-4 py-3"
+            className="border-border items-center rounded-sm border px-4 py-3"
           >
             <Text className="text-fg-1 text-body font-medium">
               Use manual token (dev only)
@@ -186,7 +186,7 @@ export function PermissionBlockedStage({
         <Pressable
           onPress={onOpenManualConnect}
           accessibilityRole="button"
-          className="border-border items-center rounded-md border px-4 py-3"
+          className="border-border items-center rounded-sm border px-4 py-3"
         >
           <Text className="text-fg-1 text-body font-medium">
             Use manual token (dev only)
@@ -248,7 +248,7 @@ export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
       <Pressable
         onPress={onEnable}
         accessibilityRole="button"
-        className="bg-primary mt-2 w-full items-center rounded-md px-4 py-3 active:opacity-85"
+        className="bg-primary mt-2 w-full items-center rounded-sm px-4 py-3 active:opacity-85"
       >
         <Text className="text-primary-foreground text-body font-medium">
           Turn on notifications
@@ -257,7 +257,7 @@ export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
       <Pressable
         onPress={onSkip}
         accessibilityRole="button"
-        className="border-border active:bg-pressed w-full items-center rounded-md border px-4 py-3"
+        className="border-border active:bg-pressed w-full items-center rounded-sm border px-4 py-3"
       >
         <Text className="text-fg-2 text-body">Not now</Text>
       </Pressable>

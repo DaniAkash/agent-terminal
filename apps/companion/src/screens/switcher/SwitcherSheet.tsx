@@ -149,7 +149,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
           <Pressable
             onPress={() => setShowNewProject(true)}
             accessibilityRole="button"
-            className="border-border active:bg-pressed mx-1 mt-3 items-center rounded-lg border px-3 py-2.5"
+            className="border-border active:bg-pressed mx-1 mt-3 items-center rounded-sm border px-3 py-2.5"
           >
             <Text className="text-fg-1 text-body">New project</Text>
           </Pressable>

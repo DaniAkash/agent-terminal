@@ -47,7 +47,7 @@ function UnpairedHome() {
       </View>
       <View className="w-full gap-3">
         <Link href="/pair" asChild>
-          <Pressable className="bg-primary items-center rounded-md px-6 py-3">
+          <Pressable className="bg-primary items-center rounded-sm px-6 py-3">
             <Text className="text-primary-foreground text-body font-medium">
               Scan QR to pair
             </Text>
@@ -60,7 +60,7 @@ function UnpairedHome() {
             eliminates from the shipped bundle. */}
         {__DEV__ && (
           <Link href="/connect" asChild>
-            <Pressable className="border-border items-center rounded-md border px-6 py-3">
+            <Pressable className="border-border items-center rounded-sm border px-6 py-3">
               <Text className="text-fg-1 text-body font-medium">
                 Use manual token (dev only)
               </Text>
@@ -139,7 +139,7 @@ function UnreachableHome({
       </Text>
       <Pressable
         onPress={onRetry}
-        className="bg-primary items-center rounded-md px-6 py-3"
+        className="bg-primary items-center rounded-sm px-6 py-3"
       >
         <Text className="text-primary-foreground text-body font-medium">
           Retry
@@ -180,7 +180,7 @@ function PairedHome({
         <StatTile label="Tabs" value={tabCount} />
       </View>
       <Link href="/switcher" asChild>
-        <Pressable className="bg-primary items-center rounded-md px-4 py-3">
+        <Pressable className="bg-primary items-center rounded-sm px-4 py-3">
           <Text className="text-primary-foreground text-body font-medium">
             Browse projects
           </Text>
@@ -188,7 +188,7 @@ function PairedHome({
       </Link>
       <Pressable
         onPress={disconnect}
-        className="border-border bg-surface-0 active:bg-pressed items-center rounded-md border px-4 py-3"
+        className="border-border bg-surface-0 active:bg-pressed items-center rounded-sm border px-4 py-3"
       >
         <Text className="text-fg-1 text-body font-medium">Disconnect</Text>
       </Pressable>
