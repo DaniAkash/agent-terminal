@@ -18,6 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
 import { cn } from '@/lib/utils'
 
 // White on the light theme's red and near-black on the dark theme's pink,
@@ -88,7 +89,13 @@ export function ConfirmDialog({
         )}
 
         {error && (
-          <p role="alert" className="text-destructive text-body mt-3 shrink-0">
+          <p
+            role="alert"
+            className={cn(
+              'text-destructive text-body mt-3 shrink-0',
+              SELECTABLE_TEXT,
+            )}
+          >
             {error}
           </p>
         )}

@@ -34,6 +34,7 @@ function FirstRun() {
       <img
         src={brandIcon}
         alt="Agent Terminal"
+        draggable={false}
         width={40}
         height={40}
         className="mb-4 size-10"

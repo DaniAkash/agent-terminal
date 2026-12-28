@@ -14,6 +14,7 @@ import { UpdateBanner } from '@/components/UpdateBanner/UpdateBanner'
 import { UpdateDialog } from '@/components/UpdateDialog/UpdateDialog'
 import { formatDropPayload } from '@/modules/dragDrop/dropPayload'
 import { Keys, Mod } from '@/modules/keymap/keys'
+import { selectAllOwner } from '@/modules/select-all/select-all.helpers'
 import { $activeSearch, openSearch } from '@/modules/stores/$activeSearch'
 import {
   $activeTabKey,
@@ -197,11 +198,16 @@ export function WorkspaceLayout() {
   // sidebar header and title strip buttons so every path stays in sync.
   useHotkeys(`${Mod.Meta}+${Keys.B}`, () => toggleSidebarVisible(), hotkeyOpts)
 
-  // ⌘A — select all in the active terminal
+  // ⌘A: select all in the terminal. A field keeps its own ⌘A, and chrome
+  // gets none, matching the select-all guard.
   useHotkeys(
     `${Mod.Meta}+${Keys.A}`,
     () => getActiveTerminalHandle()?.selectAll(),
-    hotkeyOpts,
+    {
+      ...hotkeyOpts,
+      ignoreEventWhen: (e) =>
+        selectAllOwner(e.target, document.activeElement) !== 'terminal',
+    },
   )
 
   // ⌘⇧T — reopen the last closed tab in its original project

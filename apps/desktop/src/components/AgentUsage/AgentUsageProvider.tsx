@@ -4,6 +4,8 @@ import { AgentGlyph } from '@/components/AgentGlyph'
 import { agentBrandVisual } from '@/components/agent.helpers'
 import { Hint } from '@/components/Hint'
 import { Button } from '@/components/ui/button'
+import { SELECTABLE_TEXT } from '@/lib/selectable'
+import { cn } from '@/lib/utils'
 import {
   capturedLabel,
   installationLabel,
@@ -53,7 +55,12 @@ export function AgentUsageProvider({ provider }: { provider: ProviderUsage }) {
         ))}
       </div>
       {provider.message && (
-        <p className="text-muted-foreground text-label mt-2 leading-relaxed">
+        <p
+          className={cn(
+            'text-muted-foreground text-label mt-2 leading-relaxed',
+            SELECTABLE_TEXT,
+          )}
+        >
           {provider.message}
         </p>
       )}
