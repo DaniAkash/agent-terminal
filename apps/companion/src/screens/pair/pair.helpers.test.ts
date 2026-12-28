@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test'
 import {
   buildPairingAttemptUrls,
   formatFingerprintForVisualCompare,
+  pairingRefusal,
   pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   parsePairingQr,
   shouldOfferPush,
@@ -224,5 +226,48 @@ describe('pairingUrlHost', () => {
 
   it('returns null for any other shape', () => {
     expect(pairingUrlHost('https://example.com/')).toBeNull()
+  })
+})
+
+describe('pairingRefusal', () => {
+  it('reads the code the desktop puts in its auth_fail reason', () => {
+    expect(pairingRefusal('pairing_declined: the request was declined')).toBe(
+      'declined',
+    )
+    expect(pairingRefusal('pairing_timeout: not approved in time')).toBe(
+      'timeout',
+    )
+    expect(pairingRefusal('pairing_canceled: window closed')).toBe('canceled')
+    expect(
+      pairingRefusal('pairing_contested: another device used the same code'),
+    ).toBe('contested')
+  })
+
+  it('is null for failures that are worth another endpoint', () => {
+    expect(pairingRefusal('pairing timeout at wss://x:1/stream')).toBeNull()
+    expect(
+      pairingRefusal('socket closed before pairing_complete: 1006'),
+    ).toBeNull()
+    expect(pairingRefusal('pairing_start timeout: not received')).toBeNull()
+  })
+})
+
+describe('parsePairingCodeFrame', () => {
+  it('reads the code the desktop sends while it asks its user', () => {
+    expect(
+      parsePairingCodeFrame(
+        JSON.stringify({ op: 'pairing_code', body: { code: '482 913' } }),
+      ),
+    ).toBe('482 913')
+  })
+
+  it('is null for other frames and malformed input', () => {
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'auth_ok', body: {} })),
+    ).toBeNull()
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'pairing_code', body: {} })),
+    ).toBeNull()
+    expect(parsePairingCodeFrame('not json')).toBeNull()
   })
 })

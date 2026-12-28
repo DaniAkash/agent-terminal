@@ -7,7 +7,7 @@ import { migrateDevicesV1ToV2 } from '@/modules/stores/$devices.migrate'
 import { loadLastSessions } from '@/modules/stores/$lastSession'
 import { $session } from '@/modules/stores/$session'
 import { decideDeviceAction } from './bootstrap.helpers'
-import { autoConnect, disconnect } from './client'
+import { disconnect, reconnectFresh } from './client'
 import { initLifecycleWiring, resetLifecycleWiring } from './lifecycle'
 import type { SessionStatusHint } from './lifecycle.helpers'
 
@@ -81,7 +81,9 @@ export async function initWssBootstrap(): Promise<void> {
     // A switch tears the old socket down first; see decideDeviceAction.
     if (action === 'switch') disconnect()
     drivenDeviceId = record.deviceId
-    void autoConnect(record)
+    // A new or switched pairing starts a fresh window: the unpair or switch
+    // that preceded it left an intentional disconnect and pass count behind.
+    void reconnectFresh(record)
   })
 
   // Server-side revoke recovery. When the desktop closes our
