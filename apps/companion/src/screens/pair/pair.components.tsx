@@ -185,7 +185,7 @@ function describeError(error: PairError): string {
     case 'connection-failed':
       return `Couldn't reach the desktop. ${error.reason}`
     case 'fingerprint-mismatch':
-      return 'Fingerprint did not match. Cancel and start pairing again from the desktop dialog.'
+      return "Fingerprint didn't match. Cancel and start pairing again from the desktop dialog."
     case 'pairing-token-expired':
       return 'The pairing window expired. Open the Companion dialog on the desktop again to get a fresh QR.'
     case 'timeout':
@@ -193,7 +193,7 @@ function describeError(error: PairError): string {
     case 'declined':
       return 'The pairing request was declined on the desktop.'
     case 'not-approved':
-      return 'The desktop did not approve the request. Open the Companion dialog on the desktop and try again.'
+      return "The desktop didn't approve the request. Open the Companion dialog on the desktop and try again."
     case 'contested':
       return 'Another device used the same code at the same moment, so neither was paired. Scan the new code on the desktop.'
     case 'unknown':

@@ -151,7 +151,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
           )}
         </View>
         <Button
-          label="Session"
+          label="New tab"
           icon="plus"
           variant="outline"
           size="small"

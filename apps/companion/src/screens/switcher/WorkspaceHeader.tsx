@@ -46,7 +46,7 @@ export function WorkspaceHeader({
       <Pressable
         onPress={onNewSession}
         accessibilityRole="button"
-        accessibilityLabel={`New session in ${group.projectName}`}
+        accessibilityLabel={`New tab in ${group.projectName}`}
         className="active:bg-pressed min-h-11 w-11 items-center justify-center self-stretch rounded-sm"
       >
         <Icon name="plus" size={14} />

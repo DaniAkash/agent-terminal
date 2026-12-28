@@ -85,7 +85,7 @@ export function RenameSheet({ target, onDismiss }: Props) {
   return (
     <SheetLayout
       visible={target !== null}
-      title={target?.kind === 'project' ? 'Rename Project' : 'Rename Tab'}
+      title={target?.kind === 'project' ? 'Rename project' : 'Rename tab'}
       onDismiss={onDismiss}
       onSubmit={handleSubmit(onSubmit)}
       submitLabel="Save"

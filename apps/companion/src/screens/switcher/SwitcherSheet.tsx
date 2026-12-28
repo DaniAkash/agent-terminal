@@ -50,8 +50,8 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
   const { showActionSheetWithOptions } = useActionSheet()
   const [showNewProject, setShowNewProject] = useState(false)
   // Presented here rather than by routing to the workspace editor, which
-  // holds a new-session button of its own: the header's plus says "New
-  // session in <workspace>", and the editor is a different screen needing
+  // holds a new-tab button of its own: the header's plus says "New tab
+  // in <project>", and the editor is a different screen needing
   // a second tap. A Modal, so it nests inside this form sheet, which a
   // second sheet route could not do on Android.
   const [newSessionIn, setNewSessionIn] = useState<string | null>(null)
@@ -199,7 +199,7 @@ function SwitcherItemRow({
   if (item.type === 'empty') {
     return (
       <Text className="text-fg-2 text-body px-3 py-6 text-center">
-        No sessions on this desktop yet.
+        No tabs on this desktop yet.
       </Text>
     )
   }

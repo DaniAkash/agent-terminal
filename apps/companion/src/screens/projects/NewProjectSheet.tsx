@@ -54,7 +54,7 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
   return (
     <SheetLayout
       visible={visible}
-      title="New Project"
+      title="New project"
       onDismiss={onDismiss}
       onSubmit={handleSubmit(onSubmit)}
       submitLabel="Create"

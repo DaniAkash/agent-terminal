@@ -129,7 +129,7 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
           numberOfLines={1}
           className={`text-mono-caption font-mono ${row.isActive ? 'text-fg-2' : 'text-fg-3'}`}
         >
-          {failed ? 'Could not be reached' : row.endpoint}
+          {failed ? "Couldn't be reached" : row.endpoint}
         </Text>
       </View>
       {busy && <ActivityIndicator size="small" colorClassName="accent-fg-3" />}

@@ -60,7 +60,7 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
   return (
     <SheetLayout
       visible={projectId !== null}
-      title="New Tab"
+      title="New tab"
       onDismiss={onDismiss}
       onSubmit={handleSubmit(onSubmit)}
       submitLabel="Create"

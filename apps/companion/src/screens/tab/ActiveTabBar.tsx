@@ -92,6 +92,6 @@ function accessibilityLabel(
 ): string {
   const state = connected ? visual.label : 'offline'
   const who = agent ? `${agent}, ` : ''
-  const danger = visual.showDanger ? ', all permissions enabled' : ''
+  const danger = visual.showDanger ? ', started with all permissions' : ''
   return `${label}, ${who}${state}${danger}, in ${projectName}. Opens the session list.`
 }
