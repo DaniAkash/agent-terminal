@@ -156,10 +156,27 @@ describe('a phone the desktop revoked', () => {
 
   test('a revoked or unknown token reads as revoked, any other refusal does not', () => {
     const refused = { status: 'auth_failed', stopped: false }
-    expect(noticeStatus({ ...refused, lastError: 'revoked' })).toBe('revoked')
-    expect(noticeStatus({ ...refused, lastError: 'bad token' })).toBe('revoked')
-    expect(noticeStatus({ ...refused, lastError: 'not paired' })).toBe(
+    expect(noticeStatus({ ...refused, lastError: 'revoked' }, false)).toBe(
+      'revoked',
+    )
+    expect(noticeStatus({ ...refused, lastError: 'bad token' }, false)).toBe(
+      'revoked',
+    )
+    expect(noticeStatus({ ...refused, lastError: 'not paired' }, false)).toBe(
       'auth_failed',
     )
+  })
+
+  test('reads as revoked once the session was already reset under it', () => {
+    const reset = { status: 'disconnected', stopped: false, lastError: null }
+    expect(noticeStatus(reset, true)).toBe('revoked')
+    expect(narrate(['connected', noticeStatus(reset, true)])).toEqual([
+      'access revoked on the desktop',
+    ])
+  })
+
+  test('another desktop connecting after a revoke is narrated as usual', () => {
+    const up = { status: 'connected', stopped: false, lastError: null }
+    expect(noticeStatus(up, true)).toBe('connected')
   })
 })

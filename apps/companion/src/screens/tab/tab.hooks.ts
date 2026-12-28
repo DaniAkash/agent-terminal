@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
+import { $revocation } from '@/modules/stores/$revocation'
 import { $session } from '@/modules/stores/$session'
 import { flushedWritesFor, sendBumpRecency } from '@/modules/wss/client'
 import {
@@ -95,7 +96,7 @@ export function useConnectionNotices(
     return $session.subscribe((session) => {
       const { state, notice } = nextNotice(
         noticeState.current,
-        noticeStatus(session),
+        noticeStatus(session, $revocation.get() !== null),
         flushedWritesFor(tabId),
       )
       noticeState.current = state

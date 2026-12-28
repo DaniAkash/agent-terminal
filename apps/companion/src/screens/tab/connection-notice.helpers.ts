@@ -123,12 +123,17 @@ export function nextNotice(
  * The status the narration keys off. A refusal that means the desktop
  * revoked this phone gets its own key, so it is not told as a plain
  * "refused".
+ *
+ * `revoked` is the revocation store, not the session: the bootstrap's
+ * session listener resets the session as soon as the refusal lands, and
+ * nanostores hands later listeners the value as it is by then.
  */
-export function noticeStatus(session: {
-  status: string
-  stopped: boolean
-  lastError: string | null
-}): string {
+export function noticeStatus(
+  session: { status: string; stopped: boolean; lastError: string | null },
+  revoked: boolean,
+): string {
+  if (session.status === 'connected') return 'connected'
+  if (revoked) return 'revoked'
   if (session.stopped) return 'stopped'
   if (session.status === 'auth_failed' && isRevokedAuthFail(session.lastError))
     return 'revoked'
