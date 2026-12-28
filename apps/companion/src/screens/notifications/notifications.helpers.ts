@@ -82,7 +82,7 @@ export function statusView(input: StatusInput): StatusView {
     return {
       kind: 'desktop-error',
       label: 'Failing',
-      detail: `Your desktop could not send: ${input.desktop.lastError}`,
+      detail: `Your desktop couldn't send: ${input.desktop.lastError}`,
       tone: 'bad',
       action: null,
     }

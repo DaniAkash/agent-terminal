@@ -6,29 +6,21 @@ import {
 import { darkPalette, lightPalette, type Palette } from './palette'
 
 /**
- * Compose a react-navigation Theme from a companion Palette. Maps our
- * design tokens onto react-navigation's six required color slots:
- *
- *   primary       -> accent    (active states, focused tint)
- *   background    -> background (screen backdrop under the header)
- *   card          -> card      (header + tab bar surface)
- *   text          -> foreground
- *   border        -> border    (hairline under the header, tab bar top edge)
- *   notification  -> destructive (badge tint on tab bar)
- *
- * Fonts inherit from react-navigation's defaults so system fonts +
- * weights keep working on both platforms.
+ * Compose a react-navigation Theme from the shared tokens, mapped onto its
+ * six colour slots the way the desktop uses the same roles: primary for
+ * the brand tint, the base surface behind screens and headers, fg-1 for
+ * text, the window border for hairlines, destructive for badges.
  */
 function toNavigationTheme(base: Theme, palette: Palette): Theme {
   return {
     ...base,
     colors: {
       ...base.colors,
-      primary: palette.accent,
-      background: palette.background,
-      card: palette.card,
-      text: palette.foreground,
-      border: palette.border,
+      primary: palette.primary,
+      background: palette.surface0,
+      card: palette.surface0,
+      text: palette.fg1,
+      border: palette.windowBorder,
       notification: palette.destructive,
     },
   }

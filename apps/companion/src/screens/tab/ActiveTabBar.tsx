@@ -12,6 +12,8 @@ interface ActiveTabBarProps {
   /** False while the socket is down, which outranks whatever the agent was
    *  last seen doing: a lit green dot over a dead connection is a lie. */
   connected: boolean
+  /** The status bar inset above the bar, which the bar paints and owns. */
+  insetTop: number
   onPress: () => void
 }
 
@@ -30,6 +32,7 @@ export function ActiveTabBar({
   projectName,
   visual,
   connected,
+  insetTop,
   onPress,
 }: ActiveTabBarProps) {
   const agent = agentName(visual)
@@ -45,19 +48,33 @@ export function ActiveTabBar({
         connected,
         agent,
       )}
-      className="border-border bg-muted active:bg-accent-soft flex-row items-center gap-2 border-b px-4 py-1.5"
+      // iOS keeps taps in the status bar strip for itself, so the 28pt row
+      // reaches the 44pt minimum through slack below it instead.
+      hitSlop={{ bottom: 16 }}
+      style={{ paddingTop: insetTop }}
+      className="border-border bg-surface-1 active:bg-pressed border-b"
     >
-      <View className="h-4 w-4 items-center justify-center">
-        <SessionGlyph visual={visual} size={14} connected={connected} />
+      <View className="h-7 flex-row items-center gap-2 px-4">
+        <View className="h-4 w-4 items-center justify-center">
+          <SessionGlyph visual={visual} size={14} connected={connected} />
+        </View>
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+          className="text-fg-1 text-mono-label font-mono font-medium"
+        >
+          {label}
+        </Text>
+        <Text
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.3}
+          className="text-fg-3 text-caption flex-1"
+        >
+          {projectName}
+        </Text>
+        {visual.showDanger && <DangerBadge />}
+        <Icon name="chevron-up" size={12} tone="fg3" />
       </View>
-      <Text numberOfLines={1} className="text-foreground text-xs font-medium">
-        {label}
-      </Text>
-      <Text numberOfLines={1} className="text-muted-foreground flex-1 text-xs">
-        {projectName}
-      </Text>
-      {visual.showDanger && <DangerBadge />}
-      <Icon name="chevron-up" size={13} />
     </Pressable>
   )
 }
@@ -75,6 +92,6 @@ function accessibilityLabel(
 ): string {
   const state = connected ? visual.label : 'offline'
   const who = agent ? `${agent}, ` : ''
-  const danger = visual.showDanger ? ', all permissions enabled' : ''
+  const danger = visual.showDanger ? ', started with all permissions' : ''
   return `${label}, ${who}${state}${danger}, in ${projectName}. Opens the session list.`
 }

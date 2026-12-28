@@ -7,6 +7,8 @@ import {
   Text,
   View,
 } from 'react-native'
+import { Button } from '@/components/ui/Button'
+import { useElevation } from '@/modules/theme/elevation.hooks'
 
 interface SheetLayoutProps {
   visible: boolean
@@ -18,9 +20,9 @@ interface SheetLayoutProps {
   children: ReactNode
 }
 
-// Shared Modal + backdrop + rounded-top card layout for New Project /
-// New Tab / Rename sheets. Extracted so bumping the sheet chrome
-// (rounding, header spacing, backdrop color) is a one-file change.
+// Shared Modal + backdrop + raised card for the New project, New tab and
+// Rename sheets, laid out like the desktop's dialog frame: title, fields,
+// then a footer under a hairline with Cancel before the action.
 export function SheetLayout({
   visible,
   title,
@@ -30,6 +32,7 @@ export function SheetLayout({
   isSubmitting,
   children,
 }: SheetLayoutProps) {
+  const elevation = useElevation('dialog')
   return (
     <Modal
       visible={visible}
@@ -46,28 +49,26 @@ export function SheetLayout({
         className="flex-1 justify-end"
       >
         <Pressable className="flex-1 bg-black/40" onPress={onDismiss} />
-        <View className="bg-background rounded-t-2xl p-6">
-          <Text className="text-foreground mb-4 text-lg font-semibold">
+        <View
+          className="bg-surface-raised rounded-t-lg px-4 pt-5 pb-4"
+          style={elevation}
+        >
+          <Text className="text-fg-1 text-title mb-4 font-semibold">
             {title}
           </Text>
           {children}
-          <View className="mt-6 flex-row justify-end gap-3">
-            <Pressable
+          <View className="border-border mt-5 flex-row justify-end gap-2 border-t pt-3">
+            <Button
+              label="Cancel"
+              variant="ghost"
               onPress={onDismiss}
-              className="rounded-md px-4 py-2"
-              disabled={isSubmitting}
-            >
-              <Text className="text-muted-foreground">Cancel</Text>
-            </Pressable>
-            <Pressable
+              disabled={isSubmitting === true}
+            />
+            <Button
+              label={submitLabel}
               onPress={onSubmit}
-              disabled={isSubmitting}
-              className="bg-primary rounded-md px-4 py-2"
-            >
-              <Text className="text-primary-foreground font-medium">
-                {submitLabel}
-              </Text>
-            </Pressable>
+              disabled={isSubmitting === true}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>

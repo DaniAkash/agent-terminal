@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Role and status values, generated from packages/core-ui/src/tokens. */
+@import "./tokens.generated.css";
 
 /* `dark:` follows the app's theme choice, not the OS setting. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -185,49 +187,16 @@
 :root {
   color-scheme: light;
 
-  /* Roles. Everything below the roles derives from them. */
-  --surface-0: #ffffff;
-  --surface-1: #fafafa;
-  --surface-raised: var(--surface-0);
-  --fg-1: rgba(20, 22, 25, 0.9);
-  --fg-2: rgba(20, 22, 25, 0.68);
-  --fg-3: rgba(20, 22, 25, 0.6);
-  --fg-disabled: rgba(20, 22, 25, 0.38);
-  --hover: rgba(20, 22, 25, 0.04);
-  --selected: rgba(20, 22, 25, 0.075);
-  --pressed: rgba(20, 22, 25, 0.1);
-  --primary: oklch(0.5 0.16 228);
-  --primary-foreground: #ffffff;
-  --primary-soft: oklch(0.5 0.16 228 / 0.1);
-  --destructive: #c23648;
-  --elevation-popover:
-    0 0 0 1px var(--window-border), 0 8px 24px rgba(20, 22, 25, 0.12);
-  --elevation-dialog:
-    var(--elevation-popover), 0 24px 60px rgba(20, 22, 25, 0.18);
-
-  /* Status: graphic values match STATE_COLORS in packages/core-ui; the
-     -text variants are darker so status colour used as text clears AA.
-     Running is dark enough to be its own text, and dark enough to sit
-     well apart from idle and error by lightness alone. */
-  --status-running: #156137;
-  --status-running-text: var(--status-running);
+  /* Roles, status colours and elevation come from tokens.generated.css.
+     Everything below derives from them. */
   --status-done: var(--status-running);
   --status-done-text: var(--status-running-text);
-  --status-awaiting: #b26a00;
-  --status-awaiting-text: #965800;
-  --status-error: #c23648;
-  --status-error-text: #b8323f;
-  /* A step lighter than running at about 3.2:1, so idle reads as quieter
-     by lightness and not by hue alone. An explicit value, because the
-     minifier collapses a currentColor mix to plain currentColor. */
-  --status-idle: rgba(20, 22, 25, 0.48);
   --status-warning: var(--status-awaiting);
   --status-warning-text: var(--status-awaiting-text);
 
   /* Window */
   --background: var(--surface-0);
   --foreground: var(--fg-1);
-  --window-border: rgba(0, 0, 0, 0.08);
 
   /* Sidebar */
   --sidebar-background: var(--surface-1);
@@ -238,8 +207,6 @@
   --sidebar-active: var(--selected);
   --sidebar-section-label: var(--fg-3);
 
-  /* Inputs */
-  --input-border: rgba(0, 0, 0, 0.08);
   /* Sidebar width. Default only: $sidebarWidth overwrites this on the
      document root once hydrated, so the sidebar still paints at a sane
      width during first paint. Single source of truth. */
@@ -296,42 +263,8 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Roles */
-  --surface-0: #0e0f10;
-  --surface-1: #141517;
-  --surface-raised: #1b1c1f;
-  --fg-1: rgba(230, 232, 235, 0.92);
-  --fg-2: rgba(230, 232, 235, 0.66);
-  --fg-3: rgba(230, 232, 235, 0.52);
-  --fg-disabled: rgba(230, 232, 235, 0.34);
-  --hover: rgba(230, 232, 235, 0.05);
-  --selected: rgba(230, 232, 235, 0.09);
-  --pressed: rgba(230, 232, 235, 0.12);
-  --primary: oklch(0.68 0.15 225);
-  --primary-foreground: #000000;
-  --primary-soft: oklch(0.68 0.15 225 / 0.14);
-  --destructive: #f7768e;
-  --elevation-popover:
-    0 0 0 1px var(--window-border), 0 12px 32px rgba(0, 0, 0, 0.5);
-  --elevation-dialog: var(--elevation-popover), 0 24px 60px rgba(0, 0, 0, 0.55);
-
-  /* Status */
-  --status-running: #9ece6a;
-  --status-running-text: #9ece6a;
-  --status-awaiting: #e0af68;
-  --status-awaiting-text: #e0af68;
-  --status-error: #f7768e;
-  --status-error-text: #f7768e;
-  --status-idle: rgba(230, 232, 235, 0.39);
-
-  /* Window */
-  --window-border: rgba(255, 255, 255, 0.08);
-
   /* Sidebar */
   --sidebar-border: rgba(255, 255, 255, 0.06);
-
-  /* Inputs */
-  --input-border: rgba(255, 255, 255, 0.08);
 
   /* Terminal */
   --terminal-dim: rgba(230, 232, 235, 0.5);
@@ -355,28 +288,13 @@
 /* ─── Fallback for IIFE failure ────────────────────────────────────────────
    The inline IIFE in index.html always sets data-theme on cold load, but
    its try/catch swallows errors (broken localStorage / sandboxed runtime).
-   If that ever happens, dark-OS users would see the light defaults. This
-   media query only fires when data-theme is absent and the OS prefers
-   dark — explicit user choice via the toggle still wins because the
-   :root[data-theme="dark"] selector above has higher specificity. */
+   If that ever happens and the OS prefers dark, tokens.generated.css
+   applies the full dark role set; this block only flips color-scheme. An
+   explicit choice via the toggle still wins, because data-theme is then
+   present. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --surface-0: #0e0f10;
-    --surface-1: #141517;
-    --surface-raised: #1b1c1f;
-    --fg-1: rgba(230, 232, 235, 0.92);
-    --fg-2: rgba(230, 232, 235, 0.66);
-    --fg-3: rgba(230, 232, 235, 0.52);
-    --hover: rgba(230, 232, 235, 0.05);
-    --selected: rgba(230, 232, 235, 0.09);
-    --pressed: rgba(230, 232, 235, 0.12);
-    --status-idle: rgba(230, 232, 235, 0.39);
-    --window-border: rgba(255, 255, 255, 0.08);
-    --elevation-popover:
-      0 0 0 1px var(--window-border), 0 12px 32px rgba(0, 0, 0, 0.5);
-    --elevation-dialog:
-      var(--elevation-popover), 0 24px 60px rgba(0, 0, 0, 0.55);
   }
 }
 

@@ -1,6 +1,9 @@
-import { Link } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
+import { BrandMark } from '@/components/ui/BrandMark'
+import { Button } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
 import { useHomeData } from './home.data'
 
 /**
@@ -34,39 +37,39 @@ export function HomeScreen() {
   }
 }
 
+// The desktop's first-run pattern: one left-aligned block, centred on the
+// screen, holding the mark, a title, one line and the one action.
 function UnpairedHome() {
+  const router = useRouter()
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-6 p-6">
-      <View className="items-center gap-2">
-        <Text className="text-foreground text-2xl font-semibold">
+    <View className="bg-surface-0 flex-1 items-center justify-center p-6">
+      <View className="w-full max-w-88 items-start">
+        <BrandMark size={40} />
+        <Text className="text-fg-1 text-title mt-4 font-semibold">
           Agent Terminal
         </Text>
-        <Text className="text-muted-foreground text-center text-sm">
+        <Text className="text-fg-2 text-body mt-1">
           Pair with a desktop to view and drive its tabs from here.
         </Text>
-      </View>
-      <View className="w-full gap-3">
-        <Link href="/pair" asChild>
-          <Pressable className="bg-accent items-center rounded-md px-6 py-3">
-            <Text className="text-accent-foreground text-base font-semibold">
-              Scan QR to pair
-            </Text>
-          </Pressable>
-        </Link>
-        {/* Manual token flow is a dev-only escape hatch for simulator
-            runs where the camera + QR path is impractical. `__DEV__`
-            is Metro's build-time constant: true in dev bundles,
-            statically false in production so the branch dead-code-
-            eliminates from the shipped bundle. */}
-        {__DEV__ && (
-          <Link href="/connect" asChild>
-            <Pressable className="border-border items-center rounded-md border px-6 py-3">
-              <Text className="text-foreground text-base">
-                Use manual token (dev only)
-              </Text>
-            </Pressable>
-          </Link>
-        )}
+        <View className="mt-4 w-full gap-2">
+          <Button
+            label="Scan QR to pair"
+            icon="qr-code"
+            onPress={() => router.push('/pair')}
+          />
+          {/* Manual token flow is a dev-only escape hatch for simulator
+              runs where the camera + QR path is impractical. `__DEV__`
+              is Metro's build-time constant: true in dev bundles,
+              statically false in production so the branch dead-code-
+              eliminates from the shipped bundle. */}
+          {__DEV__ && (
+            <Button
+              label="Use manual token (dev only)"
+              variant="ghost"
+              onPress={() => router.push('/connect')}
+            />
+          )}
+        </View>
       </View>
     </View>
   )
@@ -81,20 +84,16 @@ function ConnectingHome({
 }) {
   const stuck = useStuckTimer(STUCK_CONNECTING_MS)
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
-      <ActivityIndicator size="large" />
-      <Text className="text-foreground text-center text-lg font-semibold">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      <ActivityIndicator size="large" colorClassName="accent-fg-3" />
+      <Text className="text-fg-1 text-title text-center font-semibold">
         Connecting to {hint ?? 'desktop'}…
       </Text>
-      <Text className="text-muted-foreground text-center text-sm">
+      <Text className="text-fg-2 text-body text-center">
         Looking for the desktop on your local network.
       </Text>
       {stuck && (
-        <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-          <Text className="text-muted-foreground text-center text-sm underline">
-            Stuck? Unpair
-          </Text>
-        </Pressable>
+        <Button label="Stuck? Unpair" variant="ghost" onPress={onUnpair} />
       )}
     </View>
   )
@@ -129,27 +128,27 @@ function UnreachableHome({
   onUnpair: () => void
 }) {
   return (
-    <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
-      <Text className="text-destructive text-center text-lg font-semibold">
-        Can't reach {hint ?? 'desktop'}
-      </Text>
-      <Text className="text-muted-foreground text-center text-sm">
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      {/* The failure colour goes on the icon, not the words, as on the
+          desktop: a red sentence reads as an alarm rather than a state. */}
+      <View className="flex-row items-center gap-2">
+        <Icon name="circle-x" size={16} tone="error" />
+        <Text className="text-fg-1 text-title font-semibold">
+          Can't reach {hint ?? 'desktop'}
+        </Text>
+      </View>
+      <Text className="text-fg-2 text-body text-center">
         {lastError ??
           'Check that the desktop app is running and both devices are on the same Wi-Fi.'}
       </Text>
-      <Pressable
-        onPress={onRetry}
-        className="bg-accent items-center rounded-md px-6 py-3"
-      >
-        <Text className="text-accent-foreground text-base font-semibold">
-          Retry
-        </Text>
-      </Pressable>
-      <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-        <Text className="text-muted-foreground text-center text-sm underline">
-          Unpair from desktop
-        </Text>
-      </Pressable>
+      <View className="mt-2 w-full max-w-88 gap-2">
+        <Button label="Retry" onPress={onRetry} />
+        <Button
+          label="Unpair from desktop"
+          variant="ghost"
+          onPress={onUnpair}
+        />
+      </View>
     </View>
   )
 }
@@ -162,18 +161,17 @@ function PairedHome({
   tabCount,
   disconnect,
 }: PairedHomeProps) {
+  const router = useRouter()
   return (
-    <View className="bg-background flex-1 gap-6 p-6">
+    <View className="bg-surface-0 flex-1 gap-6 p-6">
       <View className="gap-1">
-        <Text className="text-muted-foreground text-xs tracking-wide uppercase">
-          Connected to
-        </Text>
+        <Text className="text-fg-3 text-caption">Connected to</Text>
         {/* The desktop's name, not this phone's. `session.deviceName` is
             the name the phone sent at pairing so the desktop could mint a
             token, which makes it the wrong end of the connection to show
             here. The connecting and unreachable states above already use
             `hint`; this is the one that did not. */}
-        <Text className="text-foreground text-2xl font-semibold">
+        <Text className="text-fg-1 text-display font-semibold">
           {hint ?? 'your desktop'}
         </Text>
       </View>
@@ -181,28 +179,24 @@ function PairedHome({
         <StatTile label="Projects" value={projectCount} />
         <StatTile label="Tabs" value={tabCount} />
       </View>
-      <Link href="/switcher" asChild>
-        <Pressable className="bg-accent items-center rounded-md px-4 py-3">
-          <Text className="text-accent-foreground text-base font-semibold">
-            Browse projects
-          </Text>
-        </Pressable>
-      </Link>
-      <Pressable
-        onPress={disconnect}
-        className="border-border bg-muted items-center rounded-md border px-4 py-3"
-      >
-        <Text className="text-foreground text-base">Disconnect</Text>
-      </Pressable>
+      <View className="gap-2">
+        <Button
+          label="Browse projects"
+          onPress={() => router.push('/switcher')}
+        />
+        <Button label="Disconnect" variant="outline" onPress={disconnect} />
+      </View>
     </View>
   )
 }
 
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <View className="border-border bg-card flex-1 rounded-md border p-4">
-      <Text className="text-muted-foreground text-xs uppercase">{label}</Text>
-      <Text className="text-foreground text-3xl font-semibold">{value}</Text>
+    <View className="border-border bg-surface-0 flex-1 rounded-md border p-4">
+      <Text className="text-fg-3 text-caption">{label}</Text>
+      <Text className="text-fg-1 text-display font-semibold tabular-nums">
+        {value}
+      </Text>
     </View>
   )
 }

@@ -1,0 +1,61 @@
+/* biome-ignore-all lint/suspicious/noDuplicateCustomProperties: the light
+ * and dark variants redefine the same names; uniwind applies one. */
+/* Generated from packages/core-ui/src/tokens by
+   packages/core-ui/scripts/generate-token-css.ts. Do not edit by hand:
+   change the token module and run `bun run tokens:generate`. */
+
+@layer theme {
+  :root {
+    @variant light {
+      --surface-0: #ffffff;
+      --surface-1: #fafafa;
+      --surface-raised: #ffffff;
+      --fg-1: rgba(20, 22, 25, 0.9);
+      --fg-2: rgba(20, 22, 25, 0.68);
+      --fg-3: rgba(20, 22, 25, 0.6);
+      --fg-disabled: rgba(20, 22, 25, 0.38);
+      --hover: rgba(20, 22, 25, 0.04);
+      --selected: rgba(20, 22, 25, 0.075);
+      --pressed: rgba(20, 22, 25, 0.1);
+      --primary: #0070aa;
+      --primary-foreground: #ffffff;
+      --primary-soft: rgba(0, 112, 170, 0.1);
+      --destructive: #c23648;
+      --window-border: rgba(0, 0, 0, 0.08);
+      --input-border: rgba(0, 0, 0, 0.08);
+      --status-running: #156137;
+      --status-running-text: #156137;
+      --status-awaiting: #b26a00;
+      --status-awaiting-text: #965800;
+      --status-error: #c23648;
+      --status-error-text: #b8323f;
+      --status-idle: rgba(20, 22, 25, 0.48);
+    }
+
+    @variant dark {
+      --surface-0: #0e0f10;
+      --surface-1: #141517;
+      --surface-raised: #1b1c1f;
+      --fg-1: rgba(230, 232, 235, 0.92);
+      --fg-2: rgba(230, 232, 235, 0.66);
+      --fg-3: rgba(230, 232, 235, 0.52);
+      --fg-disabled: rgba(230, 232, 235, 0.34);
+      --hover: rgba(230, 232, 235, 0.05);
+      --selected: rgba(230, 232, 235, 0.09);
+      --pressed: rgba(230, 232, 235, 0.12);
+      --primary: #00aadd;
+      --primary-foreground: #000000;
+      --primary-soft: rgba(0, 170, 221, 0.14);
+      --destructive: #f7768e;
+      --window-border: rgba(255, 255, 255, 0.08);
+      --input-border: rgba(255, 255, 255, 0.08);
+      --status-running: #9ece6a;
+      --status-running-text: #9ece6a;
+      --status-awaiting: #e0af68;
+      --status-awaiting-text: #e0af68;
+      --status-error: #f7768e;
+      --status-error-text: #f7768e;
+      --status-idle: rgba(230, 232, 235, 0.39);
+    }
+  }
+}

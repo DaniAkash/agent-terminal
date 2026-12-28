@@ -1,3 +1,4 @@
+import { STATUS } from '../tokens/tokens.status'
 import type { AgentBrand } from './agent.types'
 
 /**
@@ -113,24 +114,19 @@ export const AGENT_BRANDS: Record<string, AgentBrand> = {
 }
 
 /**
- * Colours for the state badges, by intent rather than by hex.
- *
- * The two apps already agreed on most of these by accident: the
- * desktop's `--running-dot` and the companion's `--success` hold the
- * same two values, and both call the awaiting amber `#e0af68`. Naming
- * the intents here turns that coincidence into something a change has to
- * go through.
+ * Colours for the state badges, by intent rather than by hex. Derived from
+ * the shared status tokens, so a badge and a status dot can never disagree.
  */
 export const STATE_COLORS = {
   light: {
-    running: '#156137',
-    awaiting: '#b26a00',
-    error: '#c23648',
+    running: STATUS.light.running,
+    awaiting: STATUS.light.awaiting,
+    error: STATUS.light.error,
   },
   dark: {
-    running: '#9ece6a',
-    awaiting: '#e0af68',
-    error: '#f7768e',
+    running: STATUS.dark.running,
+    awaiting: STATUS.dark.awaiting,
+    error: STATUS.dark.error,
   },
 } as const
 

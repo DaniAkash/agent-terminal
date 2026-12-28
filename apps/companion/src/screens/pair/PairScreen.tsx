@@ -94,7 +94,7 @@ export function PairScreen() {
   }
 
   return (
-    <View className="bg-background flex-1">
+    <View className="bg-surface-0 flex-1">
       {stage.kind === 'scanning' && (
         <ScanStage
           hasPermission={permission?.granted ?? false}
