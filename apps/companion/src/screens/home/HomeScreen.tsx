@@ -1,6 +1,8 @@
-import { Link } from 'expo-router'
+import { Link, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Button } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
 import { useHomeData } from './home.data'
 
 /**
@@ -81,8 +83,8 @@ function ConnectingHome({
 }) {
   const stuck = useStuckTimer(STUCK_CONNECTING_MS)
   return (
-    <View className="bg-surface-0 flex-1 items-center justify-center gap-4 p-6">
-      <ActivityIndicator size="large" />
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      <ActivityIndicator size="large" colorClassName="accent-fg-3" />
       <Text className="text-fg-1 text-title text-center font-semibold">
         Connecting to {hint ?? 'desktop'}…
       </Text>
@@ -90,11 +92,7 @@ function ConnectingHome({
         Looking for the desktop on your local network.
       </Text>
       {stuck && (
-        <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-          <Text className="text-fg-2 text-body text-center underline">
-            Stuck? Unpair
-          </Text>
-        </Pressable>
+        <Button label="Stuck? Unpair" variant="ghost" onPress={onUnpair} />
       )}
     </View>
   )
@@ -129,27 +127,27 @@ function UnreachableHome({
   onUnpair: () => void
 }) {
   return (
-    <View className="bg-surface-0 flex-1 items-center justify-center gap-4 p-6">
-      <Text className="text-status-error-text text-title text-center font-semibold">
-        Can't reach {hint ?? 'desktop'}
-      </Text>
+    <View className="bg-surface-0 flex-1 items-center justify-center gap-3 p-6">
+      {/* The failure colour goes on the icon, not the words, as on the
+          desktop: a red sentence reads as an alarm rather than a state. */}
+      <View className="flex-row items-center gap-2">
+        <Icon name="circle-x" size={16} tone="error" />
+        <Text className="text-fg-1 text-title font-semibold">
+          Can't reach {hint ?? 'desktop'}
+        </Text>
+      </View>
       <Text className="text-fg-2 text-body text-center">
         {lastError ??
           'Check that the desktop app is running and both devices are on the same Wi-Fi.'}
       </Text>
-      <Pressable
-        onPress={onRetry}
-        className="bg-primary items-center rounded-sm px-6 py-3"
-      >
-        <Text className="text-primary-foreground text-body font-medium">
-          Retry
-        </Text>
-      </Pressable>
-      <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-        <Text className="text-fg-2 text-body text-center underline">
-          Unpair from desktop
-        </Text>
-      </Pressable>
+      <View className="mt-2 w-full max-w-88 gap-2">
+        <Button label="Retry" onPress={onRetry} />
+        <Button
+          label="Unpair from desktop"
+          variant="ghost"
+          onPress={onUnpair}
+        />
+      </View>
     </View>
   )
 }
@@ -162,6 +160,7 @@ function PairedHome({
   tabCount,
   disconnect,
 }: PairedHomeProps) {
+  const router = useRouter()
   return (
     <View className="bg-surface-0 flex-1 gap-6 p-6">
       <View className="gap-1">
@@ -179,19 +178,13 @@ function PairedHome({
         <StatTile label="Projects" value={projectCount} />
         <StatTile label="Tabs" value={tabCount} />
       </View>
-      <Link href="/switcher" asChild>
-        <Pressable className="bg-primary items-center rounded-sm px-4 py-3">
-          <Text className="text-primary-foreground text-body font-medium">
-            Browse projects
-          </Text>
-        </Pressable>
-      </Link>
-      <Pressable
-        onPress={disconnect}
-        className="border-border bg-surface-0 active:bg-pressed items-center rounded-sm border px-4 py-3"
-      >
-        <Text className="text-fg-1 text-body font-medium">Disconnect</Text>
-      </Pressable>
+      <View className="gap-2">
+        <Button
+          label="Browse projects"
+          onPress={() => router.push('/switcher')}
+        />
+        <Button label="Disconnect" variant="outline" onPress={disconnect} />
+      </View>
     </View>
   )
 }

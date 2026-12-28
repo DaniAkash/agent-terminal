@@ -7,6 +7,7 @@ import Bell from 'lucide-react-native/icons/bell'
 import ChevronDown from 'lucide-react-native/icons/chevron-down'
 import ChevronRight from 'lucide-react-native/icons/chevron-right'
 import ChevronUp from 'lucide-react-native/icons/chevron-up'
+import CircleX from 'lucide-react-native/icons/circle-x'
 import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical'
 import GripVertical from 'lucide-react-native/icons/grip-vertical'
 import Plus from 'lucide-react-native/icons/plus'
@@ -27,6 +28,7 @@ const ICONS = {
   'chevron-down': ChevronDown,
   'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
+  'circle-x': CircleX,
   'ellipsis-vertical': EllipsisVertical,
   'grip-vertical': GripVertical,
   plus: Plus,

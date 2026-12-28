@@ -1,5 +1,7 @@
 import { CameraView } from 'expo-camera'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Button } from '@/components/ui/Button'
+import { Icon } from '@/components/ui/Icon'
 import { formatFingerprintForVisualCompare } from './pair.helpers'
 import type { PairError, PairingQrPayload } from './pair.types'
 
@@ -73,20 +75,8 @@ export function ConfirmStage({
         </Text>
       </View>
       <View className="gap-3">
-        <Pressable
-          onPress={onConfirm}
-          className="bg-primary items-center rounded-sm px-4 py-3"
-        >
-          <Text className="text-primary-foreground text-body font-medium">
-            Fingerprints match, confirm
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={onCancel}
-          className="border-border items-center rounded-sm border px-4 py-3"
-        >
-          <Text className="text-fg-1 text-body font-medium">Scan again</Text>
-        </Pressable>
+        <Button label="Fingerprints match, confirm" onPress={onConfirm} />
+        <Button label="Scan again" variant="outline" onPress={onCancel} />
       </View>
     </View>
   )
@@ -137,30 +127,23 @@ export function ErrorStage({
 }) {
   return (
     <View className="flex-1 justify-center gap-4 p-6">
-      <Text className="text-status-error-text text-title text-center font-semibold">
-        Pairing failed
-      </Text>
-      <Text className="text-fg-1 text-body text-center">
+      <View className="flex-row items-center justify-center gap-2">
+        <Icon name="circle-x" size={16} tone="error" />
+        <Text className="text-fg-1 text-title font-semibold">
+          Pairing failed
+        </Text>
+      </View>
+      <Text className="text-fg-2 text-body text-center">
         {describeError(error)}
       </Text>
       <View className="gap-2">
-        <Pressable
-          onPress={onRetry}
-          className="bg-primary items-center rounded-sm px-4 py-3"
-        >
-          <Text className="text-primary-foreground text-body font-medium">
-            Scan again
-          </Text>
-        </Pressable>
+        <Button label="Scan again" onPress={onRetry} />
         {onOpenManualConnect !== undefined && (
-          <Pressable
+          <Button
+            label="Use manual token (dev only)"
+            variant="outline"
             onPress={onOpenManualConnect}
-            className="border-border items-center rounded-sm border px-4 py-3"
-          >
-            <Text className="text-fg-1 text-body font-medium">
-              Use manual token (dev only)
-            </Text>
-          </Pressable>
+          />
         )}
       </View>
     </View>
@@ -183,15 +166,11 @@ export function PermissionBlockedStage({
           stage, which you can only reach by scanning something. Dev
           builds only, like the other entry point. */}
       {onOpenManualConnect !== undefined && (
-        <Pressable
+        <Button
+          label="Use manual token (dev only)"
+          variant="outline"
           onPress={onOpenManualConnect}
-          accessibilityRole="button"
-          className="border-border items-center rounded-sm border px-4 py-3"
-        >
-          <Text className="text-fg-1 text-body font-medium">
-            Use manual token (dev only)
-          </Text>
-        </Pressable>
+        />
       )}
     </View>
   )
@@ -236,7 +215,7 @@ interface NotifyStageProps {
  */
 export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 px-8">
+    <View className="flex-1 justify-center gap-3 px-8">
       <Text className="text-fg-1 text-title text-center font-semibold">
         Know when an agent needs you
       </Text>
@@ -245,22 +224,8 @@ export function NotifyStage({ onEnable, onSkip }: NotifyStageProps) {
         Mac. Notification text is delivered through Expo and your platform's
         push service. Terminal output never leaves your network.
       </Text>
-      <Pressable
-        onPress={onEnable}
-        accessibilityRole="button"
-        className="bg-primary mt-2 w-full items-center rounded-sm px-4 py-3 active:opacity-85"
-      >
-        <Text className="text-primary-foreground text-body font-medium">
-          Turn on notifications
-        </Text>
-      </Pressable>
-      <Pressable
-        onPress={onSkip}
-        accessibilityRole="button"
-        className="border-border active:bg-pressed w-full items-center rounded-sm border px-4 py-3"
-      >
-        <Text className="text-fg-2 text-body">Not now</Text>
-      </Pressable>
+      <Button label="Turn on notifications" onPress={onEnable} />
+      <Button label="Not now" variant="ghost" onPress={onSkip} />
     </View>
   )
 }
