@@ -70,6 +70,9 @@ export class PinnedWebSocket {
       })
   }
 
+  // The pairing handshake calls this through a Pick of this class, which
+  // fallow's class-member tracking does not follow.
+  // fallow-ignore-next-line unused-class-member
   send(text: string): void {
     if (!this.id || this.readyState === PinnedWebSocket.CONNECTING) {
       this.pendingSends.push(text)
