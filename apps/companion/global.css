@@ -53,6 +53,10 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
+
+  /* One family name: React Native cannot resolve a font stack. The faces
+     are bundled by the expo-font plugin in app.config.ts. */
+  --font-mono: 'JetBrains Mono';
 }
 
 /*
