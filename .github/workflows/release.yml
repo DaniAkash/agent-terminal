@@ -178,7 +178,7 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     needs: [changelog]
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       # apps/desktop/.cargo/config.toml moves intermediates to a
@@ -190,9 +190,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - aarch64-apple-darwin
-          - x86_64-apple-darwin
+        # Both arches build on the Intel image because GitHub's arm64 macOS
+        # hosted runners (macos-15) are short on capacity and jobs targeting
+        # them are not being assigned. aarch64 cross-compiles there: the
+        # toolchain step installs the target, and Tauri names every bundle
+        # after --target rather than the host, so asset names are unchanged.
+        # To revert, set runner back to macos-15 on both entries.
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
 
     steps:
       - name: Checkout
