@@ -6,6 +6,7 @@ import DraggableFlatList, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { $session } from '@/modules/stores/$session'
 import {
@@ -41,9 +42,12 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
 
   if (!project) {
     return (
-      <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-sm">
-          This workspace is no longer on the desktop.
+      <View className="flex-1 gap-0.5 px-4 pt-4">
+        <Text className="text-fg-1 text-body">
+          This project is no longer on the desktop
+        </Text>
+        <Text className="text-fg-3 text-caption">
+          It was deleted there. Its tabs went with it.
         </Text>
       </View>
     )
@@ -136,37 +140,38 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <View className="flex-1">
           <Text
             numberOfLines={1}
-            className="text-foreground text-base font-semibold"
+            className="text-fg-1 text-title font-semibold"
           >
             {project.name}
           </Text>
           {project.path && (
-            <Text numberOfLines={1} className="text-muted-foreground text-xs">
+            <Text
+              numberOfLines={1}
+              className="text-fg-3 text-mono-caption font-mono"
+            >
               {project.path}
             </Text>
           )}
         </View>
-        <Pressable
+        <Button
+          label="New tab"
+          icon="plus"
+          variant="outline"
+          size="small"
           onPress={() => setShowNewTab(true)}
-          accessibilityRole="button"
-          className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
-        >
-          <View className="flex-row items-center gap-1">
-            <Icon name="plus" size={12} tone="foreground" />
-            <Text className="text-foreground text-xs">Session</Text>
-          </View>
-        </Pressable>
+        />
         <Pressable
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
           accessibilityLabel="Project options"
-          className="border-border active:bg-accent-soft rounded-md border px-2 py-1"
+          hitSlop={6}
+          className="border-border bg-surface-0 active:bg-pressed h-8 w-8 items-center justify-center rounded-sm border"
         >
-          <Icon name="ellipsis-vertical" size={14} tone="foreground" />
+          <Icon name="ellipsis-vertical" size={14} />
         </Pressable>
       </View>
 
-      <Text className="text-muted-foreground px-4 pb-2 text-xs">
+      <Text className="text-fg-3 text-caption px-4 pb-2">
         Drag the handle to reorder. Long press a session for more.
       </Text>
 
@@ -206,7 +211,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
   // trying to rearrange, and it left the handle as decoration.
   return (
     <View
-      className={`border-border bg-card mb-1 flex-row items-center rounded-md border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
+      className={`border-border bg-surface-0 mb-1 flex-row items-center rounded-sm border ${sleeping ? 'opacity-60' : ''} ${isActive ? 'opacity-80' : ''}`}
     >
       <Pressable
         onLongPress={drag}
@@ -215,9 +220,9 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         accessibilityRole="button"
         accessibilityLabel={`Reorder ${sessionLabel(item)}`}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-        className="px-3 py-3"
+        className="min-h-11 justify-center px-3"
       >
-        <Text className="text-muted-foreground text-xs">⠿</Text>
+        <Icon name="grip-vertical" size={14} tone="fg3" />
       </Pressable>
       <Pressable
         onLongPress={onMore}
@@ -225,16 +230,16 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         disabled={isActive}
         accessibilityRole="button"
         accessibilityLabel={`${sessionLabel(item)}${sleeping ? ', sleeping' : ''}. Long press for options.`}
-        className="flex-1 flex-row items-center gap-2 py-3 pr-3"
+        className="min-h-11 flex-1 flex-row items-center gap-2 pr-3"
       >
         <Text
           numberOfLines={1}
-          className="text-foreground flex-1 font-mono text-sm"
+          className="text-fg-1 text-mono-label flex-1 font-mono"
         >
           {sessionLabel(item)}
         </Text>
         {sleeping && (
-          <Text className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] uppercase">
+          <Text className="bg-selected text-fg-3 text-caption rounded-xs px-1.5 py-0.5">
             sleeping
           </Text>
         )}

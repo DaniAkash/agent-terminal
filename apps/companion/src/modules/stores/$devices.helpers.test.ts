@@ -3,6 +3,7 @@ import {
   deviceStorageSlug,
   isDeviceRecord,
   isDevicesIndex,
+  mergeDesktopRoutes,
   nextActiveId,
   reconcileIndex,
 } from './$devices.helpers'
@@ -27,6 +28,10 @@ describe('isDeviceRecord', () => {
 
   it('accepts a record with an optional host', () => {
     expect(isDeviceRecord({ ...base(), host: 'x.local' })).toBe(true)
+    expect(
+      isDeviceRecord({ ...base(), tailscaleHost: 'desk.tail1234.ts.net' }),
+    ).toBe(true)
+    expect(isDeviceRecord({ ...base(), tailscaleHost: 7 })).toBe(false)
   })
 
   it('accepts null lastIp / lastPort (fresh pair)', () => {
@@ -151,5 +156,85 @@ describe('deviceStorageSlug', () => {
 
   it('handles non-ascii ids without emitting invalid characters', () => {
     expect(deviceStorageSlug('desktop-café')).toMatch(/^[0-9a-f]+$/)
+  })
+})
+
+describe('mergeDesktopRoutes', () => {
+  const base = {
+    token: 't',
+    deviceId: 'd',
+    host: 'mac.local',
+    tailscaleHost: 'mac.tail1234.ts.net',
+    ips: ['192.168.1.42', '100.101.102.103'],
+    port: 47823,
+    fingerprint: 'AB:CD',
+    deviceHint: 'Desktop',
+    lastIp: '192.168.1.42',
+    lastPort: 47823,
+  }
+
+  it('picks up a new LAN address after a DHCP change', () => {
+    const { record, changed } = mergeDesktopRoutes(base, {
+      host: 'mac.local',
+      tailscale_host: 'mac.tail1234.ts.net',
+      ips: ['192.168.1.77', '100.101.102.103'],
+      port: 47823,
+    })
+    expect(changed).toBe(true)
+    expect(record.ips).toEqual(['192.168.1.77', '100.101.102.103'])
+    expect(record.lastIp).toBe('192.168.1.42')
+  })
+
+  it('learns Tailscale started on the desktop after pairing', () => {
+    const { tailscaleHost: _dropped, ...rest } = base
+    const paired = { ...rest, ips: ['192.168.1.42'] }
+    const { record, changed } = mergeDesktopRoutes(paired, {
+      host: 'mac.local',
+      tailscale_host: 'mac.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.101.102.103'],
+      port: 47823,
+    })
+    expect(changed).toBe(true)
+    expect(record.tailscaleHost).toBe('mac.tail1234.ts.net')
+    expect(record.ips).toContain('100.101.102.103')
+  })
+
+  it('keeps Tailscale routes when the desktop reports none (paused on the Mac)', () => {
+    const { record } = mergeDesktopRoutes(base, {
+      host: 'mac.local',
+      ips: ['192.168.1.42'],
+      port: 47823,
+    })
+    expect(record.tailscaleHost).toBe('mac.tail1234.ts.net')
+    expect(record.ips).toEqual(['192.168.1.42', '100.101.102.103'])
+  })
+
+  it('reports no change when nothing moved', () => {
+    const { record, changed } = mergeDesktopRoutes(base, {
+      host: 'mac.local',
+      tailscale_host: 'mac.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.101.102.103'],
+      port: 47823,
+    })
+    expect(changed).toBe(false)
+    expect(record).toBe(base)
+  })
+
+  it('follows a desktop that rebound to another port', () => {
+    const { record } = mergeDesktopRoutes(base, {
+      host: 'mac.local',
+      tailscale_host: 'mac.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.101.102.103'],
+      port: 28617,
+    })
+    expect(record.port).toBe(28617)
+  })
+
+  it('still passes the persisted record guard after merging', () => {
+    const { record } = mergeDesktopRoutes(base, {
+      ips: ['10.0.0.9'],
+      port: 47823,
+    })
+    expect(isDeviceRecord(record)).toBe(true)
   })
 })

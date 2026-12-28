@@ -6,6 +6,7 @@
  */
 
 import type { AppStateStatus } from 'react-native'
+import type { NetworkKind } from './route-policy.helpers'
 
 /**
  * Backgrounds shorter than this are trusted: the socket often survives
@@ -61,6 +62,7 @@ export type SessionStatusHint =
   | 'unreachable'
   | 'auth_failed'
   | 'disconnected'
+  | 'user_disconnected'
 
 export type ForegroundAction = 'skip' | 'probe' | 'reconnect'
 
@@ -68,6 +70,8 @@ export type ForegroundAction = 'skip' | 'probe' | 'reconnect'
  * Decide what to do when the app comes back to the foreground.
  *
  * - No paired device -> nothing to do, skip.
+ * - The person tapped Disconnect -> coming back is not a request to
+ *   reconnect, skip.
  * - Already reconnecting -> let the ladder finish, skip.
  * - Long background OR was already offline -> reconnect.
  * - Otherwise (short background AND we think we're connected) -> probe.
@@ -78,6 +82,7 @@ export function decideForegroundAction(
   hasRecord: boolean,
 ): ForegroundAction {
   if (!hasRecord) return 'skip'
+  if (status === 'user_disconnected') return 'skip'
   if (status === 'connecting') return 'skip'
   if (elapsedMs > TRUSTED_BACKGROUND_MS) return 'reconnect'
   if (status !== 'connected') return 'reconnect'
@@ -86,10 +91,56 @@ export function decideForegroundAction(
 
 /** Minimal shape of a NetInfoState we care about for lifecycle decisions. */
 export interface NetInfoLike {
+  type?: string
+  isConnected?: boolean | null
   isInternetReachable: boolean | null
+  details?: unknown
 }
 
-export type NetInfoAction = 'skip' | 'force-close' | 'reconnect'
+/**
+ * The network as routing sees it: which kind it is, and a key that changes
+ * when the phone moves to a different network of the same kind (another
+ * Wi-Fi, a new address after DHCP), so that hop also re-chooses a route.
+ */
+export interface NetContext {
+  kind: NetworkKind
+  key: string
+}
+
+export const UNKNOWN_NET: NetContext = { kind: 'unknown', key: 'unknown' }
+
+function detailString(details: unknown, field: string): string {
+  if (!details || typeof details !== 'object') return ''
+  const value = (details as Record<string, unknown>)[field]
+  return typeof value === 'string' ? value : ''
+}
+
+/**
+ * Map a NetInfo state onto a routing context.
+ *
+ * `vpn` (Tailscale itself on some Android versions) and ethernet map to
+ * `other`, which routes like Wi-Fi: the underlying network is unknown, so
+ * the LAN is tried first and Tailscale after it.
+ */
+export function netContextFromNetInfo(net: NetInfoLike): NetContext {
+  if (net.isConnected === false || net.type === 'none') {
+    return { kind: 'none', key: 'none' }
+  }
+  const type = net.type ?? 'unknown'
+  const kind: NetworkKind =
+    type === 'wifi'
+      ? 'wifi'
+      : type === 'cellular'
+        ? 'cellular'
+        : type === 'unknown'
+          ? 'unknown'
+          : 'other'
+  const address = detailString(net.details, 'ipAddress')
+  const ssid = detailString(net.details, 'ssid')
+  return { kind, key: `${type}:${address}:${ssid}` }
+}
+
+export type NetInfoAction = 'skip' | 'force-close' | 'reconnect' | 'migrate'
 
 /**
  * Side-effect deps executeForegroundAction and executeNetInfoAction
@@ -97,9 +148,11 @@ export type NetInfoAction = 'skip' | 'force-close' | 'reconnect'
  * exports; tests pass fakes that record what got called.
  */
 export interface LifecycleDeps<TRecord> {
-  autoConnect: (record: TRecord) => Promise<void>
+  autoConnect: (record: TRecord) => Promise<unknown>
   probeConnection: () => Promise<'alive' | 'dead'>
   forceClose: (reason: string) => void
+  /** Re-choose the route for a connection that is up, after the network moved. */
+  migrate: (record: TRecord) => Promise<unknown>
 }
 
 /**
@@ -178,33 +231,44 @@ export function executeNetInfoAction<TRecord>(
     deps.autoConnect(record).catch((err: unknown) => {
       console.error('[wss.lifecycle] autoConnect from NetInfo failed:', err)
     })
+    return
+  }
+  if (action === 'migrate' && record !== null) {
+    deps.migrate(record).catch((err: unknown) => {
+      console.error('[wss.lifecycle] route migration failed:', err)
+    })
   }
 }
 
 /**
  * Decide what to do on a NetInfo change.
  *
- * - isInternetReachable=false while we think we're connected -> close;
- *   the socket is guaranteed dead once the network says so and closing
- *   now lets the reconnect ladder be ready the instant we're back.
- * - isInternetReachable=true while we're unreachable AND paired ->
- *   reconnect. This is the "network came back" case.
- * - null (unknown, common during Android boot) -> skip.
+ * - No network at all while connected: close now, so the reconnect path
+ *   can start the instant a network comes back. A Wi-Fi without internet
+ *   is not "no network": the desktop on the same LAN is still there.
+ * - The network moved (Wi-Fi to cellular, another Wi-Fi, a new address)
+ *   while connected: re-choose the route.
+ * - Any network while unreachable (retrying or stopped) and paired:
+ *   reconnect, with a fresh give-up window. Also when the network merely
+ *   became reachable again without moving.
+ * - Otherwise nothing: a ladder already running finishes on its own, and
+ *   a user who chose Disconnect stays disconnected.
  */
 export function classifyNetInfoChange(
-  net: NetInfoLike,
+  prev: NetContext,
+  next: NetContext,
+  reachable: boolean | null,
   status: SessionStatusHint,
   hasRecord: boolean,
 ): NetInfoAction {
-  if (net.isInternetReachable === false && status === 'connected') {
-    return 'force-close'
+  if (!hasRecord) return 'skip'
+  const moved = prev.key !== next.key
+  if (status === 'connected') {
+    if (next.kind === 'none') return 'force-close'
+    return moved ? 'migrate' : 'skip'
   }
-  if (
-    net.isInternetReachable === true &&
-    status === 'unreachable' &&
-    hasRecord
-  ) {
-    return 'reconnect'
+  if (status === 'unreachable' && next.kind !== 'none') {
+    if (moved || reachable === true) return 'reconnect'
   }
   return 'skip'
 }

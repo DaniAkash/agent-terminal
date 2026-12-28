@@ -6,9 +6,11 @@ import {
   decideForegroundReattach,
   executeForegroundAction,
   executeNetInfoAction,
+  type NetContext,
+  netContextFromNetInfo,
   shouldClaimOnFocus,
-  toAppStateStatus,
   TRUSTED_BACKGROUND_MS,
+  toAppStateStatus,
 } from './lifecycle.helpers'
 
 describe('classifyAppStateTransition', () => {
@@ -75,54 +77,140 @@ describe('decideForegroundAction', () => {
     expect(decideForegroundAction(0, 'disconnected', true)).toBe('reconnect')
     expect(decideForegroundAction(0, 'auth_failed', true)).toBe('reconnect')
   })
-})
 
-describe('classifyNetInfoChange', () => {
-  test('network went unreachable while we thought we were connected: force-close', () => {
+  test('after the person tapped Disconnect, coming back never reconnects', () => {
+    expect(decideForegroundAction(0, 'user_disconnected', true)).toBe('skip')
     expect(
-      classifyNetInfoChange({ isInternetReachable: false }, 'connected', true),
-    ).toBe('force-close')
-  })
-
-  test('network back while unreachable AND paired: reconnect', () => {
-    expect(
-      classifyNetInfoChange({ isInternetReachable: true }, 'unreachable', true),
-    ).toBe('reconnect')
-  })
-
-  test('network back but no paired device: skip', () => {
-    expect(
-      classifyNetInfoChange(
-        { isInternetReachable: true },
-        'unreachable',
-        false,
-      ),
-    ).toBe('skip')
-  })
-
-  test('network back but we think we are still connected: skip (heartbeat will notice if not)', () => {
-    expect(
-      classifyNetInfoChange({ isInternetReachable: true }, 'connected', true),
-    ).toBe('skip')
-  })
-
-  test('unreachability while already unreachable: skip (already knew)', () => {
-    expect(
-      classifyNetInfoChange(
-        { isInternetReachable: false },
-        'unreachable',
+      decideForegroundAction(
+        TRUSTED_BACKGROUND_MS + 1,
+        'user_disconnected',
         true,
       ),
     ).toBe('skip')
   })
+})
 
-  test('null isInternetReachable (unknown, common on Android boot): skip', () => {
+describe('netContextFromNetInfo', () => {
+  test('wifi carries its address and SSID in the key', () => {
     expect(
-      classifyNetInfoChange({ isInternetReachable: null }, 'connected', true),
+      netContextFromNetInfo({
+        type: 'wifi',
+        isConnected: true,
+        isInternetReachable: true,
+        details: { ipAddress: '192.168.1.9', ssid: 'home' },
+      }),
+    ).toEqual({ kind: 'wifi', key: 'wifi:192.168.1.9:home' })
+  })
+
+  test('a disconnected phone is none whatever the type says', () => {
+    expect(
+      netContextFromNetInfo({
+        type: 'wifi',
+        isConnected: false,
+        isInternetReachable: false,
+      }).kind,
+    ).toBe('none')
+  })
+
+  test('cellular, vpn and ethernet map to their routing kinds', () => {
+    const kind = (type: string) =>
+      netContextFromNetInfo({
+        type,
+        isConnected: true,
+        isInternetReachable: true,
+      }).kind
+    expect(kind('cellular')).toBe('cellular')
+    expect(kind('vpn')).toBe('other')
+    expect(kind('ethernet')).toBe('other')
+    expect(kind('unknown')).toBe('unknown')
+  })
+})
+
+describe('classifyNetInfoChange', () => {
+  const wifi: NetContext = { kind: 'wifi', key: 'wifi:192.168.1.9:home' }
+  const otherWifi: NetContext = { kind: 'wifi', key: 'wifi:10.0.0.4:cafe' }
+  const cell: NetContext = { kind: 'cellular', key: 'cellular::' }
+  const none: NetContext = { kind: 'none', key: 'none' }
+
+  test('after the person tapped Disconnect, no network change reconnects', () => {
+    expect(
+      classifyNetInfoChange(wifi, cell, true, 'user_disconnected', true),
     ).toBe('skip')
     expect(
-      classifyNetInfoChange({ isInternetReachable: null }, 'unreachable', true),
+      classifyNetInfoChange(none, wifi, true, 'user_disconnected', true),
     ).toBe('skip')
+    expect(
+      classifyNetInfoChange(wifi, wifi, true, 'user_disconnected', true),
+    ).toBe('skip')
+  })
+
+  test('no network at all while connected: force-close', () => {
+    expect(classifyNetInfoChange(wifi, none, false, 'connected', true)).toBe(
+      'force-close',
+    )
+  })
+
+  test('a Wi-Fi without internet while connected is not a reason to close', () => {
+    expect(classifyNetInfoChange(wifi, wifi, false, 'connected', true)).toBe(
+      'skip',
+    )
+  })
+
+  test('Wi-Fi to cellular while connected: migrate', () => {
+    expect(classifyNetInfoChange(wifi, cell, true, 'connected', true)).toBe(
+      'migrate',
+    )
+  })
+
+  test('cellular back to Wi-Fi while connected: migrate', () => {
+    expect(classifyNetInfoChange(cell, wifi, true, 'connected', true)).toBe(
+      'migrate',
+    )
+  })
+
+  test('one Wi-Fi to another while connected: migrate', () => {
+    expect(
+      classifyNetInfoChange(wifi, otherWifi, true, 'connected', true),
+    ).toBe('migrate')
+  })
+
+  test('a network change while unreachable or stopped: reconnect', () => {
+    expect(classifyNetInfoChange(none, wifi, true, 'unreachable', true)).toBe(
+      'reconnect',
+    )
+    expect(classifyNetInfoChange(wifi, cell, null, 'unreachable', true)).toBe(
+      'reconnect',
+    )
+  })
+
+  test('the same network becoming reachable while unreachable: reconnect', () => {
+    expect(classifyNetInfoChange(wifi, wifi, true, 'unreachable', true)).toBe(
+      'reconnect',
+    )
+  })
+
+  test('still no network while unreachable: skip', () => {
+    expect(classifyNetInfoChange(wifi, none, false, 'unreachable', true)).toBe(
+      'skip',
+    )
+  })
+
+  test('a user who chose Disconnect stays disconnected', () => {
+    expect(classifyNetInfoChange(wifi, cell, true, 'disconnected', true)).toBe(
+      'skip',
+    )
+  })
+
+  test('a ladder already running is left to finish', () => {
+    expect(classifyNetInfoChange(wifi, cell, true, 'connecting', true)).toBe(
+      'skip',
+    )
+  })
+
+  test('no paired device: skip', () => {
+    expect(classifyNetInfoChange(wifi, cell, true, 'connected', false)).toBe(
+      'skip',
+    )
   })
 })
 
@@ -135,6 +223,7 @@ describe('executeForegroundAction', () => {
       autoConnect: (r: Rec) => Promise<void>
       probeConnection: () => Promise<'alive' | 'dead'>
       forceClose: (reason: string) => void
+      migrate: (r: Rec) => Promise<void>
     }> = {},
   ) {
     const calls: string[] = []
@@ -145,6 +234,9 @@ describe('executeForegroundAction', () => {
       probeConnection: async () => 'alive' as const,
       forceClose: (r: string) => {
         calls.push(`forceClose:${r}`)
+      },
+      migrate: async (r: Rec) => {
+        calls.push(`migrate:${r.id}`)
       },
       ...overrides,
     }
@@ -260,6 +352,9 @@ describe('executeNetInfoAction', () => {
       forceClose: (reason: string) => {
         calls.push(`forceClose:${reason}`)
       },
+      migrate: async (r: Rec) => {
+        calls.push(`migrate:${r.id}`)
+      },
     }
     return { deps, calls }
   }
@@ -293,6 +388,12 @@ describe('executeNetInfoAction', () => {
     const { deps, calls } = makeDeps()
     executeNetInfoAction('reconnect', null, deps)
     expect(calls).toEqual([])
+  })
+
+  test('action=migrate with a record re-chooses the route', () => {
+    const { deps, calls } = makeDeps()
+    executeNetInfoAction('migrate', record, deps)
+    expect(calls).toEqual(['migrate:r1'])
   })
 })
 

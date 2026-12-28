@@ -43,6 +43,12 @@ function resolveGoogleServicesFile(): string | undefined {
 
 const googleServicesFile = resolveGoogleServicesFile()
 
+const JETBRAINS_MONO = [
+  { path: './assets/fonts/JetBrainsMono-Regular.ttf', weight: 400 },
+  { path: './assets/fonts/JetBrainsMono-Medium.ttf', weight: 500 },
+  { path: './assets/fonts/JetBrainsMono-SemiBold.ttf', weight: 600 },
+]
+
 const config: ExpoConfig = {
   name: 'Agent Terminal',
   slug: 'companion',
@@ -132,15 +138,24 @@ const config: ExpoConfig = {
       },
     ],
     'expo-secure-store',
-    'expo-font',
+    // Chrome mono, matching the desktop's JetBrains Mono. React Native
+    // resolves one family name, not a stack, so three static faces share
+    // the family "JetBrains Mono" and fontWeight picks the face: iOS reads
+    // the family from the files, Android from this XML family.
+    [
+      'expo-font',
+      {
+        ios: { fonts: JETBRAINS_MONO.map((face) => face.path) },
+        android: {
+          fonts: [
+            { fontFamily: 'JetBrains Mono', fontDefinitions: JETBRAINS_MONO },
+          ],
+        },
+      },
+    ],
     // Required from SDK 58 onward. `expo install --fix` could not add it
     // itself because this config is dynamic, so it is listed by hand.
     'expo-status-bar',
-    // Bundles the Lucide font into the binary instead of leaving it to
-    // expo-font's runtime loader. Expo's guidance is to list the icon
-    // package itself here and never to point the expo-font plugin at a
-    // path inside node_modules, which fails the build.
-    '@react-native-vector-icons/lucide',
     [
       'expo-camera',
       {

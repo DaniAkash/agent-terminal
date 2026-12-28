@@ -1,75 +1,74 @@
-/* biome-ignore-all lint/suspicious/noDuplicateCustomProperties: uniwind
- * `@variant light` and `@variant dark` blocks intentionally redefine
- * the same custom-property names; they are mutually exclusive at
- * runtime. Suppressing this rule file-wide so the theme variables can
- * live where uniwind expects them.
- */
 @import 'tailwindcss';
 @import 'uniwind';
+/* Role and status values, generated from packages/core-ui/src/tokens. */
+@import './tokens.generated.css';
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent-soft: var(--accent-soft);
-  --color-border: var(--border);
-  --color-input: var(--input);
+  /* The desktop's mapping, same names, so a class means the same thing in
+     both apps. Values come from tokens.generated.css. */
+  --color-background: var(--surface-0);
+  --color-foreground: var(--fg-1);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-}
+  --color-border: var(--window-border);
+  --color-input: var(--input-border);
+  --color-muted: var(--hover);
+  --color-muted-foreground: var(--fg-2);
+  /* shadcn's accent is the neutral highlight; the brand blue is primary. */
+  --color-accent: var(--selected);
 
-/*
- * Uniwind theme variables. Uniwind does not evaluate
- * `@media (prefers-color-scheme: dark)` in imported CSS. It swaps
- * variables per active theme via `@variant light`/`@variant dark`
- * inside `@layer theme`. The active theme is chosen by
- * `Uniwind.setTheme('system')`, wired at app boot in `_layout.tsx`.
- */
-@layer theme {
-  :root {
-    --radius: 0.5rem;
+  /* The desktop's role names, from the shared tokens. */
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-raised: var(--surface-raised);
+  --color-fg-1: var(--fg-1);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-primary-soft: var(--primary-soft);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-pressed: var(--pressed);
+  --color-ring: var(--primary);
+  --color-status-running: var(--status-running);
+  --color-status-running-text: var(--status-running-text);
+  --color-status-done: var(--status-running);
+  --color-status-done-text: var(--status-running-text);
+  --color-status-awaiting: var(--status-awaiting);
+  --color-status-awaiting-text: var(--status-awaiting-text);
+  --color-status-error: var(--status-error);
+  --color-status-error-text: var(--status-error-text);
+  --color-status-idle: var(--status-idle);
+  --color-status-warning: var(--status-awaiting);
+  --color-status-warning-text: var(--status-awaiting-text);
 
-    @variant light {
-      --background: #ffffff;
-      --foreground: rgba(20, 22, 25, 0.9);
-      --card: var(--background);
-      --card-foreground: var(--foreground);
-      --muted: rgba(0, 0, 0, 0.03);
-      --muted-foreground: rgba(0, 0, 0, 0.55);
-      --accent: oklch(0.55 0.18 225);
-      --accent-foreground: #ffffff;
-      --accent-soft: oklch(0.55 0.18 225 / 0.1);
-      --border: rgba(0, 0, 0, 0.08);
-      --input: rgba(0, 0, 0, 0.08);
-      --destructive: #c23648;
-      --success: #2e8b3d;
-      --warning: #b26a00;
-    }
+  /* Radius scale, the only one (packages/core-ui RADIUS). Tailwind's
+     defaults are cleared so an off-scale step cannot creep back in. */
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
-    @variant dark {
-      --background: #0e0f10;
-      --foreground: rgba(230, 232, 235, 0.92);
-      --card: var(--background);
-      --card-foreground: var(--foreground);
-      --muted: rgba(255, 255, 255, 0.04);
-      --muted-foreground: rgba(255, 255, 255, 0.55);
-      --accent: oklch(0.68 0.15 225);
-      --accent-foreground: #000000;
-      --accent-soft: oklch(0.68 0.15 225 / 0.14);
-      --border: rgba(255, 255, 255, 0.08);
-      --input: rgba(255, 255, 255, 0.08);
-      --destructive: #f7768e;
-      --success: #9ece6a;
-      --warning: #e0af68;
-    }
-  }
+  /* Type scale, the desktop's (packages/core-ui TYPE_SCALE). */
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 18px;
+  --text-title: 15px;
+  --text-title--line-height: 20px;
+  --text-title--font-weight: 600;
+  --text-display: 22px;
+  --text-display--line-height: 26px;
+  --text-mono-label: 12px;
+  --text-mono-label--line-height: 16px;
+  --text-mono-caption: 11px;
+  --text-mono-caption--line-height: 14px;
+
+  /* One family name: React Native cannot resolve a font stack. The faces
+     are bundled by the expo-font plugin in app.config.ts. */
+  --font-mono: 'JetBrains Mono';
 }

@@ -174,6 +174,6 @@ export function agentName(visual: SessionNode['visual']): string | null {
 export function rowSpokenLabel(node: SessionNode, age: string): string {
   const who = agentName(node.visual)
   const prefix = who ? `${who}, ` : ''
-  const danger = node.visual.showDanger ? ', all permissions enabled' : ''
+  const danger = node.visual.showDanger ? ', started with all permissions' : ''
   return `${node.label}, ${prefix}${node.visual.label}${danger}, in ${node.projectName}${spokenAge(age)}`
 }

@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { TERMINAL_URL_PATTERN } from '@agent-terminal/core-ui'
+import { TERMINAL_THEMES, TERMINAL_URL_PATTERN } from '@agent-terminal/core-ui'
 import {
   buildTerminalHtml,
   DEFAULT_TERMINAL_HTML_CONFIG,
   safeCssColor,
   safeCssFontFamily,
+  safeTerminalPalette,
+  terminalThemeConfig,
 } from './terminal-html.helpers'
 
 describe('safeCssFontFamily', () => {
@@ -202,5 +204,46 @@ describe('scrollback and links', () => {
   test('strips trailing punctuation by scan, not a backtracking regex', () => {
     expect(html).toContain('function stripTrailingPunctuation(text)')
     expect(html).not.toContain('TRAILING_RE')
+  })
+})
+
+describe('terminal theme', () => {
+  test('the light config is the desktop light palette and surface', () => {
+    const light = terminalThemeConfig('light')
+    expect(light.themeBackground).toBe('#ffffff')
+    expect(light.themeForeground).toBe('#333333')
+    expect(light.colors).toBe(TERMINAL_THEMES.light)
+  })
+
+  test('the page applies the configured palette as numbers', () => {
+    const html = buildTerminalHtml({
+      ...DEFAULT_TERMINAL_HTML_CONFIG,
+      ...terminalThemeConfig('light'),
+    })
+    expect(html).toContain(
+      `applyTheme(${JSON.stringify(safeTerminalPalette(TERMINAL_THEMES.light))})`,
+    )
+    expect(html).toContain('setTheme: function (colors)')
+  })
+
+  test('a malformed palette falls back to the dark theme', () => {
+    expect(
+      safeTerminalPalette({
+        ...TERMINAL_THEMES.light,
+        palette: [1, 2, 3],
+      }),
+    ).toEqual(safeTerminalPalette(TERMINAL_THEMES.dark))
+    expect(
+      safeTerminalPalette({
+        ...TERMINAL_THEMES.light,
+        background: Number.NaN,
+      }).background,
+    ).toBe(TERMINAL_THEMES.dark.background)
+  })
+
+  test('pads the terminal 4px at the sides and 2px at the bottom', () => {
+    expect(buildTerminalHtml(DEFAULT_TERMINAL_HTML_CONFIG)).toContain(
+      'padding: 0px 4px 2px;',
+    )
   })
 })

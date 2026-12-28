@@ -15,14 +15,34 @@ import {
 } from '@/components/ui/dialog'
 import { SELECTABLE_TEXT } from '@/lib/selectable'
 import { cn } from '@/lib/utils'
+import { presenceOfDevice } from '@/modules/mobile-activity/mobile-activity.helpers'
 import { $companion } from '@/modules/stores/$companion'
-import { revokeCopy, revokeErrorCopy } from './companion.copy'
+import { $activeMobileTabs } from '@/modules/stores/$mobileActivity'
+import {
+  $pairingApproval,
+  $pairingNotice,
+} from '@/modules/stores/$pairingApproval'
+import { $projects } from '@/modules/stores/$projects'
+import { $tabMeta } from '@/modules/stores/$tabMeta'
+import {
+  placeOfRuntimeKey,
+  resolveTabLabel,
+} from '@/screens/workspace/workspace.helpers'
+import {
+  approvalCopy,
+  devicePresenceCopy,
+  revokeCopy,
+  revokeErrorCopy,
+  tailscaleBadgeCopy,
+} from './companion.copy'
 import {
   closeCompanionDialog,
   listenForPairingComplete,
   revokeDevice,
 } from './companion.data'
+import { addressLine, deviceLine, isCgnatIpv4 } from './companion.helpers'
 import type { PairedDevice } from './companion.types'
+import { PendingApprovalView } from './PendingApprovalView'
 
 /**
  * Two-part Companion dialog: pairing QR on top, paired devices list
@@ -34,6 +54,9 @@ import type { PairedDevice } from './companion.types'
  */
 export function CompanionDialog() {
   const { open, payload, devices, error, loading } = useStore($companion)
+  const pending = useStore($pairingApproval)
+  const notice = useStore($pairingNotice)
+  const approval = pending ? approvalCopy(pending.deviceName) : null
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -95,16 +118,33 @@ export function CompanionDialog() {
       >
         <DialogContent className={DIALOG_WIDTH.wide}>
           <DialogHeader>
-            <DialogTitle>Pair a mobile device</DialogTitle>
+            <DialogTitle>
+              {approval?.title ?? 'Pair a mobile device'}
+            </DialogTitle>
             <DialogDescription>
-              Open Agent Terminal on your phone and scan this code. Check that
-              the fingerprint matches on both screens before you confirm.
+              {approval?.description ??
+                'Open Agent Terminal on your phone and scan this code. Check that the fingerprint matches on both screens before you confirm.'}
             </DialogDescription>
           </DialogHeader>
 
-          <PairingSection payload={payload} error={error} loading={loading} />
+          {notice && (
+            <p
+              className={cn(
+                'text-fg-2 text-label border-border/60 rounded-md border px-3 py-2',
+                SELECTABLE_TEXT,
+              )}
+            >
+              {notice}
+            </p>
+          )}
 
-          <div className="border-border/60 border-t pt-3">
+          {pending ? (
+            <PendingApprovalView pending={pending} />
+          ) : (
+            <PairingSection payload={payload} error={error} loading={loading} />
+          )}
+
+          <div className="border-border/60 min-w-0 border-t pt-3">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-fg-3 text-caption font-medium">
                 Paired devices
@@ -172,11 +212,26 @@ function PairingSection({ payload, error, loading }: PairingSectionProps) {
     )
   }
   const qrValue = JSON.stringify(payload)
+  const isTailscaleActive =
+    Boolean(payload.tailscale_host) || payload.ips.some(isCgnatIpv4)
+  const badge = tailscaleBadgeCopy(payload.tailscale_host)
+
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="border-border/60 rounded-md border bg-white p-3">
         <QRCodeSVG value={qrValue} size={192} level="M" />
       </div>
+      {isTailscaleActive && (
+        <div className="bg-status-running/10 text-status-running-text text-caption flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium">
+          <span className="bg-status-running size-1.5 rounded-full" />
+          <span>{badge.label}</span>
+          {badge.host && (
+            <span className={cn('text-fg-3 font-normal', SELECTABLE_TEXT)}>
+              {badge.host}
+            </span>
+          )}
+        </div>
+      )}
       <div className="w-full space-y-1 text-center">
         <div className="text-muted-foreground text-caption">Fingerprint</div>
         <Fingerprint value={payload.fingerprint} />
@@ -217,6 +272,16 @@ interface DeviceRowProps {
 
 function DeviceRow({ device, onRevoke }: DeviceRowProps) {
   const Icon = device.platform === 'android' ? Tablet : Smartphone
+  const address = addressLine(device.last_ip)
+  const presence = presenceOfDevice(useStore($activeMobileTabs), device.id)
+  const projects = useStore($projects)
+  const tabMeta = useStore($tabMeta)
+  const presenceLine = presence
+    ? devicePresenceCopy(
+        presence.dev.status,
+        tabLabelAt(projects, tabMeta, presence.runtimeKey),
+      )
+    : null
   return (
     <li className="hover:bg-hover flex items-center gap-3 rounded-sm px-2 py-2">
       <Icon size={18} className="text-muted-foreground shrink-0" />
@@ -225,9 +290,19 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
           {device.device_name}
         </div>
         <div className="text-muted-foreground text-caption truncate">
-          {`Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
-            device.last_seen,
-          )}`}
+          {deviceLine(device.platform, device.model)}
+        </div>
+        {address && (
+          <div className="text-muted-foreground text-caption truncate">
+            {address}
+          </div>
+        )}
+        <div className="text-muted-foreground text-caption truncate">
+          {presenceLine
+            ? `${presenceLine} · Paired ${relativeTime(device.paired_at)}`
+            : `Paired ${relativeTime(device.paired_at)} · Last seen ${relativeTime(
+                device.last_seen,
+              )}`}
         </div>
       </div>
       <Button
@@ -290,4 +365,18 @@ function relativeTime(unixSeconds: number): string {
   if (delta < 3600) return `${Math.floor(delta / 60)}m ago`
   if (delta < 86_400) return `${Math.floor(delta / 3600)}h ago`
   return `${Math.floor(delta / 86_400)}d ago`
+}
+
+/** The label of the tab whose terminal runs under `runtimeKey`, if it still exists. */
+function tabLabelAt(
+  projects: ReturnType<typeof $projects.get>,
+  tabMeta: ReturnType<typeof $tabMeta.get>,
+  runtimeKey: string,
+): string | null {
+  const place = placeOfRuntimeKey(projects, runtimeKey)
+  if (!place) return null
+  const tab = projects
+    .find((p) => p.id === place.projectId)
+    ?.tabs.find((t) => t.id === place.tabId)
+  return tab ? resolveTabLabel(tab, tabMeta[runtimeKey]?.cwd) : null
 }

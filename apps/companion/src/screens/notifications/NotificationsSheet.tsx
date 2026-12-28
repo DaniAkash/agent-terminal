@@ -46,12 +46,12 @@ export function NotificationsSheet() {
   const canConfigure = push.prefs.enabled && push.support !== 'unsupported'
 
   return (
-    <View collapsable={false} className="bg-background flex-1">
+    <View collapsable={false} className="bg-surface-raised flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-base font-semibold">
+        <Text className="text-fg-1 text-title font-semibold">
           Notifications
         </Text>
-        <Text className="text-muted-foreground text-xs">
+        <Text className="text-fg-2 text-body">
           Your desktop nudges this phone only when you miss a notification at
           your Mac.
         </Text>
@@ -69,6 +69,7 @@ export function NotificationsSheet() {
             value={push.prefs.enabled}
             disabled={push.support === 'unsupported'}
             onValueChange={(v) => void toggle(v)}
+            trackColorOnClassName="accent-primary"
             accessibilityLabel="Notify me when an agent needs attention"
           />
         </Row>
@@ -83,17 +84,17 @@ export function NotificationsSheet() {
                   delaySeconds: nextDelay(push.prefs.delaySeconds),
                 })
               }
-              className="active:bg-accent-soft flex-row items-center gap-3 rounded-lg px-3 py-3"
+              className="active:bg-pressed min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5"
             >
               <View className="flex-1">
-                <Text className="text-foreground text-sm">
+                <Text className="text-fg-1 text-body">
                   Wait before notifying
                 </Text>
-                <Text className="text-muted-foreground text-xs">
+                <Text className="text-fg-3 text-caption">
                   Long enough that noticing it yourself wins the race.
                 </Text>
               </View>
-              <Text className="text-accent text-sm">
+              <Text className="text-primary text-body">
                 {formatDelay(push.prefs.delaySeconds)}
               </Text>
             </Pressable>
@@ -105,6 +106,7 @@ export function NotificationsSheet() {
               <Switch
                 value={push.prefs.redactNames}
                 onValueChange={(v) => void update({ redactNames: v })}
+                trackColorOnClassName="accent-primary"
                 accessibilityLabel="Hide project and tab names"
               />
             </Row>
@@ -112,7 +114,7 @@ export function NotificationsSheet() {
         ) : null}
       </View>
 
-      <Text className="text-muted-foreground px-4 pt-1 text-xs">
+      <Text className="text-fg-3 text-caption px-4 pt-1">
         Tapping a notification opens the terminal that raised it.
       </Text>
     </View>
@@ -120,20 +122,20 @@ export function NotificationsSheet() {
 }
 
 const TONE_CLASS = {
-  ok: 'text-success',
-  bad: 'text-destructive',
-  warn: 'text-warning',
-  muted: 'text-muted-foreground',
+  ok: 'text-status-running-text',
+  bad: 'text-status-error-text',
+  warn: 'text-status-awaiting-text',
+  muted: 'text-fg-3',
 } as const
 
 function StatusRow({ status }: { status: StatusView }) {
   const body = (
-    <View className="flex-row items-center gap-3 rounded-lg px-3 py-3">
+    <View className="min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5">
       <View className="flex-1">
-        <Text className="text-foreground text-sm">Status</Text>
-        <Text className="text-muted-foreground text-xs">{status.detail}</Text>
+        <Text className="text-fg-1 text-body">Status</Text>
+        <Text className="text-fg-3 text-caption">{status.detail}</Text>
       </View>
-      <Text className={`text-xs ${TONE_CLASS[status.tone]}`}>
+      <Text className={`text-caption ${TONE_CLASS[status.tone]}`}>
         {status.label}
       </Text>
     </View>
@@ -148,7 +150,7 @@ function StatusRow({ status }: { status: StatusView }) {
       accessibilityRole="button"
       accessibilityLabel="Open system notification settings"
       onPress={() => void Linking.openSettings()}
-      className="active:bg-accent-soft rounded-lg"
+      className="active:bg-pressed rounded-sm"
     >
       {body}
     </Pressable>
@@ -165,13 +167,13 @@ interface RowProps {
 function Row({ title, subtitle, disabled, children }: RowProps) {
   return (
     <View
-      className={`flex-row items-center gap-3 rounded-lg px-3 py-3 ${
+      className={`min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5 ${
         disabled ? 'opacity-50' : ''
       }`}
     >
       <View className="flex-1">
-        <Text className="text-foreground text-sm">{title}</Text>
-        <Text className="text-muted-foreground text-xs">{subtitle}</Text>
+        <Text className="text-fg-1 text-body">{title}</Text>
+        <Text className="text-fg-3 text-caption">{subtitle}</Text>
       </View>
       {children}
     </View>

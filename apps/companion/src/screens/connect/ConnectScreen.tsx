@@ -1,7 +1,8 @@
 import { Redirect } from 'expo-router'
-import type { ReactNode } from 'react'
 import { type Control, Controller, type FieldErrors } from 'react-hook-form'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Button } from '@/components/ui/Button'
+import { Field } from '@/components/ui/Field'
 import { useConnectData } from './connect.data'
 import { connectErrorMessage } from './connect.helpers'
 import type { ConnectInputs } from './connect.schemas'
@@ -19,8 +20,8 @@ export function ConnectScreen() {
   const serverMessage = connectErrorMessage(status, serverError)
 
   return (
-    <View className="bg-background flex-1 p-6">
-      <View className="gap-6">
+    <View className="bg-surface-0 flex-1 p-6">
+      <View className="gap-4">
         <ConnectHeader />
         <UrlField control={control} errors={errors} />
         <TokenField control={control} errors={errors} />
@@ -35,34 +36,14 @@ export function ConnectScreen() {
 function ConnectHeader() {
   return (
     <View className="gap-2">
-      <Text className="text-foreground text-2xl font-semibold">
+      <Text className="text-fg-1 text-title font-semibold">
         Pair with desktop
       </Text>
-      <Text className="text-muted-foreground text-sm">
+      <Text className="text-fg-2 text-body">
         Copy connect_url, token and fingerprint from the desktop's dev config
         file. The desktop rewrites connect_url each launch with the port it
         actually bound.
       </Text>
-    </View>
-  )
-}
-
-function LabeledField({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error: string | undefined
-  children: ReactNode
-}) {
-  return (
-    <View className="gap-2">
-      <Text className="text-muted-foreground text-xs tracking-wide uppercase">
-        {label}
-      </Text>
-      {children}
-      {error && <Text className="text-destructive text-xs">{error}</Text>}
     </View>
   )
 }
@@ -74,69 +55,68 @@ type FieldProps = {
 
 function UrlField({ control, errors }: FieldProps) {
   return (
-    <LabeledField label="WSS URL" error={errors.url?.message}>
-      <Controller
-        control={control}
-        name="url"
-        render={({ field: { onChange, value, onBlur } }) => (
-          <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3"
-            placeholder="ws://192.168.1.42:47823/stream"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            value={value}
-            onBlur={onBlur}
-            onChangeText={onChange}
-          />
-        )}
-      />
-    </LabeledField>
+    <Controller
+      control={control}
+      name="url"
+      render={({ field: { onChange, value, onBlur } }) => (
+        <Field
+          label="WSS URL"
+          mono
+          error={errors.url?.message}
+          placeholder="ws://192.168.1.42:47823/stream"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          value={value}
+          onBlur={onBlur}
+          onChangeText={onChange}
+        />
+      )}
+    />
   )
 }
 
 function TokenField({ control, errors }: FieldProps) {
   return (
-    <LabeledField label="Token" error={errors.token?.message}>
-      <Controller
-        control={control}
-        name="token"
-        render={({ field: { onChange, value, onBlur } }) => (
-          <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3 font-mono"
-            placeholder="paste the UUID from companion-dev.json"
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={value}
-            onBlur={onBlur}
-            onChangeText={onChange}
-          />
-        )}
-      />
-    </LabeledField>
+    <Controller
+      control={control}
+      name="token"
+      render={({ field: { onChange, value, onBlur } }) => (
+        <Field
+          label="Token"
+          mono
+          error={errors.token?.message}
+          placeholder="paste the UUID from companion-dev.json"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={value}
+          onBlur={onBlur}
+          onChangeText={onChange}
+        />
+      )}
+    />
   )
 }
 
 function FingerprintField({ control, errors }: FieldProps) {
   return (
-    <LabeledField label="TLS fingerprint" error={errors.fingerprint?.message}>
-      <Controller
-        control={control}
-        name="fingerprint"
-        render={({ field: { onChange, value, onBlur } }) => (
-          <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3 font-mono"
-            placeholder="paste the fingerprint from companion-dev.json"
-            autoCapitalize="none"
-            autoCorrect={false}
-            multiline
-            value={value}
-            onBlur={onBlur}
-            onChangeText={onChange}
-          />
-        )}
-      />
-    </LabeledField>
+    <Controller
+      control={control}
+      name="fingerprint"
+      render={({ field: { onChange, value, onBlur } }) => (
+        <Field
+          label="TLS fingerprint"
+          mono
+          error={errors.fingerprint?.message}
+          placeholder="paste the fingerprint from companion-dev.json"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={value}
+          onBlur={onBlur}
+          onChangeText={onChange}
+        />
+      )}
+    />
   )
 }
 
@@ -150,9 +130,11 @@ function FormErrors({
   return (
     <>
       {rootMessage && (
-        <Text className="text-destructive text-sm">{rootMessage}</Text>
+        <Text className="text-status-error-text text-body">{rootMessage}</Text>
       )}
-      {server && <Text className="text-destructive text-sm">{server}</Text>}
+      {server && (
+        <Text className="text-status-error-text text-body">{server}</Text>
+      )}
     </>
   )
 }
@@ -165,14 +147,10 @@ function SubmitButton({
   disabled: boolean
 }) {
   return (
-    <Pressable
+    <Button
+      label={disabled ? 'Connecting…' : 'Connect'}
       onPress={onPress}
       disabled={disabled}
-      className="bg-accent items-center rounded-md px-4 py-3"
-    >
-      <Text className="text-accent-foreground text-base font-semibold">
-        {disabled ? 'Connecting…' : 'Connect'}
-      </Text>
-    </Pressable>
+    />
   )
 }

@@ -26,7 +26,7 @@ export function ExtraKeysBar({
   onMore,
 }: ExtraKeysBarProps) {
   return (
-    <View className="border-border bg-muted border-t">
+    <View className="border-border bg-surface-1 border-t">
       <View className="flex-row">
         <KeyButton label="ESC" onPress={() => onKey(SEQ.esc)} />
         <KeyButton label="/" onPress={() => onKey(SEQ.slash)} />
@@ -101,12 +101,11 @@ function KeyButton({
   accessibilityLabel,
   onPress,
 }: KeyButtonProps) {
-  const bgClass = armed ? 'bg-accent' : ''
-  const textClass = armed ? 'text-accent-foreground' : 'text-foreground'
+  const textClass = armed ? 'text-primary-foreground' : 'text-fg-1'
   // A split column is too narrow for a four-letter label at the full
   // size, and a key that wraps onto two lines reads as broken. Only the
   // narrowed keys step down, so the rest of the grid is untouched.
-  const sizeClass = flex < 1 ? 'text-[10px]' : 'text-xs'
+  const sizeClass = flex < 1 ? 'text-[10px]' : 'text-mono-caption'
   // The styling lives on an inner View because uniwind resolves
   // `className` for React Native's own components, not for
   // gesture-handler's Pressable: left on the Pressable the keys lose
@@ -127,17 +126,31 @@ function KeyButton({
       }
       style={{ flex }}
     >
-      <View className={`items-center justify-center py-3 ${bgClass}`}>
-        <KeyFace
-          label={label}
-          icon={icon}
-          armed={armed === true}
-          sizeClass={sizeClass}
-          textClass={textClass}
-        />
-      </View>
+      {/* Pressed and armed fills are an inset rounded chip, as on the
+          desktop. gesture-handler's Pressable is not reached by uniwind's
+          active: variant, so the pressed state comes from its render prop. */}
+      {({ pressed }) => (
+        <View className="p-0.5">
+          <View
+            className={`items-center justify-center rounded-xs py-2.5 ${keyFill(armed === true, pressed)}`}
+          >
+            <KeyFace
+              label={label}
+              icon={icon}
+              armed={armed === true}
+              sizeClass={sizeClass}
+              textClass={textClass}
+            />
+          </View>
+        </View>
+      )}
     </Pressable>
   )
+}
+
+function keyFill(armed: boolean, pressed: boolean): string {
+  if (armed) return pressed ? 'bg-primary opacity-85' : 'bg-primary'
+  return pressed ? 'bg-pressed' : ''
 }
 
 /**
@@ -163,14 +176,18 @@ function KeyFace({
     return (
       <Icon
         name={icon}
-        size={15}
-        tone={armed ? 'inverted' : 'foreground'}
+        size={14}
+        tone={armed ? 'inverted' : 'fg1'}
         label={label}
       />
     )
   }
   return (
-    <Text numberOfLines={1} className={`font-mono ${sizeClass} ${textClass}`}>
+    <Text
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.3}
+      className={`font-mono ${sizeClass} ${textClass}`}
+    >
       {label}
     </Text>
   )

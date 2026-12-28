@@ -8,7 +8,7 @@ import { Text, View } from 'react-native'
 import { $session } from '@/modules/stores/$session'
 import { $tabState } from '@/modules/stores/$tabState'
 import { relativeAge } from '@/screens/switcher/switcher.helpers'
-import { dotClass } from '@/screens/tab/tab-status.helpers'
+import { dotClass, stateTextClass } from '@/screens/tab/tab-status.helpers'
 import { type StatusField, sessionStatus } from './status.helpers'
 
 interface StatusSheetProps {
@@ -28,27 +28,35 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
 
   if (!status) {
     return (
-      <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-sm">
-          This session is no longer on the desktop.
+      <View className="bg-surface-raised flex-1 gap-0.5 px-4 pt-4">
+        <Text className="text-fg-1 text-body">
+          This session is no longer on the desktop
+        </Text>
+        <Text className="text-fg-3 text-caption">
+          It was closed there. Pick another from the session list.
         </Text>
       </View>
     )
   }
 
   return (
-    <View collapsable={false} className="bg-background flex-1 gap-4 px-4 pt-4">
+    <View
+      collapsable={false}
+      className="bg-surface-raised flex-1 gap-4 px-4 pt-4"
+    >
       <View className="flex-row items-center gap-2">
         <View
-          className={`h-2.5 w-2.5 rounded-full ${dotClass(status.visual)}`}
+          className={`h-1.5 w-1.5 rounded-full ${dotClass(status.visual)}`}
         />
         <Text
           numberOfLines={1}
-          className="text-foreground flex-1 text-base font-semibold"
+          className="text-fg-1 text-title flex-1 font-semibold"
         >
           {status.label}
         </Text>
-        <Text className="text-muted-foreground text-xs">{status.state}</Text>
+        <Text className={`text-caption ${stateTextClass(status.visual)}`}>
+          {status.state}
+        </Text>
       </View>
 
       <View className="gap-2.5">
@@ -84,14 +92,12 @@ function SubagentList({
   if (items.length === 0) return null
   return (
     <View className="border-border gap-2 border-t pt-3">
-      <Text className="text-muted-foreground text-[11px] uppercase">
-        Subagents
-      </Text>
+      <Text className="text-fg-3 text-caption font-medium">Subagents</Text>
       {items.map((child) => (
         <ChildRow key={child.id} child={child} now={now} />
       ))}
       {overflow > 0 && (
-        <Text className="text-muted-foreground text-xs">+{overflow} more</Text>
+        <Text className="text-fg-3 text-caption">+{overflow} more</Text>
       )}
     </View>
   )
@@ -101,10 +107,10 @@ function SubagentList({
 function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
   return (
     <View className="gap-0.5">
-      <Text numberOfLines={1} className="text-foreground text-xs">
+      <Text numberOfLines={1} className="text-fg-1 text-mono-label font-mono">
         {childLabel(child)}
       </Text>
-      <Text numberOfLines={1} className="text-muted-foreground text-[11px]">
+      <Text numberOfLines={1} className="text-fg-3 text-caption">
         {childStatus(child, relativeAge(child.updatedAt, now))}
       </Text>
     </View>
@@ -114,9 +120,9 @@ function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
 function FieldRow({ field }: { field: StatusField }) {
   return (
     <View className="flex-row items-start gap-3">
-      <Text className="text-muted-foreground w-24 text-xs">{field.label}</Text>
+      <Text className="text-fg-3 text-caption w-24">{field.label}</Text>
       <Text
-        className={`text-foreground flex-1 text-xs ${field.mono ? 'font-mono' : ''}`}
+        className={`text-fg-1 flex-1 ${field.mono ? 'text-mono-label font-mono' : 'text-body'}`}
       >
         {field.value}
       </Text>

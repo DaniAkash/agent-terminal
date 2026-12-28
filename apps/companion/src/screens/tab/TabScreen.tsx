@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Animated, Easing, Keyboard, Platform, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useScheme } from '@/modules/theme/theme.hooks'
 import { ActiveTabBar } from './ActiveTabBar'
 import { ExtraKeysBar } from './ExtraKeysBar'
 import {
@@ -48,6 +49,7 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
     connected,
   } = useTabData(projectId, tabId)
   const insets = useSafeAreaInsets()
+  const scheme = useScheme()
   // Rests at the bottom inset rather than zero so the last key row clears
   // the home indicator. Sitting in that strip, iOS swallows the touch
   // before it reaches the key: the wider keys still have tappable area
@@ -119,20 +121,18 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
   // repo's standing rule about keeping it out of _layout.tsx.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View className="bg-background flex-1">
+      <View className="bg-surface-0 flex-1">
         {/* The navigation header used to hold this screen clear of the
-            status bar. With the header gone the top inset moves here,
-            painted in the bar's own colour so the strip above it reads as
-            part of the bar rather than a second band. */}
-        <View className="bg-muted" style={{ paddingTop: insets.top }}>
-          <ActiveTabBar
-            label={active.label}
-            projectName={active.projectName}
-            visual={active.visual}
-            connected={connected}
-            onPress={openSwitcher}
-          />
-        </View>
+            status bar. With the header gone the bar takes the top inset,
+            painted in its own colour so the strip reads as part of it. */}
+        <ActiveTabBar
+          label={active.label}
+          projectName={active.projectName}
+          visual={active.visual}
+          connected={connected}
+          insetTop={insets.top}
+          onPress={openSwitcher}
+        />
         <View className="flex-1">
           <TerminalDom
             ref={terminalRef}
@@ -140,6 +140,7 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
             onResize={onResize}
             onReady={onReady}
             onOpenUrl={onOpenUrl}
+            scheme={scheme}
             dom={DOM_PROPS}
           />
         </View>

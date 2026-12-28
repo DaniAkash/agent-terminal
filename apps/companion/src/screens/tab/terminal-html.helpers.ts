@@ -1,6 +1,12 @@
 import {
+  coreThemeHex,
+  MOBILE_ADAPTATIONS,
+  rgbHex,
+  TERMINAL_THEMES,
   TERMINAL_TRAILING_CHARS,
   TERMINAL_URL_PATTERN,
+  type TerminalPalette,
+  type Theme,
 } from '@agent-terminal/core-ui'
 
 export interface TerminalHtmlConfig {
@@ -14,6 +20,51 @@ export interface TerminalHtmlConfig {
   themeBackground: string
   themeForeground: string
   themeCursor: string
+  /** The palette handed to setThemeColors once the terminal is up. */
+  colors: TerminalPalette
+}
+
+/** The theme part of the config, from the desktop's terminal palettes. */
+export function terminalThemeConfig(
+  scheme: Theme,
+): Pick<
+  TerminalHtmlConfig,
+  'themeBackground' | 'themeForeground' | 'themeCursor' | 'colors'
+> {
+  const colors = TERMINAL_THEMES[scheme]
+  const { foregroundColor, backgroundColor } = coreThemeHex(colors)
+  return {
+    themeBackground: backgroundColor,
+    themeForeground: foregroundColor,
+    themeCursor: rgbHex(colors.cursor),
+    colors,
+  }
+}
+
+const isRgb = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= 0 &&
+  (value as number) <= 0xffffff
+
+/**
+ * The palette, checked numerically before it reaches the page: wterm
+ * throws on anything but 16 opaque RGB integers, and the values are
+ * written into a script, so anything else falls back to the dark theme.
+ */
+export function safeTerminalPalette(colors: TerminalPalette): TerminalPalette {
+  const valid =
+    isRgb(colors.background) &&
+    isRgb(colors.foreground) &&
+    isRgb(colors.cursor) &&
+    colors.palette.length === 16 &&
+    colors.palette.every(isRgb)
+  const safe = valid ? colors : TERMINAL_THEMES.dark
+  return {
+    background: safe.background,
+    foreground: safe.foreground,
+    cursor: safe.cursor,
+    palette: [...safe.palette],
+  }
 }
 
 export const DEFAULT_TERMINAL_HTML_CONFIG: TerminalHtmlConfig = {
@@ -27,9 +78,7 @@ export const DEFAULT_TERMINAL_HTML_CONFIG: TerminalHtmlConfig = {
   // columns a phone shows, covering the 2,000 lines xterm was
   // configured for. The default is 10,000 bytes, about 1,260 rows.
   scrollbackBytes: 2_000_000,
-  themeBackground: '#0e0f10',
-  themeForeground: '#e6e8eb',
-  themeCursor: '#e6e8eb',
+  ...terminalThemeConfig('dark'),
 }
 
 // Whitelist-based CSS color validator. Accepts hex, rgb/rgba, oklch, and
@@ -69,6 +118,8 @@ export function safeCssFontFamily(input: string): string {
 
 export function buildTerminalHtml(config: TerminalHtmlConfig): string {
   const cssBackground = safeCssColor(config.themeBackground)
+  const colors = JSON.stringify(safeTerminalPalette(config.colors))
+  const pad = MOBILE_ADAPTATIONS.terminalPadding
   const cssFontFamily = safeCssFontFamily(config.fontFamily)
   // The page runs library code fetched at runtime, so it cannot import
   // the linkifier. The patterns are interpolated from the shared module
@@ -93,7 +144,8 @@ export function buildTerminalHtml(config: TerminalHtmlConfig): string {
   .wterm {
     width: 100%;
     height: 100%;
-    padding: 0;
+    box-sizing: border-box;
+    padding: ${pad.top}px ${pad.side}px ${pad.bottom}px;
     border-radius: 0;
     box-shadow: none;
     overscroll-behavior: contain;
@@ -144,6 +196,14 @@ try {
     onResize: function (cols, rows) { post({ type: "resize", cols: cols, rows: rows }); },
   });
   await term.init();
+
+  function applyTheme(colors) {
+    term.setThemeColors(colors);
+    const hex = "#" + colors.background.toString(16).padStart(6, "0");
+    document.documentElement.style.background = hex;
+    document.body.style.background = hex;
+  }
+  applyTheme(${colors});
 
   // The soft keyboard shrinks the WebView, and wterm keeps its scroll
   // offset across the re-fit, so the live prompt ends up far below the
@@ -288,6 +348,10 @@ try {
       const textarea = term.element.querySelector("textarea");
       if (textarea) textarea.blur();
     },
+    // The phone's theme changed: repaint in place rather than reloading
+    // the page, which would drop the scrollback. The native side checks
+    // the palette before sending it.
+    setTheme: function (colors) { applyTheme(colors); },
   };
 
   post({ type: "ready" });

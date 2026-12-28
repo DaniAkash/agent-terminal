@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Button } from '@/components/ui/Button'
 import { $devices, setActiveDevice } from '@/modules/stores/$devices'
 import { $session } from '@/modules/stores/$session'
 import { type DesktopRow, desktopRows } from './desktops.helpers'
@@ -47,20 +48,21 @@ export function DesktopsSheet() {
   }, [settled, router])
 
   return (
-    <View collapsable={false} className="bg-background flex-1">
+    <View collapsable={false} className="bg-surface-raised flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-base font-semibold">
-          Desktops
-        </Text>
-        <Text className="text-muted-foreground text-xs">
+        <Text className="text-fg-1 text-title font-semibold">Desktops</Text>
+        <Text className="text-fg-2 text-body">
           Each desktop keeps its own sessions and its own last-opened one.
         </Text>
       </View>
 
       {rows.length === 0 ? (
-        <Text className="text-muted-foreground px-4 py-6 text-sm">
-          No desktops paired yet.
-        </Text>
+        <View className="gap-0.5 px-4 pt-3 pb-1">
+          <Text className="text-fg-2 text-body">No desktops paired yet</Text>
+          <Text className="text-fg-3 text-caption">
+            Pair one to see its tabs here.
+          </Text>
+        </View>
       ) : (
         <View className="gap-1 p-2">
           {rows.map((row) => (
@@ -75,13 +77,13 @@ export function DesktopsSheet() {
         </View>
       )}
 
-      <Pressable
-        onPress={() => router.replace('/pair')}
-        accessibilityRole="button"
-        className="border-border active:bg-accent-soft mx-4 mt-2 items-center rounded-md border px-3 py-2.5"
-      >
-        <Text className="text-foreground text-sm">Pair another desktop</Text>
-      </Pressable>
+      <View className="mx-4 mt-2">
+        <Button
+          label="Pair another desktop"
+          variant="outline"
+          onPress={() => router.replace('/pair')}
+        />
+      </View>
     </View>
   )
 }
@@ -106,28 +108,34 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={`${row.name}${row.isActive ? ', connected' : ''}. ${row.endpoint}`}
-      className={`active:bg-accent-soft flex-row items-center gap-3 rounded-lg px-3 py-3 ${
-        row.isActive ? 'bg-accent-soft' : ''
+      className={`active:bg-pressed relative min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5 ${
+        row.isActive ? 'bg-selected' : ''
       }`}
     >
+      {row.isActive && (
+        <View className="bg-primary absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-xs" />
+      )}
       <View
-        className={`h-2 w-2 rounded-full ${
+        className={`h-1.5 w-1.5 rounded-full ${
           failed
-            ? 'bg-destructive'
+            ? 'bg-status-error'
             : row.isActive
-              ? 'bg-success'
-              : 'bg-muted-foreground/40'
+              ? 'bg-status-running'
+              : 'bg-status-idle'
         }`}
       />
       <View className="flex-1">
-        <Text numberOfLines={1} className="text-foreground text-sm font-medium">
+        <Text numberOfLines={1} className="text-fg-1 text-body font-medium">
           {row.name}
         </Text>
-        <Text numberOfLines={1} className="text-muted-foreground text-xs">
-          {failed ? 'Could not be reached' : row.endpoint}
+        <Text
+          numberOfLines={1}
+          className={`text-mono-caption font-mono ${row.isActive ? 'text-fg-2' : 'text-fg-3'}`}
+        >
+          {failed ? "Couldn't be reached" : row.endpoint}
         </Text>
       </View>
-      {busy && <ActivityIndicator size="small" />}
+      {busy && <ActivityIndicator size="small" colorClassName="accent-fg-3" />}
     </Pressable>
   )
 }

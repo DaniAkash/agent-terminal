@@ -2,6 +2,9 @@ import { describe, expect, it } from 'bun:test'
 import {
   buildPairingAttemptUrls,
   formatFingerprintForVisualCompare,
+  pairingRefusal,
+  pairingUrlHost,
+  parsePairingCodeFrame,
   parsePairingCompleteFrame,
   parsePairingQr,
   shouldOfferPush,
@@ -88,8 +91,43 @@ describe('buildPairingAttemptUrls', () => {
     ])
   })
 
-  it('returns empty when the QR carries no addressable endpoint', () => {
-    expect(buildPairingAttemptUrls({ ...base, ips: [] })).toEqual([])
+  it('tries the Tailscale name first, then the .local name, then the IPs', () => {
+    const urls = buildPairingAttemptUrls({
+      ...base,
+      host: 'danis-macbook.local',
+      tailscale_host: 'desk.tail1234.ts.net',
+      ips: ['192.168.1.42', '100.64.0.7'],
+    })
+    expect(urls).toEqual([
+      'wss://desk.tail1234.ts.net:47823/stream',
+      'wss://danis-macbook.local:47823/stream',
+      'wss://192.168.1.42:47823/stream',
+      'wss://100.64.0.7:47823/stream',
+    ])
+  })
+})
+
+describe('parsePairingQr with a Tailscale name', () => {
+  const qr = {
+    v: 1,
+    ips: ['192.168.1.42'],
+    port: 47823,
+    fingerprint: 'AB',
+    pairing_token: 'p',
+    device_hint: 'D',
+  }
+
+  it('accepts a string tailscale_host', () => {
+    const parsed = parsePairingQr(
+      JSON.stringify({ ...qr, tailscale_host: 'desk.tail1234.ts.net' }),
+    )
+    expect(parsed?.tailscale_host).toBe('desk.tail1234.ts.net')
+  })
+
+  it('rejects a tailscale_host that is not a string', () => {
+    expect(
+      parsePairingQr(JSON.stringify({ ...qr, tailscale_host: 7 })),
+    ).toBeNull()
   })
 })
 
@@ -173,5 +211,63 @@ describe('shouldOfferPush', () => {
     expect(
       shouldOfferPush({ support: 'unsupported', permission: 'undetermined' }),
     ).toBe(false)
+  })
+})
+
+describe('pairingUrlHost', () => {
+  it('returns the host of a pairing attempt URL', () => {
+    expect(pairingUrlHost('wss://192.168.1.42:47823/stream')).toBe(
+      '192.168.1.42',
+    )
+    expect(pairingUrlHost('wss://mac.tail1234.ts.net:28617/stream')).toBe(
+      'mac.tail1234.ts.net',
+    )
+  })
+
+  it('returns null for any other shape', () => {
+    expect(pairingUrlHost('https://example.com/')).toBeNull()
+  })
+})
+
+describe('pairingRefusal', () => {
+  it('reads the code the desktop puts in its auth_fail reason', () => {
+    expect(pairingRefusal('pairing_declined: the request was declined')).toBe(
+      'declined',
+    )
+    expect(pairingRefusal('pairing_timeout: not approved in time')).toBe(
+      'timeout',
+    )
+    expect(pairingRefusal('pairing_canceled: window closed')).toBe('canceled')
+    expect(
+      pairingRefusal('pairing_contested: another device used the same code'),
+    ).toBe('contested')
+  })
+
+  it('is null for failures that are worth another endpoint', () => {
+    expect(pairingRefusal('pairing timeout at wss://x:1/stream')).toBeNull()
+    expect(
+      pairingRefusal('socket closed before pairing_complete: 1006'),
+    ).toBeNull()
+    expect(pairingRefusal('pairing_start timeout: not received')).toBeNull()
+  })
+})
+
+describe('parsePairingCodeFrame', () => {
+  it('reads the code the desktop sends while it asks its user', () => {
+    expect(
+      parsePairingCodeFrame(
+        JSON.stringify({ op: 'pairing_code', body: { code: '482 913' } }),
+      ),
+    ).toBe('482 913')
+  })
+
+  it('is null for other frames and malformed input', () => {
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'auth_ok', body: {} })),
+    ).toBeNull()
+    expect(
+      parsePairingCodeFrame(JSON.stringify({ op: 'pairing_code', body: {} })),
+    ).toBeNull()
+    expect(parsePairingCodeFrame('not json')).toBeNull()
   })
 })

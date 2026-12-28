@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Text, TextInput } from 'react-native'
 import { z } from 'zod'
+import { Field } from '@/components/ui/Field'
 import { sendRenameProject, sendRenameTab } from '@/modules/wss/client'
 import { SheetLayout } from './SheetLayout'
 
@@ -85,7 +85,7 @@ export function RenameSheet({ target, onDismiss }: Props) {
   return (
     <SheetLayout
       visible={target !== null}
-      title={target?.kind === 'project' ? 'Rename Project' : 'Rename Tab'}
+      title={target?.kind === 'project' ? 'Rename project' : 'Rename tab'}
       onDismiss={onDismiss}
       onSubmit={handleSubmit(onSubmit)}
       submitLabel="Save"
@@ -95,20 +95,16 @@ export function RenameSheet({ target, onDismiss }: Props) {
         control={control}
         name="name"
         render={({ field: { value, onChange, onBlur } }) => (
-          <TextInput
+          <Field
+            label="Name"
             autoFocus
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
-            className="border-border bg-card text-foreground rounded-md border px-3 py-2"
+            error={errors.name?.message}
           />
         )}
       />
-      {errors.name?.message && (
-        <Text className="text-destructive mt-1 text-xs">
-          {errors.name.message}
-        </Text>
-      )}
     </SheetLayout>
   )
 }

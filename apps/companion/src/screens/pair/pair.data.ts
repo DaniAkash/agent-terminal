@@ -2,10 +2,17 @@ import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 import type { DeviceRecord } from '@/modules/stores/$devices'
 import { saveDeviceToSecureStore } from '@/modules/stores/$devices'
+import { clearRevocation } from '@/modules/stores/$revocation'
 import { PinnedWebSocket } from '../../../modules/pinned-websocket'
 import {
+  type DeviceMeta,
+  type PairingReply,
+  runPairingExchange,
+} from './pair.exchange'
+import {
   buildPairingAttemptUrls,
-  parsePairingCompleteFrame,
+  pairingRefusal,
+  pairingUrlHost,
 } from './pair.helpers'
 import type { PairingQrPayload } from './pair.types'
 
@@ -22,6 +29,7 @@ import type { PairingQrPayload } from './pair.types'
  */
 export async function completePairing(
   qr: PairingQrPayload,
+  onCode?: (code: string) => void,
 ): Promise<DeviceRecord> {
   // URL builder is a pure helper in pair.helpers so the branching is
   // testable without a WebSocket.
@@ -39,6 +47,7 @@ export async function completePairing(
         qr.pairing_token,
         qr.fingerprint,
         meta,
+        onCode,
       )
       const record: DeviceRecord = {
         token: token.device_token,
@@ -47,15 +56,25 @@ export async function completePairing(
         port: qr.port,
         fingerprint: qr.fingerprint,
         deviceHint: qr.device_hint,
-        lastIp: qr.ips[0] ?? null,
+        // Seed the reconnect cache with the endpoint that just worked,
+        // not the first enumerated address, which this phone may not
+        // be able to reach at all.
+        lastIp: pairingUrlHost(url) ?? qr.ips[0] ?? null,
         lastPort: qr.port,
         ...(qr.host === undefined ? {} : { host: qr.host }),
+        ...(qr.tailscale_host === undefined
+          ? {}
+          : { tailscaleHost: qr.tailscale_host }),
       }
       await saveDeviceToSecureStore(record)
+      clearRevocation()
       console.log(`[pair] success via ${maskUrl(url)}`)
       return record
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
+      // The desktop answered no. Trying the next endpoint would only
+      // prompt the user again for a request they already settled.
+      if (pairingRefusal(msg)) throw e
       failures.push(`${maskUrl(url)}: ${msg}`)
       console.warn(`[pair] attempt failed at ${maskUrl(url)}: ${msg}`)
     }
@@ -84,109 +103,20 @@ function maskUrl(url: string): string {
   )
 }
 
-interface PairingReply {
-  device_token: string
-  device_id: string
-}
-
-interface DeviceMeta {
-  device_name: string
-  platform: string
-  model: string | null
-}
-
-/**
- * Open a WSS socket, send the auth + pairing frames, and resolve
- * with the minted device token. Bounded 15s total timeout so a
- * misbehaved server (or wrong URL) fails fast enough that the
- * next endpoint attempt still has budget.
- */
 function runPairingSocket(
   url: string,
   pairingToken: string,
   fingerprint: string,
   meta: DeviceMeta,
+  onCode?: (code: string) => void,
 ): Promise<PairingReply> {
-  return new Promise<PairingReply>((resolve, reject) => {
-    let settled = false
-    let ws: PinnedWebSocket
-    try {
-      ws = new PinnedWebSocket(url, { fingerprint })
-    } catch (e) {
-      reject(e instanceof Error ? e : new Error(String(e)))
-      return
-    }
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      ws.close()
-      reject(new Error(`pairing timeout at ${url}`))
-    }, 15_000)
-    const done = (fn: () => void) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      fn()
-      ws.close()
-    }
-
-    ws.onopen = () => {
-      // Auth with the PAIRING: prefix. Server dispatches into its
-      // pairing_flow sub-task on receipt.
-      ws.send(
-        JSON.stringify({
-          op: 'auth',
-          body: { token: `PAIRING:${pairingToken}` },
-        }),
-      )
-    }
-    ws.onmessage = (event) => {
-      const raw = event.data
-      const complete = parsePairingCompleteFrame(raw)
-      if (complete) {
-        done(() => resolve(complete))
-        return
-      }
-      let frame: { op?: string; body?: { reason?: string } }
-      try {
-        frame = JSON.parse(raw)
-      } catch (e) {
-        done(() => reject(e instanceof Error ? e : new Error(String(e))))
-        return
-      }
-      if (frame.op === 'auth_fail') {
-        done(() => reject(new Error(String(frame.body?.reason ?? 'auth_fail'))))
-        return
-      }
-      if (frame.op === 'auth_ok') {
-        // Send our metadata so the server can mint the token.
-        ws.send(
-          JSON.stringify({
-            op: 'pairing_start',
-            body: {
-              op_id: 1,
-              body: {
-                device_name: meta.device_name,
-                platform: meta.platform,
-                model: meta.model,
-              },
-            },
-          }),
-        )
-      }
-    }
-    ws.onerror = (event) => {
-      done(() => reject(new Error(event.message || `socket error at ${url}`)))
-    }
-    ws.onclose = (event) => {
-      if (settled) return
-      done(() =>
-        reject(
-          new Error(`socket closed before pairing_complete: ${event.code}`),
-        ),
-      )
-    }
-  })
+  let ws: PinnedWebSocket
+  try {
+    ws = new PinnedWebSocket(url, { fingerprint })
+  } catch (e) {
+    return Promise.reject(e instanceof Error ? e : new Error(String(e)))
+  }
+  return runPairingExchange(ws, { url, pairingToken, meta, onCode })
 }
 
 /**
