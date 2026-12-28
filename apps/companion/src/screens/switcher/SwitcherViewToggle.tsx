@@ -22,7 +22,7 @@ export function SwitcherViewToggle({
   onChange: (view: SessionView) => void
 }) {
   return (
-    <View className="bg-selected flex-row gap-0.5 rounded-sm p-0.5">
+    <View className="border-border bg-selected h-8 flex-row gap-0.5 rounded-sm border p-0.5">
       {OPTIONS.map((opt) => {
         const active = view === opt.value
         return (
@@ -31,13 +31,16 @@ export function SwitcherViewToggle({
             onPress={() => onChange(opt.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            className={`flex-1 items-center rounded-sm px-3 py-1.5 ${
-              active ? 'bg-surface-0' : ''
+            // The track is 32pt; the slack above and below brings each
+            // segment to the 44pt minimum target.
+            hitSlop={{ top: 6, bottom: 6 }}
+            className={`flex-1 items-center justify-center rounded-xs px-2 ${
+              active ? 'bg-surface-0 shadow-sm' : ''
             }`}
           >
             <Text
-              className={`text-label ${
-                active ? 'text-fg-1 font-medium' : 'text-fg-2'
+              className={`text-label font-medium ${
+                active ? 'text-fg-1' : 'text-fg-2'
               }`}
             >
               {opt.label}

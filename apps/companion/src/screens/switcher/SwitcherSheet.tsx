@@ -121,9 +121,10 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   onPress={openNotifications}
                   accessibilityRole="button"
                   accessibilityLabel="Notification settings"
-                  className="active:bg-pressed rounded-full p-1.5"
+                  hitSlop={8}
+                  className="active:bg-pressed h-7 w-7 items-center justify-center rounded-sm"
                 >
-                  <Icon name="bell" size={13} />
+                  <Icon name="bell" size={14} />
                 </Pressable>
               </View>
               <View className="flex-row items-center gap-1.5">
@@ -131,13 +132,14 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   onPress={openDesktops}
                   accessibilityRole="button"
                   accessibilityLabel={`Connected to ${deviceName ?? 'a desktop'}. Switch desktop.`}
-                  className="border-border active:bg-pressed flex-row items-center gap-1.5 rounded-full border px-3 py-1.5"
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  className="border-border active:bg-pressed h-8 flex-row items-center gap-1.5 rounded-sm border px-2.5"
                 >
                   <View className="bg-status-running h-1.5 w-1.5 rounded-full" />
                   <Text numberOfLines={1} className="text-fg-1 text-label">
                     {deviceName ?? 'desktop'}
                   </Text>
-                  <Icon name="chevron-down" size={13} />
+                  <Icon name="chevron-down" size={12} tone="fg3" />
                 </Pressable>
               </View>
             </View>
@@ -149,9 +151,12 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
           <Pressable
             onPress={() => setShowNewProject(true)}
             accessibilityRole="button"
-            className="border-border active:bg-pressed mx-1 mt-3 items-center rounded-sm border px-3 py-2.5"
+            className="active:bg-pressed mt-2 min-h-11 flex-row items-center gap-2 rounded-sm pl-1"
           >
-            <Text className="text-fg-1 text-body">New project</Text>
+            <View className="h-4 w-4 items-center justify-center">
+              <Icon name="plus" size={12} />
+            </View>
+            <Text className="text-fg-2 text-body">New project</Text>
           </Pressable>
         }
       />

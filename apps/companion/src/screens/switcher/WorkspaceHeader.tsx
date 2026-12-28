@@ -1,5 +1,6 @@
 import type { WorkspaceGroup } from '@agent-terminal/core-ui'
 import { Pressable, Text, View } from 'react-native'
+import { DisclosureChevron } from '@/components/ui/DisclosureChevron'
 import { Icon } from '@/components/ui/Icon'
 
 /**
@@ -22,22 +23,22 @@ export function WorkspaceHeader({
   onToggle: () => void
   onNewSession: () => void
 }) {
+  const current = group.sessions.some((session) => session.isCurrent)
   return (
-    <View className="flex-row items-center gap-1 px-1 pt-3 pb-1">
+    <View className="min-h-11 flex-row items-center pt-2">
       <Pressable
         onPress={onToggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
         accessibilityLabel={headerLabel(group)}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        className="active:bg-pressed flex-1 flex-row items-center gap-2 rounded-sm py-1"
+        className="active:bg-pressed min-h-11 flex-1 flex-row items-center gap-2 self-stretch rounded-sm pl-1"
       >
-        <View className="w-3 items-center">
-          <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={13} />
-        </View>
+        <DisclosureChevron open={!collapsed} />
         <Text
           numberOfLines={1}
-          className="text-fg-1 text-label flex-1 font-medium"
+          className={`text-label flex-1 font-medium ${
+            current ? 'text-fg-1' : 'text-fg-2'
+          }`}
         >
           {group.projectName}
         </Text>
@@ -46,10 +47,9 @@ export function WorkspaceHeader({
         onPress={onNewSession}
         accessibilityRole="button"
         accessibilityLabel={`New session in ${group.projectName}`}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        className="active:bg-pressed rounded-sm px-2 py-1"
+        className="active:bg-pressed min-h-11 w-11 items-center justify-center self-stretch rounded-sm"
       >
-        <Icon name="plus" size={16} />
+        <Icon name="plus" size={14} />
       </Pressable>
     </View>
   )
