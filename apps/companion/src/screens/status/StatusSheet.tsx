@@ -8,7 +8,7 @@ import { Text, View } from 'react-native'
 import { $session } from '@/modules/stores/$session'
 import { $tabState } from '@/modules/stores/$tabState'
 import { relativeAge } from '@/screens/switcher/switcher.helpers'
-import { dotClass } from '@/screens/tab/tab-status.helpers'
+import { dotClass, stateTextClass } from '@/screens/tab/tab-status.helpers'
 import { type StatusField, sessionStatus } from './status.helpers'
 
 interface StatusSheetProps {
@@ -28,7 +28,7 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
 
   if (!status) {
     return (
-      <View className="bg-surface-0 flex-1 items-center justify-center p-6">
+      <View className="bg-surface-raised flex-1 items-center justify-center p-6">
         <Text className="text-fg-2 text-body">
           This session is no longer on the desktop.
         </Text>
@@ -37,10 +37,13 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
   }
 
   return (
-    <View collapsable={false} className="bg-surface-0 flex-1 gap-4 px-4 pt-4">
+    <View
+      collapsable={false}
+      className="bg-surface-raised flex-1 gap-4 px-4 pt-4"
+    >
       <View className="flex-row items-center gap-2">
         <View
-          className={`h-2.5 w-2.5 rounded-full ${dotClass(status.visual)}`}
+          className={`h-1.5 w-1.5 rounded-full ${dotClass(status.visual)}`}
         />
         <Text
           numberOfLines={1}
@@ -48,7 +51,9 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
         >
           {status.label}
         </Text>
-        <Text className="text-fg-3 text-caption">{status.state}</Text>
+        <Text className={`text-caption ${stateTextClass(status.visual)}`}>
+          {status.state}
+        </Text>
       </View>
 
       <View className="gap-2.5">

@@ -8,6 +8,7 @@ import ChevronDown from 'lucide-react-native/icons/chevron-down'
 import ChevronRight from 'lucide-react-native/icons/chevron-right'
 import ChevronUp from 'lucide-react-native/icons/chevron-up'
 import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical'
+import GripVertical from 'lucide-react-native/icons/grip-vertical'
 import Plus from 'lucide-react-native/icons/plus'
 import Sparkles from 'lucide-react-native/icons/sparkles'
 import type { Palette } from '@/modules/theme/palette'
@@ -27,6 +28,7 @@ const ICONS = {
   'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
   'ellipsis-vertical': EllipsisVertical,
+  'grip-vertical': GripVertical,
   plus: Plus,
   sparkles: Sparkles,
 } as const satisfies Record<string, LucideIcon>

@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { z } from 'zod'
+import { DisclosureChevron } from '@/components/ui/DisclosureChevron'
+import { Field } from '@/components/ui/Field'
 import { sendCreateTab } from '@/modules/wss/client'
 import { SheetLayout } from './SheetLayout'
 
@@ -65,76 +67,64 @@ export function NewTabSheet({ projectId, onDismiss }: Props) {
       isSubmitting={isSubmitting}
     >
       <View className="gap-3">
-        <View>
-          <Text className="text-fg-2 text-label mb-1">Label (optional)</Text>
-          <Controller
-            control={control}
-            name="label"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <TextInput
-                autoFocus
-                value={value ?? ''}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="shell"
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
-              />
-            )}
-          />
-          {errors.label?.message && (
-            <Text className="text-status-error-text text-caption mt-1">
-              {errors.label.message}
-            </Text>
+        <Controller
+          control={control}
+          name="label"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Field
+              label="Label (optional)"
+              autoFocus
+              value={value ?? ''}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="shell"
+              error={errors.label?.message}
+            />
           )}
-        </View>
+        />
         <Pressable
           onPress={() => setAdvanced((v) => !v)}
-          className="self-start"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: advanced }}
+          className="active:bg-pressed -mx-1 min-h-11 flex-row items-center gap-2 self-start rounded-sm px-1"
         >
-          <Text className="text-fg-2 text-body">
-            {advanced ? '− Hide advanced' : '+ Advanced'}
-          </Text>
+          <DisclosureChevron open={advanced} />
+          <Text className="text-fg-2 text-body">Advanced</Text>
         </Pressable>
         {advanced && (
           <>
-            <View>
-              <Text className="text-fg-2 text-label mb-1">Starting cwd</Text>
-              <Controller
-                control={control}
-                name="cwd"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <TextInput
-                    value={value ?? ''}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="/Users/you/repo"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
-                  />
-                )}
-              />
-            </View>
-            <View>
-              <Text className="text-fg-2 text-label mb-1">
-                Command (defaults to $SHELL)
-              </Text>
-              <Controller
-                control={control}
-                name="cmd"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <TextInput
-                    value={value ?? ''}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="/bin/zsh"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
-                  />
-                )}
-              />
-            </View>
+            <Controller
+              control={control}
+              name="cwd"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Field
+                  label="Starting cwd"
+                  mono
+                  value={value ?? ''}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="/Users/you/repo"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="cmd"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <Field
+                  label="Command (defaults to $SHELL)"
+                  mono
+                  value={value ?? ''}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="/bin/zsh"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              )}
+            />
           </>
         )}
       </View>

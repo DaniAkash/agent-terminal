@@ -46,7 +46,7 @@ export function NotificationsSheet() {
   const canConfigure = push.prefs.enabled && push.support !== 'unsupported'
 
   return (
-    <View collapsable={false} className="bg-surface-0 flex-1">
+    <View collapsable={false} className="bg-surface-raised flex-1">
       <View className="px-4 pt-3 pb-1">
         <Text className="text-fg-1 text-title font-semibold">
           Notifications
@@ -69,6 +69,7 @@ export function NotificationsSheet() {
             value={push.prefs.enabled}
             disabled={push.support === 'unsupported'}
             onValueChange={(v) => void toggle(v)}
+            trackColorOnClassName="accent-primary"
             accessibilityLabel="Notify me when an agent needs attention"
           />
         </Row>
@@ -83,7 +84,7 @@ export function NotificationsSheet() {
                   delaySeconds: nextDelay(push.prefs.delaySeconds),
                 })
               }
-              className="active:bg-pressed flex-row items-center gap-3 rounded-sm px-3 py-3"
+              className="active:bg-pressed min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5"
             >
               <View className="flex-1">
                 <Text className="text-fg-1 text-body">
@@ -105,6 +106,7 @@ export function NotificationsSheet() {
               <Switch
                 value={push.prefs.redactNames}
                 onValueChange={(v) => void update({ redactNames: v })}
+                trackColorOnClassName="accent-primary"
                 accessibilityLabel="Hide project and tab names"
               />
             </Row>
@@ -128,7 +130,7 @@ const TONE_CLASS = {
 
 function StatusRow({ status }: { status: StatusView }) {
   const body = (
-    <View className="flex-row items-center gap-3 rounded-sm px-3 py-3">
+    <View className="min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5">
       <View className="flex-1">
         <Text className="text-fg-1 text-body">Status</Text>
         <Text className="text-fg-3 text-caption">{status.detail}</Text>
@@ -165,7 +167,7 @@ interface RowProps {
 function Row({ title, subtitle, disabled, children }: RowProps) {
   return (
     <View
-      className={`flex-row items-center gap-3 rounded-sm px-3 py-3 ${
+      className={`min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5 ${
         disabled ? 'opacity-50' : ''
       }`}
     >

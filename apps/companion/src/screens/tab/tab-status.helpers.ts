@@ -99,3 +99,13 @@ export function dotClass(visual: TabVisual): string {
   if (visual.dot === 'error') return 'bg-status-error'
   return 'bg-status-idle'
 }
+
+/**
+ * Uniwind class for a state written as a word: the status colour's text
+ * variant, which clears AA where the graphic colour would not.
+ */
+export function stateTextClass(visual: TabVisual): string {
+  const dot = dotClass(visual)
+  if (dot === 'bg-status-idle') return 'text-fg-3'
+  return `${dot.replace('bg-', 'text-')}-text`
+}

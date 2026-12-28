@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { DONE_LINGER_MS } from '@agent-terminal/core-ui'
 import type { TabSummary } from '@/modules/wss/protocol.gen'
-import { doneExpiresAt, dotClass, tabVisualFor } from './tab-status.helpers'
+import {
+  doneExpiresAt,
+  dotClass,
+  stateTextClass,
+  tabVisualFor,
+} from './tab-status.helpers'
 
 const NOW = 1_700_000_000_000
 
@@ -145,5 +150,25 @@ describe('dotClass', () => {
         ),
       ),
     ).toBe('bg-status-done')
+  })
+})
+
+describe('stateTextClass', () => {
+  test('a state word takes the text variant of its status colour', () => {
+    expect(
+      stateTextClass(
+        tabVisualFor(
+          tab({ agent_id: 'claude-code', agent_state: 'awaiting' }),
+          NOW,
+        ),
+      ),
+    ).toBe('text-status-awaiting-text')
+    expect(
+      stateTextClass(tabVisualFor(tab({ agent_state: 'error' }), NOW)),
+    ).toBe('text-status-error-text')
+  })
+
+  test('idle stays a quiet caption rather than a status colour', () => {
+    expect(stateTextClass(tabVisualFor(undefined, NOW))).toBe('text-fg-3')
   })
 })

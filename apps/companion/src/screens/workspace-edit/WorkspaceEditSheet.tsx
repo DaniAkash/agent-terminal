@@ -6,6 +6,7 @@ import DraggableFlatList, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { $session } from '@/modules/stores/$session'
 import {
@@ -149,23 +150,21 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
             </Text>
           )}
         </View>
-        <Pressable
+        <Button
+          label="Session"
+          icon="plus"
+          variant="outline"
+          size="small"
           onPress={() => setShowNewTab(true)}
-          accessibilityRole="button"
-          className="border-border active:bg-pressed rounded-sm border px-2 py-1"
-        >
-          <View className="flex-row items-center gap-1">
-            <Icon name="plus" size={12} tone="fg1" />
-            <Text className="text-fg-1 text-label">Session</Text>
-          </View>
-        </Pressable>
+        />
         <Pressable
           onPress={openWorkspaceMenu}
           accessibilityRole="button"
           accessibilityLabel="Project options"
-          className="border-border active:bg-pressed rounded-sm border px-2 py-1"
+          hitSlop={6}
+          className="border-border bg-surface-0 active:bg-pressed h-8 w-8 items-center justify-center rounded-sm border"
         >
-          <Icon name="ellipsis-vertical" size={14} tone="fg1" />
+          <Icon name="ellipsis-vertical" size={14} />
         </Pressable>
       </View>
 
@@ -218,9 +217,9 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         accessibilityRole="button"
         accessibilityLabel={`Reorder ${sessionLabel(item)}`}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-        className="px-3 py-3"
+        className="min-h-11 justify-center px-3"
       >
-        <Text className="text-fg-2 text-label">⠿</Text>
+        <Icon name="grip-vertical" size={14} tone="fg3" />
       </Pressable>
       <Pressable
         onLongPress={onMore}
@@ -228,7 +227,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         disabled={isActive}
         accessibilityRole="button"
         accessibilityLabel={`${sessionLabel(item)}${sleeping ? ', sleeping' : ''}. Long press for options.`}
-        className="flex-1 flex-row items-center gap-2 py-3 pr-3"
+        className="min-h-11 flex-1 flex-row items-center gap-2 pr-3"
       >
         <Text
           numberOfLines={1}

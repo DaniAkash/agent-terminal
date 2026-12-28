@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
-import { Text, TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import { z } from 'zod'
+import { Field } from '@/components/ui/Field'
 import { sendCreateProject } from '@/modules/wss/client'
 import { SheetLayout } from './SheetLayout'
 
@@ -60,46 +61,37 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
       isSubmitting={isSubmitting}
     >
       <View className="gap-3">
-        <View>
-          <Text className="text-fg-2 text-label mb-1">Name</Text>
-          <Controller
-            control={control}
-            name="name"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <TextInput
-                autoFocus
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Notes"
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
-              />
-            )}
-          />
-          {errors.name?.message && (
-            <Text className="text-status-error-text text-caption mt-1">
-              {errors.name.message}
-            </Text>
+        <Controller
+          control={control}
+          name="name"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Field
+              label="Name"
+              autoFocus
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Notes"
+              error={errors.name?.message}
+            />
           )}
-        </View>
-        <View>
-          <Text className="text-fg-2 text-label mb-1">Path (optional)</Text>
-          <Controller
-            control={control}
-            name="path"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <TextInput
-                value={value ?? ''}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="/Users/you/notes"
-                autoCapitalize="none"
-                autoCorrect={false}
-                className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
-              />
-            )}
-          />
-        </View>
+        />
+        <Controller
+          control={control}
+          name="path"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <Field
+              label="Path (optional)"
+              mono
+              value={value ?? ''}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="/Users/you/notes"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          )}
+        />
       </View>
     </SheetLayout>
   )

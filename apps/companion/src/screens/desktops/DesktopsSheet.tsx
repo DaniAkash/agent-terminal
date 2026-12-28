@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Button } from '@/components/ui/Button'
 import { $devices, setActiveDevice } from '@/modules/stores/$devices'
 import { $session } from '@/modules/stores/$session'
 import { type DesktopRow, desktopRows } from './desktops.helpers'
@@ -47,7 +48,7 @@ export function DesktopsSheet() {
   }, [settled, router])
 
   return (
-    <View collapsable={false} className="bg-surface-0 flex-1">
+    <View collapsable={false} className="bg-surface-raised flex-1">
       <View className="px-4 pt-3 pb-1">
         <Text className="text-fg-1 text-title font-semibold">Desktops</Text>
         <Text className="text-fg-2 text-body">
@@ -73,15 +74,13 @@ export function DesktopsSheet() {
         </View>
       )}
 
-      <Pressable
-        onPress={() => router.replace('/pair')}
-        accessibilityRole="button"
-        className="border-border active:bg-pressed mx-4 mt-2 items-center rounded-sm border px-3 py-2.5"
-      >
-        <Text className="text-fg-1 text-body font-medium">
-          Pair another desktop
-        </Text>
-      </Pressable>
+      <View className="mx-4 mt-2">
+        <Button
+          label="Pair another desktop"
+          variant="outline"
+          onPress={() => router.replace('/pair')}
+        />
+      </View>
     </View>
   )
 }
@@ -106,12 +105,15 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={`${row.name}${row.isActive ? ', connected' : ''}. ${row.endpoint}`}
-      className={`active:bg-pressed flex-row items-center gap-3 rounded-sm px-3 py-3 ${
+      className={`active:bg-pressed relative min-h-11 flex-row items-center gap-3 rounded-sm px-3 py-2.5 ${
         row.isActive ? 'bg-selected' : ''
       }`}
     >
+      {row.isActive && (
+        <View className="bg-primary absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-xs" />
+      )}
       <View
-        className={`h-2 w-2 rounded-full ${
+        className={`h-1.5 w-1.5 rounded-full ${
           failed
             ? 'bg-status-error'
             : row.isActive
@@ -125,12 +127,12 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
         </Text>
         <Text
           numberOfLines={1}
-          className="text-fg-3 text-mono-caption font-mono"
+          className={`text-mono-caption font-mono ${row.isActive ? 'text-fg-2' : 'text-fg-3'}`}
         >
           {failed ? 'Could not be reached' : row.endpoint}
         </Text>
       </View>
-      {busy && <ActivityIndicator size="small" />}
+      {busy && <ActivityIndicator size="small" colorClassName="accent-fg-3" />}
     </Pressable>
   )
 }

@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Text, TextInput } from 'react-native'
 import { z } from 'zod'
+import { Field } from '@/components/ui/Field'
 import { sendRenameProject, sendRenameTab } from '@/modules/wss/client'
 import { SheetLayout } from './SheetLayout'
 
@@ -95,20 +95,16 @@ export function RenameSheet({ target, onDismiss }: Props) {
         control={control}
         name="name"
         render={({ field: { value, onChange, onBlur } }) => (
-          <TextInput
+          <Field
+            label="Name"
             autoFocus
             value={value}
             onChangeText={onChange}
             onBlur={onBlur}
-            className="border-border bg-surface-0 text-fg-1 text-body rounded-sm border px-3 py-2"
+            error={errors.name?.message}
           />
         )}
       />
-      {errors.name?.message && (
-        <Text className="text-status-error-text text-caption mt-1">
-          {errors.name.message}
-        </Text>
-      )}
     </SheetLayout>
   )
 }
