@@ -35,10 +35,10 @@ export function ConnectScreen() {
 function ConnectHeader() {
   return (
     <View className="gap-2">
-      <Text className="text-foreground text-2xl font-semibold">
+      <Text className="text-foreground text-display font-semibold">
         Pair with desktop
       </Text>
-      <Text className="text-muted-foreground text-sm">
+      <Text className="text-muted-foreground text-body">
         Copy connect_url, token and fingerprint from the desktop's dev config
         file. The desktop rewrites connect_url each launch with the port it
         actually bound.
@@ -58,11 +58,9 @@ function LabeledField({
 }) {
   return (
     <View className="gap-2">
-      <Text className="text-muted-foreground text-xs tracking-wide uppercase">
-        {label}
-      </Text>
+      <Text className="text-muted-foreground text-label">{label}</Text>
       {children}
-      {error && <Text className="text-destructive text-xs">{error}</Text>}
+      {error && <Text className="text-destructive text-caption">{error}</Text>}
     </View>
   )
 }
@@ -80,7 +78,7 @@ function UrlField({ control, errors }: FieldProps) {
         name="url"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3"
+            className="border-input bg-card text-foreground text-body rounded-md border px-3 py-3"
             placeholder="ws://192.168.1.42:47823/stream"
             autoCapitalize="none"
             autoCorrect={false}
@@ -103,7 +101,7 @@ function TokenField({ control, errors }: FieldProps) {
         name="token"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3 font-mono"
+            className="border-input bg-card text-foreground text-mono-label rounded-md border px-3 py-3 font-mono"
             placeholder="paste the UUID from companion-dev.json"
             autoCapitalize="none"
             autoCorrect={false}
@@ -125,7 +123,7 @@ function FingerprintField({ control, errors }: FieldProps) {
         name="fingerprint"
         render={({ field: { onChange, value, onBlur } }) => (
           <TextInput
-            className="border-input bg-card text-foreground rounded-md border px-3 py-3 font-mono"
+            className="border-input bg-card text-foreground text-mono-label rounded-md border px-3 py-3 font-mono"
             placeholder="paste the fingerprint from companion-dev.json"
             autoCapitalize="none"
             autoCorrect={false}
@@ -150,9 +148,9 @@ function FormErrors({
   return (
     <>
       {rootMessage && (
-        <Text className="text-destructive text-sm">{rootMessage}</Text>
+        <Text className="text-destructive text-body">{rootMessage}</Text>
       )}
-      {server && <Text className="text-destructive text-sm">{server}</Text>}
+      {server && <Text className="text-destructive text-body">{server}</Text>}
     </>
   )
 }
@@ -170,7 +168,7 @@ function SubmitButton({
       disabled={disabled}
       className="bg-accent items-center rounded-md px-4 py-3"
     >
-      <Text className="text-accent-foreground text-base font-semibold">
+      <Text className="text-accent-foreground text-body font-medium">
         {disabled ? 'Connecting…' : 'Connect'}
       </Text>
     </Pressable>

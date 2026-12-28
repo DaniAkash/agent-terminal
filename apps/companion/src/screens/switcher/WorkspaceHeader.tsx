@@ -37,7 +37,7 @@ export function WorkspaceHeader({
         </View>
         <Text
           numberOfLines={1}
-          className="text-foreground flex-1 text-xs font-medium uppercase"
+          className="text-foreground text-label flex-1 font-medium"
         >
           {group.projectName}
         </Text>

@@ -49,16 +49,16 @@ export function DesktopsSheet() {
   return (
     <View collapsable={false} className="bg-background flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-base font-semibold">
+        <Text className="text-foreground text-title font-semibold">
           Desktops
         </Text>
-        <Text className="text-muted-foreground text-xs">
+        <Text className="text-muted-foreground text-body">
           Each desktop keeps its own sessions and its own last-opened one.
         </Text>
       </View>
 
       {rows.length === 0 ? (
-        <Text className="text-muted-foreground px-4 py-6 text-sm">
+        <Text className="text-muted-foreground text-body px-4 py-6">
           No desktops paired yet.
         </Text>
       ) : (
@@ -80,7 +80,9 @@ export function DesktopsSheet() {
         accessibilityRole="button"
         className="border-border active:bg-accent-soft mx-4 mt-2 items-center rounded-md border px-3 py-2.5"
       >
-        <Text className="text-foreground text-sm">Pair another desktop</Text>
+        <Text className="text-foreground text-body font-medium">
+          Pair another desktop
+        </Text>
       </Pressable>
     </View>
   )
@@ -120,10 +122,16 @@ function DesktopRowItem({ row, busy, status, onPress }: DesktopRowItemProps) {
         }`}
       />
       <View className="flex-1">
-        <Text numberOfLines={1} className="text-foreground text-sm font-medium">
+        <Text
+          numberOfLines={1}
+          className="text-foreground text-body font-medium"
+        >
           {row.name}
         </Text>
-        <Text numberOfLines={1} className="text-muted-foreground text-xs">
+        <Text
+          numberOfLines={1}
+          className="text-muted-foreground text-mono-caption font-mono"
+        >
           {failed ? 'Could not be reached' : row.endpoint}
         </Text>
       </View>

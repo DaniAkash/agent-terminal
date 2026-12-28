@@ -114,7 +114,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   wider than it looks: a control there is visible but
                   unreachable, and the tap drags the sheet instead. */}
               <View className="flex-row items-center gap-2">
-                <Text className="text-foreground text-base font-semibold">
+                <Text className="text-foreground text-title font-semibold">
                   Sessions
                 </Text>
                 <Pressable
@@ -134,7 +134,10 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
                   className="bg-muted active:bg-accent-soft flex-row items-center gap-1.5 rounded-full px-3 py-1.5"
                 >
                   <View className="bg-success h-1.5 w-1.5 rounded-full" />
-                  <Text numberOfLines={1} className="text-foreground text-xs">
+                  <Text
+                    numberOfLines={1}
+                    className="text-foreground text-label"
+                  >
                     {deviceName ?? 'desktop'}
                   </Text>
                   <Icon name="chevron-down" size={13} />
@@ -151,7 +154,7 @@ export function SwitcherSheet({ currentKey }: SwitcherSheetProps) {
             accessibilityRole="button"
             className="border-border active:bg-accent-soft mx-1 mt-3 items-center rounded-lg border px-3 py-2.5"
           >
-            <Text className="text-foreground text-sm">New project</Text>
+            <Text className="text-foreground text-body">New project</Text>
           </Pressable>
         }
       />
@@ -193,7 +196,7 @@ function SwitcherItemRow({
 }) {
   if (item.type === 'empty') {
     return (
-      <Text className="text-muted-foreground px-3 py-6 text-center text-sm">
+      <Text className="text-muted-foreground text-body px-3 py-6 text-center">
         No sessions on this desktop yet.
       </Text>
     )

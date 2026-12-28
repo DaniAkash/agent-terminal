@@ -61,7 +61,7 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
     >
       <View className="gap-3">
         <View>
-          <Text className="text-muted-foreground mb-1 text-xs">Name</Text>
+          <Text className="text-muted-foreground text-label mb-1">Name</Text>
           <Controller
             control={control}
             name="name"
@@ -72,18 +72,18 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="Notes"
-                className="border-border bg-card text-foreground rounded-md border px-3 py-2"
+                className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
               />
             )}
           />
           {errors.name?.message && (
-            <Text className="text-destructive mt-1 text-xs">
+            <Text className="text-destructive text-caption mt-1">
               {errors.name.message}
             </Text>
           )}
         </View>
         <View>
-          <Text className="text-muted-foreground mb-1 text-xs">
+          <Text className="text-muted-foreground text-label mb-1">
             Path (optional)
           </Text>
           <Controller
@@ -97,7 +97,7 @@ export function NewProjectSheet({ visible, onDismiss }: Props) {
                 placeholder="/Users/you/notes"
                 autoCapitalize="none"
                 autoCorrect={false}
-                className="border-border bg-card text-foreground rounded-md border px-3 py-2"
+                className="border-border bg-card text-foreground text-body rounded-md border px-3 py-2"
               />
             )}
           />

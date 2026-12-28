@@ -54,6 +54,23 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
 
+  /* Type scale, the desktop's (packages/core-ui TYPE_SCALE). */
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 18px;
+  --text-title: 15px;
+  --text-title--line-height: 20px;
+  --text-title--font-weight: 600;
+  --text-display: 22px;
+  --text-display--line-height: 26px;
+  --text-mono-label: 12px;
+  --text-mono-label--line-height: 16px;
+  --text-mono-caption: 11px;
+  --text-mono-caption--line-height: 14px;
+
   /* One family name: React Native cannot resolve a font stack. The faces
      are bundled by the expo-font plugin in app.config.ts. */
   --font-mono: 'JetBrains Mono';

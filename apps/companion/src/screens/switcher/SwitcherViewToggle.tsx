@@ -36,7 +36,7 @@ export function SwitcherViewToggle({
             }`}
           >
             <Text
-              className={`text-xs ${
+              className={`text-label ${
                 active ? 'text-foreground font-medium' : 'text-muted-foreground'
               }`}
             >

@@ -50,10 +50,16 @@ export function ActiveTabBar({
       <View className="h-4 w-4 items-center justify-center">
         <SessionGlyph visual={visual} size={14} connected={connected} />
       </View>
-      <Text numberOfLines={1} className="text-foreground text-xs font-medium">
+      <Text
+        numberOfLines={1}
+        className="text-foreground text-mono-label font-mono font-medium"
+      >
         {label}
       </Text>
-      <Text numberOfLines={1} className="text-muted-foreground flex-1 text-xs">
+      <Text
+        numberOfLines={1}
+        className="text-muted-foreground text-caption flex-1"
+      >
         {projectName}
       </Text>
       {visual.showDanger && <DangerBadge />}

@@ -38,17 +38,17 @@ function UnpairedHome() {
   return (
     <View className="bg-background flex-1 items-center justify-center gap-6 p-6">
       <View className="items-center gap-2">
-        <Text className="text-foreground text-2xl font-semibold">
+        <Text className="text-foreground text-display font-semibold">
           Agent Terminal
         </Text>
-        <Text className="text-muted-foreground text-center text-sm">
+        <Text className="text-muted-foreground text-body text-center">
           Pair with a desktop to view and drive its tabs from here.
         </Text>
       </View>
       <View className="w-full gap-3">
         <Link href="/pair" asChild>
           <Pressable className="bg-accent items-center rounded-md px-6 py-3">
-            <Text className="text-accent-foreground text-base font-semibold">
+            <Text className="text-accent-foreground text-body font-medium">
               Scan QR to pair
             </Text>
           </Pressable>
@@ -61,7 +61,7 @@ function UnpairedHome() {
         {__DEV__ && (
           <Link href="/connect" asChild>
             <Pressable className="border-border items-center rounded-md border px-6 py-3">
-              <Text className="text-foreground text-base">
+              <Text className="text-foreground text-body font-medium">
                 Use manual token (dev only)
               </Text>
             </Pressable>
@@ -83,15 +83,15 @@ function ConnectingHome({
   return (
     <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
       <ActivityIndicator size="large" />
-      <Text className="text-foreground text-center text-lg font-semibold">
+      <Text className="text-foreground text-title text-center font-semibold">
         Connecting to {hint ?? 'desktop'}…
       </Text>
-      <Text className="text-muted-foreground text-center text-sm">
+      <Text className="text-muted-foreground text-body text-center">
         Looking for the desktop on your local network.
       </Text>
       {stuck && (
         <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-          <Text className="text-muted-foreground text-center text-sm underline">
+          <Text className="text-muted-foreground text-body text-center underline">
             Stuck? Unpair
           </Text>
         </Pressable>
@@ -130,10 +130,10 @@ function UnreachableHome({
 }) {
   return (
     <View className="bg-background flex-1 items-center justify-center gap-4 p-6">
-      <Text className="text-destructive text-center text-lg font-semibold">
+      <Text className="text-destructive text-title text-center font-semibold">
         Can't reach {hint ?? 'desktop'}
       </Text>
-      <Text className="text-muted-foreground text-center text-sm">
+      <Text className="text-muted-foreground text-body text-center">
         {lastError ??
           'Check that the desktop app is running and both devices are on the same Wi-Fi.'}
       </Text>
@@ -141,12 +141,12 @@ function UnreachableHome({
         onPress={onRetry}
         className="bg-accent items-center rounded-md px-6 py-3"
       >
-        <Text className="text-accent-foreground text-base font-semibold">
+        <Text className="text-accent-foreground text-body font-medium">
           Retry
         </Text>
       </Pressable>
       <Pressable onPress={onUnpair} hitSlop={12} className="mt-2">
-        <Text className="text-muted-foreground text-center text-sm underline">
+        <Text className="text-muted-foreground text-body text-center underline">
           Unpair from desktop
         </Text>
       </Pressable>
@@ -165,15 +165,13 @@ function PairedHome({
   return (
     <View className="bg-background flex-1 gap-6 p-6">
       <View className="gap-1">
-        <Text className="text-muted-foreground text-xs tracking-wide uppercase">
-          Connected to
-        </Text>
+        <Text className="text-muted-foreground text-caption">Connected to</Text>
         {/* The desktop's name, not this phone's. `session.deviceName` is
             the name the phone sent at pairing so the desktop could mint a
             token, which makes it the wrong end of the connection to show
             here. The connecting and unreachable states above already use
             `hint`; this is the one that did not. */}
-        <Text className="text-foreground text-2xl font-semibold">
+        <Text className="text-foreground text-display font-semibold">
           {hint ?? 'your desktop'}
         </Text>
       </View>
@@ -183,7 +181,7 @@ function PairedHome({
       </View>
       <Link href="/switcher" asChild>
         <Pressable className="bg-accent items-center rounded-md px-4 py-3">
-          <Text className="text-accent-foreground text-base font-semibold">
+          <Text className="text-accent-foreground text-body font-medium">
             Browse projects
           </Text>
         </Pressable>
@@ -192,7 +190,9 @@ function PairedHome({
         onPress={disconnect}
         className="border-border bg-muted items-center rounded-md border px-4 py-3"
       >
-        <Text className="text-foreground text-base">Disconnect</Text>
+        <Text className="text-foreground text-body font-medium">
+          Disconnect
+        </Text>
       </Pressable>
     </View>
   )
@@ -201,8 +201,10 @@ function PairedHome({
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
     <View className="border-border bg-card flex-1 rounded-md border p-4">
-      <Text className="text-muted-foreground text-xs uppercase">{label}</Text>
-      <Text className="text-foreground text-3xl font-semibold">{value}</Text>
+      <Text className="text-muted-foreground text-caption">{label}</Text>
+      <Text className="text-foreground text-display font-semibold tabular-nums">
+        {value}
+      </Text>
     </View>
   )
 }

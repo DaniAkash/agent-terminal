@@ -47,7 +47,7 @@ export function SheetLayout({
       >
         <Pressable className="flex-1 bg-black/40" onPress={onDismiss} />
         <View className="bg-background rounded-t-2xl p-6">
-          <Text className="text-foreground mb-4 text-lg font-semibold">
+          <Text className="text-foreground text-title mb-4 font-semibold">
             {title}
           </Text>
           {children}

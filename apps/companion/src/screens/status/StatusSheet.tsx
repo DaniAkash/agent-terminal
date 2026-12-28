@@ -29,7 +29,7 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
   if (!status) {
     return (
       <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-sm">
+        <Text className="text-muted-foreground text-body">
           This session is no longer on the desktop.
         </Text>
       </View>
@@ -44,11 +44,13 @@ export function StatusSheet({ projectId, tabId }: StatusSheetProps) {
         />
         <Text
           numberOfLines={1}
-          className="text-foreground flex-1 text-base font-semibold"
+          className="text-foreground text-title flex-1 font-semibold"
         >
           {status.label}
         </Text>
-        <Text className="text-muted-foreground text-xs">{status.state}</Text>
+        <Text className="text-muted-foreground text-caption">
+          {status.state}
+        </Text>
       </View>
 
       <View className="gap-2.5">
@@ -84,14 +86,16 @@ function SubagentList({
   if (items.length === 0) return null
   return (
     <View className="border-border gap-2 border-t pt-3">
-      <Text className="text-muted-foreground text-[11px] uppercase">
+      <Text className="text-muted-foreground text-caption font-medium">
         Subagents
       </Text>
       {items.map((child) => (
         <ChildRow key={child.id} child={child} now={now} />
       ))}
       {overflow > 0 && (
-        <Text className="text-muted-foreground text-xs">+{overflow} more</Text>
+        <Text className="text-muted-foreground text-caption">
+          +{overflow} more
+        </Text>
       )}
     </View>
   )
@@ -101,10 +105,13 @@ function SubagentList({
 function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
   return (
     <View className="gap-0.5">
-      <Text numberOfLines={1} className="text-foreground text-xs">
+      <Text
+        numberOfLines={1}
+        className="text-foreground text-mono-label font-mono"
+      >
         {childLabel(child)}
       </Text>
-      <Text numberOfLines={1} className="text-muted-foreground text-[11px]">
+      <Text numberOfLines={1} className="text-muted-foreground text-caption">
         {childStatus(child, relativeAge(child.updatedAt, now))}
       </Text>
     </View>
@@ -114,9 +121,11 @@ function ChildRow({ child, now }: { child: AgentChildReport; now: number }) {
 function FieldRow({ field }: { field: StatusField }) {
   return (
     <View className="flex-row items-start gap-3">
-      <Text className="text-muted-foreground w-24 text-xs">{field.label}</Text>
+      <Text className="text-muted-foreground text-caption w-24">
+        {field.label}
+      </Text>
       <Text
-        className={`text-foreground flex-1 text-xs ${field.mono ? 'font-mono' : ''}`}
+        className={`text-foreground flex-1 ${field.mono ? 'text-mono-label font-mono' : 'text-body'}`}
       >
         {field.value}
       </Text>

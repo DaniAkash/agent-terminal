@@ -107,10 +107,13 @@ export function SwitcherChildRowItem({
         <SessionGlyph visual={childVisual(parent.visual, child)} size={11} />
       </View>
       <View className="flex-1">
-        <Text numberOfLines={1} className="text-foreground text-xs">
+        <Text
+          numberOfLines={1}
+          className="text-foreground text-mono-caption font-mono"
+        >
           {label}
         </Text>
-        <Text numberOfLines={1} className="text-muted-foreground text-[11px]">
+        <Text numberOfLines={1} className="text-muted-foreground text-caption">
           {status}
         </Text>
       </View>
@@ -134,11 +137,17 @@ function RowBody({
         <SessionGlyph visual={node.visual} size={14} />
       </View>
       <View className="flex-1">
-        <Text numberOfLines={1} className="text-foreground text-sm font-medium">
+        <Text
+          numberOfLines={1}
+          className="text-foreground text-mono-label font-mono font-medium"
+        >
           {node.label}
         </Text>
         {standalone && (
-          <Text numberOfLines={1} className="text-muted-foreground text-xs">
+          <Text
+            numberOfLines={1}
+            className="text-muted-foreground text-caption"
+          >
             {node.projectName}
           </Text>
         )}
@@ -154,7 +163,7 @@ function RowTrailing({ danger, age }: { danger: boolean; age: string }) {
     <>
       {danger && <DangerBadge />}
       {age !== '' && (
-        <Text className="text-muted-foreground text-xs tabular-nums">
+        <Text className="text-muted-foreground text-mono-caption font-mono tabular-nums">
           {age}
         </Text>
       )}

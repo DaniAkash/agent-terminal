@@ -106,7 +106,7 @@ function KeyButton({
   // A split column is too narrow for a four-letter label at the full
   // size, and a key that wraps onto two lines reads as broken. Only the
   // narrowed keys step down, so the rest of the grid is untouched.
-  const sizeClass = flex < 1 ? 'text-[10px]' : 'text-xs'
+  const sizeClass = flex < 1 ? 'text-[10px]' : 'text-mono-caption'
   // The styling lives on an inner View because uniwind resolves
   // `className` for React Native's own components, not for
   // gesture-handler's Pressable: left on the Pressable the keys lose

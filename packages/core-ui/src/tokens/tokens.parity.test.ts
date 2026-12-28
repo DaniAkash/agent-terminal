@@ -14,7 +14,7 @@ function kebab(key: string): string {
 }
 
 /** Static scales each app writes in its own `@theme`, held to the token module. */
-function expectScales(css: string) {
+function expectTypeScale(css: string) {
   for (const [key, step] of Object.entries(TYPE_SCALE)) {
     const name = `--text-${kebab(key)}`
     expect({ name, size: declared(css, name) }).toEqual({
@@ -26,6 +26,9 @@ function expectScales(css: string) {
       lh: `${step.lineHeight}px`,
     })
   }
+}
+
+function expectRadiusScale(css: string) {
   for (const key of ['xs', 'sm', 'md', 'lg'] as const) {
     const name = `--radius-${key}`
     expect({ name, value: declared(css, name) }).toEqual({
@@ -37,8 +40,14 @@ function expectScales(css: string) {
 
 describe('token parity', () => {
   test('the desktop type and radius scales match the token module', async () => {
-    expectScales(
-      await Bun.file(join(root, 'apps/desktop/src/index.css')).text(),
+    const css = await Bun.file(join(root, 'apps/desktop/src/index.css')).text()
+    expectTypeScale(css)
+    expectRadiusScale(css)
+  })
+
+  test('the companion type scale matches the token module', async () => {
+    expectTypeScale(
+      await Bun.file(join(root, 'apps/companion/global.css')).text(),
     )
   })
 })

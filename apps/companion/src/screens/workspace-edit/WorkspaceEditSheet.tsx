@@ -42,7 +42,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
   if (!project) {
     return (
       <View className="bg-background flex-1 items-center justify-center p-6">
-        <Text className="text-muted-foreground text-sm">
+        <Text className="text-muted-foreground text-body">
           This workspace is no longer on the desktop.
         </Text>
       </View>
@@ -136,12 +136,15 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         <View className="flex-1">
           <Text
             numberOfLines={1}
-            className="text-foreground text-base font-semibold"
+            className="text-foreground text-title font-semibold"
           >
             {project.name}
           </Text>
           {project.path && (
-            <Text numberOfLines={1} className="text-muted-foreground text-xs">
+            <Text
+              numberOfLines={1}
+              className="text-muted-foreground text-mono-caption font-mono"
+            >
               {project.path}
             </Text>
           )}
@@ -153,7 +156,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         >
           <View className="flex-row items-center gap-1">
             <Icon name="plus" size={12} tone="foreground" />
-            <Text className="text-foreground text-xs">Session</Text>
+            <Text className="text-foreground text-label">Session</Text>
           </View>
         </Pressable>
         <Pressable
@@ -166,7 +169,7 @@ export function WorkspaceEditSheet({ projectId }: { projectId: string }) {
         </Pressable>
       </View>
 
-      <Text className="text-muted-foreground px-4 pb-2 text-xs">
+      <Text className="text-muted-foreground text-caption px-4 pb-2">
         Drag the handle to reorder. Long press a session for more.
       </Text>
 
@@ -217,7 +220,7 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
         className="px-3 py-3"
       >
-        <Text className="text-muted-foreground text-xs">⠿</Text>
+        <Text className="text-muted-foreground text-label">⠿</Text>
       </Pressable>
       <Pressable
         onLongPress={onMore}
@@ -229,12 +232,12 @@ function EditableTabRow({ item, drag, isActive, onMore }: EditableTabRowProps) {
       >
         <Text
           numberOfLines={1}
-          className="text-foreground flex-1 font-mono text-sm"
+          className="text-foreground text-mono-label flex-1 font-mono"
         >
           {sessionLabel(item)}
         </Text>
         {sleeping && (
-          <Text className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] uppercase">
+          <Text className="bg-muted text-muted-foreground text-caption rounded px-1.5 py-0.5">
             sleeping
           </Text>
         )}

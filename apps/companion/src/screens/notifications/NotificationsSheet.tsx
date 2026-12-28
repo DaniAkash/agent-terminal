@@ -48,10 +48,10 @@ export function NotificationsSheet() {
   return (
     <View collapsable={false} className="bg-background flex-1">
       <View className="px-4 pt-3 pb-1">
-        <Text className="text-foreground text-base font-semibold">
+        <Text className="text-foreground text-title font-semibold">
           Notifications
         </Text>
-        <Text className="text-muted-foreground text-xs">
+        <Text className="text-muted-foreground text-body">
           Your desktop nudges this phone only when you miss a notification at
           your Mac.
         </Text>
@@ -86,14 +86,14 @@ export function NotificationsSheet() {
               className="active:bg-accent-soft flex-row items-center gap-3 rounded-lg px-3 py-3"
             >
               <View className="flex-1">
-                <Text className="text-foreground text-sm">
+                <Text className="text-foreground text-body">
                   Wait before notifying
                 </Text>
-                <Text className="text-muted-foreground text-xs">
+                <Text className="text-muted-foreground text-caption">
                   Long enough that noticing it yourself wins the race.
                 </Text>
               </View>
-              <Text className="text-accent text-sm">
+              <Text className="text-accent text-body">
                 {formatDelay(push.prefs.delaySeconds)}
               </Text>
             </Pressable>
@@ -112,7 +112,7 @@ export function NotificationsSheet() {
         ) : null}
       </View>
 
-      <Text className="text-muted-foreground px-4 pt-1 text-xs">
+      <Text className="text-muted-foreground text-caption px-4 pt-1">
         Tapping a notification opens the terminal that raised it.
       </Text>
     </View>
@@ -130,10 +130,12 @@ function StatusRow({ status }: { status: StatusView }) {
   const body = (
     <View className="flex-row items-center gap-3 rounded-lg px-3 py-3">
       <View className="flex-1">
-        <Text className="text-foreground text-sm">Status</Text>
-        <Text className="text-muted-foreground text-xs">{status.detail}</Text>
+        <Text className="text-foreground text-body">Status</Text>
+        <Text className="text-muted-foreground text-caption">
+          {status.detail}
+        </Text>
       </View>
-      <Text className={`text-xs ${TONE_CLASS[status.tone]}`}>
+      <Text className={`text-caption ${TONE_CLASS[status.tone]}`}>
         {status.label}
       </Text>
     </View>
@@ -170,8 +172,8 @@ function Row({ title, subtitle, disabled, children }: RowProps) {
       }`}
     >
       <View className="flex-1">
-        <Text className="text-foreground text-sm">{title}</Text>
-        <Text className="text-muted-foreground text-xs">{subtitle}</Text>
+        <Text className="text-foreground text-body">{title}</Text>
+        <Text className="text-muted-foreground text-caption">{subtitle}</Text>
       </View>
       {children}
     </View>
