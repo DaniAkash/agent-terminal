@@ -10,7 +10,7 @@ let { data }: PageProps = $props()
     How to install Agent Terminal, work with projects and agents, and pair the
     companion app. These pages are built from the
     <a
-      href="https://github.com/DaniAkash/agent-terminal/tree/main/docs"
+      href="https://github.com/DaniAkash/agent-terminal/tree/main/apps/website/src/content/docs"
       rel="noreferrer"
       class="text-primary hover:underline"
       >docs folder</a
