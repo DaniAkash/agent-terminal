@@ -28,7 +28,7 @@ Each paired phone keeps its own settings. Two phones on one Mac can want differe
 
 ## What leaves your network
 
-Terminal output and keystrokes never leave your local network. That has not changed.
+Terminal output and keystrokes go only between your phone and your desktop, over your local network or your own Tailscale network. That has not changed.
 
 Notification text does. A phone that is asleep in your pocket cannot be reached over Wi-Fi, so the notification travels through Expo's push service and then Apple's or Google's, the same path every app's notifications take. That is why the switch is off until you turn it on, and why turning it on tells you so.
 
