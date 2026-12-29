@@ -4,6 +4,7 @@ import {
   colorDeclarations,
   renderCompanionTokenCss,
   renderDesktopTokenCss,
+  renderWebsiteTokenCss,
 } from './tokens.css'
 
 function variablesIn(css: string): string[] {
@@ -49,6 +50,16 @@ describe('generated token css', () => {
     expect(variablesIn(blockAfter(css, ':root[data-theme="dark"]'))).toEqual(
       variablesIn(blockAfter(css, ':root {')),
     )
+  })
+
+  test('the website gets the desktop themes plus the shared geometry', () => {
+    const css = renderWebsiteTokenCss()
+    expect(css.startsWith(renderDesktopTokenCss())).toBe(true)
+    const geometry = variablesIn(css.slice(renderDesktopTokenCss().length))
+    expect(geometry).toContain('--radius-lg')
+    expect(geometry).toContain('--text-body')
+    expect(geometry).toContain('--text-mono-label--line-height')
+    expect(geometry).toContain('--motion-easing')
   })
 
   test('only sRGB reaches either app', () => {
