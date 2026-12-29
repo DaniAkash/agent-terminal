@@ -1,7 +1,5 @@
 <script lang="ts">
-import { ArrowUpRight, ShieldCheck } from 'phosphor-svelte'
-import { onMount } from 'svelte'
-let activeSection = $state('overview')
+import { ArrowUpRight } from 'phosphor-svelte'
 const LAST_UPDATED = '12 November 2026'
 const CONTACT_EMAIL = 'hello@daniakash.com'
 const sections = [
@@ -16,69 +14,48 @@ const sections = [
   { label: 'Changes to this policy', id: 'changes' },
   { label: 'Contact', id: 'contact' },
 ]
-onMount(() => {
-  const updateActiveSection = () => {
-    const atBottom =
-      window.scrollY + window.innerHeight >=
-      document.documentElement.scrollHeight - 2
-    let current = sections[0].id
-    for (const section of sections) {
-      const element = document.getElementById(section.id)
-      if (element && element.getBoundingClientRect().top <= 110)
-        current = section.id
-    }
-    activeSection = atBottom ? sections[sections.length - 1].id : current
-  }
-  updateActiveSection()
-  window.addEventListener('scroll', updateActiveSection, { passive: true })
-  window.addEventListener('resize', updateActiveSection)
-  return () => {
-    window.removeEventListener('scroll', updateActiveSection)
-    window.removeEventListener('resize', updateActiveSection)
-  }
-})
 </script>
-<main class="docs-page">
-  <div class="docs-shell">
-    <aside class="docs-sidebar">
-      <div class="docs-sidebar-title"><ShieldCheck size={16} /> PRIVACY</div>
-      <nav aria-label="Privacy policy sections">
-        {#each sections as section}
-          <a
-            href={`#${section.id}`}
-            aria-current={activeSection === section.id ? 'location' : undefined}
-            >{section.label}</a
-          >
-        {/each}
+<main class="mx-auto max-w-6xl px-4 pt-14 sm:px-6 md:pt-20">
+  <div class="grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
+    <aside class="hidden md:block">
+      <nav aria-label="Privacy policy sections" class="sticky top-20">
+        <h2 class="text-ui-label text-fg-3 px-2 font-medium">Privacy policy</h2>
+        <ul class="mt-2 grid gap-0.5">
+          {#each sections as section}
+            <li>
+              <a
+                href={`#${section.id}`}
+                class="text-fg-2 hover:bg-hover hover:text-fg-1 block rounded-md px-2 py-1 text-sm"
+                >{section.label}</a
+              >
+            </li>
+          {/each}
+        </ul>
       </nav>
-      <a class="docs-source" href="/">← Back to home</a>
     </aside>
-    <article class="docs-content">
-      <header class="docs-intro" id="overview">
-        <span class="docs-kicker">AGENT TERMINAL / PRIVACY POLICY</span>
-        <h1>No servers.<br><span>Nothing to collect.</span></h1>
-        <p>
+    <article
+      class="prose prose-tokens prose-headings:font-semibold prose-headings:tracking-tight prose-h2:mt-12 prose-h2:scroll-mt-20 max-w-[72ch]"
+    >
+      <header id="overview" class="not-prose">
+        <h1 class="text-fg-1 text-4xl font-semibold tracking-tight md:text-5xl">
+          No servers. Nothing to collect.
+        </h1>
+        <p class="text-fg-2 mt-4 text-lg">
           This policy covers the Agent Terminal desktop app for macOS and Linux
           and the iOS and Android companion apps. Last updated {LAST_UPDATED}.
         </p>
-        <div class="docs-intro-links">
-          <a href="#leaves-device">What leaves your device <span>↓</span></a
+        <div class="mt-4 flex flex-wrap gap-4 text-sm font-medium">
+          <a href="#leaves-device" class="text-primary hover:underline"
+            >What leaves your device</a
           ><a
             href="https://github.com/DaniAkash/agent-terminal"
-            target="_blank"
             rel="noreferrer"
             >Read the source <ArrowUpRight size={14} /></a
           >
         </div>
       </header>
-      <nav class="docs-mobile-nav" aria-label="Privacy policy sections">
-        {#each sections as section}
-          <a href={`#${section.id}`}>{section.label}</a>
-        {/each}
-      </nav>
 
-      <section class="docs-section" id="short-version">
-        <span class="docs-kicker">01 / THE SHORT VERSION</span>
+      <section id="short-version">
         <h2>The short version</h2>
         <p>
           Agent Terminal has no backend. There is no Agent Terminal account, no
@@ -106,8 +83,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="on-device">
-        <span class="docs-kicker">02 / ON YOUR DEVICE</span>
+      <section id="on-device">
         <h2>What stays on your device</h2>
         <p>
           Everything the apps need in order to work is stored locally, by the
@@ -154,8 +130,7 @@ onMount(() => {
         </ul>
       </section>
 
-      <section class="docs-section" id="leaves-device">
-        <span class="docs-kicker">03 / OFF YOUR DEVICE</span>
+      <section id="leaves-device">
         <h2>What leaves your device, and why</h2>
         <p>
           This is the part a privacy policy exists for, so it is the longest
@@ -269,8 +244,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="pairing">
-        <span class="docs-kicker">04 / PHONE TO DESKTOP</span>
+      <section id="pairing">
         <h2>How your phone talks to your desktop</h2>
         <p>
           The companion app is not a client of a service we run. It is a client
@@ -307,8 +281,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="never">
-        <span class="docs-kicker">05 / NEVER</span>
+      <section id="never">
         <h2>What the apps never do</h2>
         <ul>
           <li>
@@ -346,8 +319,7 @@ onMount(() => {
         </ul>
       </section>
 
-      <section class="docs-section" id="retention">
-        <span class="docs-kicker">06 / RETENTION</span>
+      <section id="retention">
         <h2>Data retention and deletion</h2>
         <p>
           There is no server holding your data, so there is no account to close
@@ -365,8 +337,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="children">
-        <span class="docs-kicker">07 / CHILDREN</span>
+      <section id="children">
         <h2>Children</h2>
         <p>
           The apps do not collect data from anyone, including children. They are
@@ -374,8 +345,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="changes">
-        <span class="docs-kicker">08 / CHANGES</span>
+      <section id="changes">
         <h2>Changes to this policy</h2>
         <p>
           If this policy changes, the updated version is posted here with a new
@@ -385,8 +355,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="contact">
-        <span class="docs-kicker">09 / CONTACT</span>
+      <section id="contact">
         <h2>Contact</h2>
         <p>
           Questions about this policy, or something here that does not match
@@ -394,30 +363,31 @@ onMount(() => {
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, or open an
           issue on GitHub.
         </p>
-        <div class="docs-end-links">
+        <div class="not-prose mt-6 flex flex-wrap gap-4 text-sm font-medium">
           <a href={`mailto:${CONTACT_EMAIL}`}
             >Email us <ArrowUpRight size={14} /></a
           ><a
             href="https://github.com/DaniAkash/agent-terminal/issues/new/choose"
-            target="_blank"
             rel="noreferrer"
             >Open an issue <ArrowUpRight size={14} /></a
           >
         </div>
       </section>
-    </article>
-    <aside class="docs-aside">
-      <span>VERIFY IT YOURSELF</span>
-      <p>
-        Agent Terminal is MIT licensed and developed in the open. Every claim on
-        this page is checkable in the source.
-      </p>
-      <a
-        href="https://github.com/DaniAkash/agent-terminal"
-        target="_blank"
-        rel="noreferrer"
-        >Repository <ArrowUpRight size={13} /></a
+      <aside
+        class="not-prose border-line bg-surface-1 mt-12 rounded-lg border p-5"
       >
-    </aside>
+        <h2 class="text-fg-1 font-medium">Verify it yourself</h2>
+        <p class="text-fg-2 mt-1 text-sm">
+          Agent Terminal is MIT licensed and developed in the open. Every claim
+          on this page is checkable in the source.
+        </p>
+        <a
+          href="https://github.com/DaniAkash/agent-terminal"
+          rel="noreferrer"
+          class="text-primary mt-3 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Repository <ArrowUpRight size={13} /></a
+        >
+      </aside>
+    </article>
   </div>
 </main>
