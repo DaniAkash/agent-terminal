@@ -2,7 +2,7 @@
 
 > Agent Terminal is the open-source terminal for AI coding agents. It groups terminal tabs into projects, shows whether each agent is running, waiting for you, done or failed, brings agent tabs back after a restart, and pairs with an iOS and Android companion app. It is free and MIT licensed.
 
-Agent Terminal is stable on macOS 13 or later (Apple Silicon and Intel) with Zsh. Linux x86-64 builds (AppImage, Debian and RPM) are experimental. Windows is untested. It is a desktop terminal with tabs, not a terminal multiplexer: it has no split panes, and sessions end when the app quits.
+Agent Terminal is stable on macOS 13 or later (Apple Silicon and Intel) with Zsh. Linux x86-64 builds (AppImage, Debian and RPM) are experimental. Windows is untested. It is a desktop terminal with tabs grouped into projects. It has no split panes, and sessions end when the app quits.
 
 ## Documentation
 

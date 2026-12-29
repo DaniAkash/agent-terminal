@@ -35,29 +35,29 @@ const agents = [
 const companionFacts = [
   {
     icon: ShieldCheck,
-    title: 'You approve every phone',
-    body: 'A new phone shows a six digit code. Pairing finishes only when you approve the same code on the desktop.',
+    title: 'Only phones you approve',
+    body: 'A new phone stays out until you say yes on the desktop.',
   },
   {
     icon: Eye,
-    title: 'See which tab it has open',
-    body: 'The desktop shows the tab a paired phone is on, and whether that phone is online or idle.',
+    title: 'See what your phone is watching',
+    body: 'The sidebar marks the tab a paired phone has open, so you know which session is being followed.',
   },
   {
     icon: BellRinging,
-    title: 'Only the alerts you missed',
-    body: 'If an agent needs you and you do not open that tab within the wait, three minutes by default, your phone gets the notification.',
+    title: 'A buzz only when you missed it',
+    body: 'Your phone speaks up when an agent needs you and you did not answer at your desk.',
   },
 ]
 
 const faqs = [
   {
-    q: 'Is it a terminal multiplexer like tmux?',
-    a: 'No. Agent Terminal is a desktop terminal with tabs grouped into projects. It has no split panes, and sessions end when the app quits. Terminal resume starts a recorded agent again when you reopen its tab.',
+    q: 'How is it different from tmux?',
+    a: 'Agent Terminal is a desktop app with tabs grouped into projects and the status of every agent in the sidebar. It has no split panes, and sessions end when the app quits. Agent tabs come back running their agent when you reopen the app.',
   },
   {
     q: 'Which coding agents work with it?',
-    a: 'Claude Code, Codex CLI, opencode, Amp and Kimi Code report their own state. Kilo Code and Mastra connect through hooks. Any other program that emits OSC 7501 gets a live badge as well.',
+    a: 'Claude Code, Codex CLI, opencode, Amp, Kimi Code, Kilo Code and Mastra all show live status. Any other agent can add support on its own.',
     link: { href: '/agents', label: 'See all agents' },
   },
   {
@@ -156,9 +156,14 @@ const faqs = [
           </h3>
           <p class="text-fg-2 mt-2 max-w-lg">
             Every tab shows whether its agent is working, waiting for you, done
-            or failed. Agents report this themselves over OSC 7501, so any
-            program that speaks it gets a live badge.
+            or failed, so you stop clicking through tabs to check.
           </p>
+          <a
+            href="/docs/agents"
+            class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+            >Learn more<span class="sr-only"> about agent status</span>
+            <ArrowRight size={14} aria-hidden="true" /></a
+          >
         </div>
         <div class="border-line mt-auto border-t">
           <ThemedImage
@@ -177,14 +182,15 @@ const faqs = [
           Tabs come back running
         </h3>
         <p class="text-fg-2 mt-2">
-          Quit, crash or restart your Mac. A tab that was running Claude Code,
-          Codex, Kimi Code or Kilo Code reopens that agent in the same directory
-          with its conversation loaded.
+          Quit, crash or reboot, and pick up where you left off. Claude Code,
+          Codex, Kimi Code and Kilo Code tabs reopen in the same folder with the
+          conversation loaded.
         </p>
         <a
           href="/docs/terminal-resume"
           class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
-          >How resume works <ArrowRight size={14} /></a
+          >Learn more<span class="sr-only"> about tabs that come back</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
         >
       </article>
 
@@ -194,14 +200,20 @@ const faqs = [
           Projects that keep up
         </h3>
         <p class="text-fg-2 mt-2">
-          Group tabs by project. Drag a tab or a whole project to reorder, or
-          move a tab to another project from its menu.
+          Keep each repo's tabs together, and move a tab to another project
+          without stopping the agent in it.
           <kbd
             class="border-line bg-surface-0 text-ui-label rounded-xs border px-1 font-mono"
             >⌘P</kbd
           >
           jumps to any recent tab.
         </p>
+        <a
+          href="/docs/projects-and-tabs"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about projects and tabs</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
       </article>
 
       <article class="border-line bg-surface-1 rounded-lg border p-6 md:p-8">
@@ -210,20 +222,32 @@ const faqs = [
           Usage limits, in view
         </h3>
         <p class="text-fg-2 mt-2">
-          Turn on the providers you use to see how much of your session and
-          weekly allowance is left, and when each one resets.
+          See how much of each provider's session and weekly allowance is left,
+          and when it resets, so you can plan around a limit before you hit it.
         </p>
+        <a
+          href="/docs/agent-usage"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about usage limits</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
       </article>
 
       <article class="border-line bg-surface-1 rounded-lg border p-6 md:p-8">
         <Plug size={24} class="text-fg-2" />
         <h3 class="text-fg-1 mt-4 text-lg font-semibold">
-          Ports, branch and process
+          Know when the dev server is up
         </h3>
         <p class="text-fg-2 mt-2">
-          The status bar follows the focused tab: process, memory, listening
-          ports, git branch and working directory.
+          The status bar follows the tab you are on: its process, listening
+          ports, git branch and pull request.
         </p>
+        <a
+          href="/docs/status-bar"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about the status bar</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
       </article>
     </div>
   </section>
@@ -241,9 +265,9 @@ const faqs = [
           Follow your agents from your phone
         </h2>
         <p class="text-fg-2 mt-4 max-w-md">
-          Pair the iOS or Android app with your desktop to watch tabs and type
-          into them over Wi-Fi, or over Tailscale when you are away from your
-          desk.
+          Step away from your desk and keep your agents moving. Watch any tab
+          live on iOS or Android, answer a question, and type into the terminal
+          from wherever you are.
         </p>
         <dl class="mt-8 grid gap-6">
           {#each companionFacts as fact}
@@ -294,7 +318,7 @@ const faqs = [
     >
       <div>
         <h2 class="text-fg-1 text-3xl font-semibold tracking-tight">
-          Open source, with an open protocol
+          Open source, open to every agent
         </h2>
         <a
           href="https://github.com/DaniAkash/agent-terminal"
@@ -313,11 +337,10 @@ const faqs = [
           file an issue, or send a pull request.
         </p>
         <p>
-          Agents report their state with OSC 7501, an escape sequence printed on
-          the terminal stream they already write to, so a new agent can add
-          support on its own.
+          Any agent can add live status on its own, without waiting for a
+          release of Agent Terminal.
           <a href="/docs/agents" class="text-primary hover:underline"
-            >How agent detection works</a
+            >See how agent support works</a
           >.
         </p>
       </div>
