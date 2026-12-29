@@ -286,7 +286,7 @@ const faqs = [
         </p>
       </div>
       <div
-        class="mx-auto grid w-full max-w-md grid-cols-2 items-start gap-4 sm:gap-8 md:max-w-none"
+        class="mx-auto flex w-full max-w-md items-end justify-center gap-4 sm:gap-8 md:max-w-none"
       >
         <img
           src="/screenshots/companion-ios-dark.webp"
@@ -295,7 +295,7 @@ const faqs = [
           height="2044"
           loading="lazy"
           decoding="async"
-          class="h-auto w-full drop-shadow-xl"
+          class="h-auto w-1/2 min-w-0 drop-shadow-xl"
         >
         <img
           src="/screenshots/companion-android-dark.webp"
@@ -304,7 +304,7 @@ const faqs = [
           height="2112"
           loading="lazy"
           decoding="async"
-          class="mt-12 h-auto w-full drop-shadow-xl"
+          class="h-auto w-[48.4%] min-w-0 drop-shadow-xl"
         >
       </div>
     </div>
