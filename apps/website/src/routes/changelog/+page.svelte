@@ -1,234 +1,133 @@
 <script lang="ts">
-import { ArrowUpRight, GitCommit } from 'phosphor-svelte'
-import { onMount, untrack } from 'svelte'
-import type { PageData } from './$types'
+import { ArrowUpRight } from 'phosphor-svelte'
+import { formatDate } from '#lib/releases.ts'
+import type { PageProps } from './$types'
 
-type Release = {
-  id: number
-  tag_name: string
-  name: string | null
-  body: string | null
-  html_url: string
-  published_at: string | null
-  prerelease: boolean
-  draft: boolean
-}
-type NoteLine = { type: 'heading' | 'bullet' | 'text' | 'space'; text: string }
-type InlinePart = {
-  text: string
-  href?: string
-  strong?: boolean
-  code?: boolean
-}
-let { data }: { data: PageData } = $props()
-let releases = $state<Release[]>(untrack(() => data.initialReleases))
-let loading = $state(untrack(() => releases.length === 0))
-let error = $state('')
-let page = $state(1)
-let hasMore = $state(untrack(() => data.initialHasMore))
-let activeController: AbortController | undefined
+let { data }: PageProps = $props()
 
-function lines(body: string | null): NoteLine[] {
-  if (!body?.trim())
-    return [{ type: 'text', text: 'See the release on GitHub for details.' }]
-  return body
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => {
-      const value = line.trim()
-      if (!value) return { type: 'space', text: '' }
-      const heading = value.match(/^#{1,6}\s+(.+)$/)
-      if (heading) return { type: 'heading', text: heading[1] }
-      const bullet = value.match(/^(?:[-*+]\s+|\d+\.\s+)(.*)$/)
-      if (bullet) return { type: 'bullet', text: bullet[1] }
-      return { type: 'text', text: value }
-    })
-}
-function inline(value: string): InlinePart[] {
-  const parts: InlinePart[] = []
-  const pattern =
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`|(https?:\/\/[^\s<>]+)/g
-  let previous = 0
-  for (const match of value.matchAll(pattern)) {
-    const index = match.index ?? 0
-    if (index > previous) parts.push({ text: value.slice(previous, index) })
-    if (match[1]) parts.push({ text: match[1], href: match[2] })
-    else if (match[3]) parts.push({ text: match[3], strong: true })
-    else if (match[4]) parts.push({ text: match[4], code: true })
-    else parts.push({ text: match[5], href: match[5] })
-    previous = index + match[0].length
-  }
-  if (previous < value.length) parts.push({ text: value.slice(previous) })
-  return parts
-}
-function date(value: string | null) {
-  if (!value) return 'Release date unavailable'
-  return new Intl.DateTimeFormat('en', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(value))
-}
-async function loadReleases(nextPage = 1) {
-  loading = true
-  error = ''
-  activeController?.abort()
-  const controller = new AbortController()
-  activeController = controller
-  try {
-    const response = await fetch(
-      `https://api.github.com/repos/DaniAkash/agent-terminal/releases?per_page=5&page=${nextPage}`,
-      {
-        signal: controller.signal,
-        headers: { Accept: 'application/vnd.github+json' },
-      },
-    )
-    if (!response.ok) throw new Error('GitHub could not return the releases.')
-    const data: Release[] = await response.json()
-    const published = data.filter((release) => !release.draft)
-    releases = nextPage === 1 ? published : [...releases, ...published]
-    hasMore =
-      response.headers.get('Link')?.includes('rel="next"') ?? data.length === 5
-    page = nextPage
-  } catch (_err) {
-    if (!controller.signal.aborted)
-      error =
-        'Could not load releases from GitHub. Please try again in a moment.'
-  } finally {
-    if (!controller.signal.aborted) loading = false
-  }
-}
-onMount(() => {
-  if (releases.length === 0) void loadReleases()
-  return () => activeController?.abort()
-})
+type Filter = 'all' | 'desktop' | 'companion'
+const filters: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'companion', label: 'Companion' },
+]
+let filter = $state<Filter>('all')
+let latestDesktop = $derived(
+  data.entries.find((entry) => entry.product === 'desktop' && !entry.prerelease)
+    ?.id,
+)
+let latestCompanion = $derived(
+  data.entries.find(
+    (entry) => entry.product === 'companion' && !entry.prerelease,
+  )?.id,
+)
+const OPEN_COUNT = 2
 </script>
 
-<main class="changelog-page">
-  <div class="changelog-hero">
-    <div class="changelog-kicker"><GitCommit size={15} /> THE BUILD LOG</div>
-    <h1>Always moving<br><span>forward.</span></h1>
-    <p>
-      New features, fixes, and improvements. Follow along as Agent Terminal gets
-      better, one release at a time.
-    </p>
-    <a
-      href="https://github.com/DaniAkash/agent-terminal/releases"
-      target="_blank"
-      rel="noreferrer"
-      >View releases on GitHub <ArrowUpRight size={14} /></a
-    >
-  </div>
-  <div class="changelog-rule"><span>CHANGELOG</span></div>
-  {#if loading && releases.length === 0}
-    <div class="release-state" role="status">
-      <span class="loading-dot"></span>
-      Loading releases from GitHub…
+<main class="mx-auto max-w-4xl px-4 pt-14 sm:px-6 md:pt-20">
+  <h1 class="text-fg-1 text-4xl font-semibold tracking-tight md:text-5xl">
+    Changelog
+  </h1>
+  <p class="text-fg-2 mt-4 max-w-xl text-lg">
+    Every desktop and companion release, with its notes from GitHub. This page
+    is rebuilt each time a release is published.
+  </p>
+  <a
+    href={data.releasesUrl}
+    rel="noreferrer"
+    class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+    >Releases on GitHub <ArrowUpRight size={14} /></a
+  >
+
+  {#if data.entries.length === 0}
+    <div class="border-line bg-surface-1 text-fg-2 mt-12 rounded-lg border p-8">
+      Release notes could not be loaded for this build.
+      <a href={data.releasesUrl} class="text-primary hover:underline"
+        >See every release on GitHub</a
+      >.
     </div>
-  {:else if error && releases.length === 0}
-    <div class="release-state" role="alert">
-      <p>{error}</p>
-      <button type="button" onclick={() => loadReleases()}>Try again</button
-      ><a href="https://github.com/DaniAkash/agent-terminal/releases"
-        >View releases on GitHub <ArrowUpRight size={14} /></a
-      >
-    </div>
-  {:else if releases.length === 0}
-    <div class="release-state">No published releases yet. Check back soon.</div>
   {:else}
-    <div class="release-timeline">
-      {#each releases as release, index (release.id)}
-        <article class="release">
-          <div class="release-meta">
-            <div class="timeline-dot"></div>
-            <time datetime={release.published_at ?? undefined}
-              >{date(release.published_at)}</time
-            ><a
-              class="release-tag"
-              href={release.html_url}
-              target="_blank"
-              rel="noreferrer"
-              >{release.tag_name} <ArrowUpRight size={12} /></a
-            >
-            {#if index === 0 && page >= 1 && !release.prerelease}
-              <span class="latest-label">LATEST</span>
-            {/if}
-            {#if release.prerelease}
-              <span class="latest-label">PRE-RELEASE</span>
-            {/if}
-          </div>
-          <div class="release-content">
-            <div class="release-heading">
-              <div>
-                <span class="release-mobile-date"
-                  >{date(release.published_at)}</span
-                >
-                <h2>{release.name || release.tag_name}</h2>
-              </div>
-              <a
-                href={release.html_url}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`View ${release.tag_name} on GitHub`}
-                ><ArrowUpRight size={18} /></a
-              >
-            </div>
-            <div class="release-notes">
-              {#each lines(release.body) as line}
-                {#if line.type === 'heading'}
-                  <h3>
-                    {#each inline(line.text) as part}
-                      {part.text}
-                    {/each}
-                  </h3>
-                {:else if line.type === 'space'}
-                  <div class="note-space"></div>
-                {:else}
-                  <p class:note-bullet={line.type === 'bullet'}>
-                    {#if line.type === 'bullet'}
-                      <span class="note-marker">—</span>
-                    {/if}
-                    <span
-                      >{#each inline(line.text) as part}
-                        {#if part.href}
-                          <a href={part.href} target="_blank" rel="noreferrer"
-                            >{part.text}</a
-                          >
-                        {:else if part.strong}
-                          <strong>{part.text}</strong>
-                        {:else if part.code}
-                          <code>{part.text}</code>
-                        {:else}
-                          {part.text}
-                        {/if}
-                      {/each}</span
-                    >
-                  </p>
-                {/if}
-              {/each}
-            </div>
-          </div>
-        </article>
-      {/each}
-    </div>
-    {#if error}
-      <div class="release-state" role="alert">
-        {error}
-        <button type="button" onclick={() => loadReleases(page + 1)}>
-          Try again
+    <fieldset
+      class="border-line bg-surface-1 mt-10 flex w-fit rounded-md border p-0.5"
+    >
+      <legend class="sr-only">Show releases for</legend>
+      {#each filters as option}
+        <button
+          type="button"
+          aria-pressed={filter === option.value}
+          onclick={() => (filter = option.value)}
+          class="text-fg-2 hover:text-fg-1 aria-pressed:bg-surface-raised aria-pressed:text-fg-1 aria-pressed:shadow-popover rounded-sm px-3 py-1 text-sm transition-colors"
+        >
+          {option.label}
         </button>
-      </div>
-    {/if}
-    {#if hasMore}
-      <button
-        type="button"
-        class="load-releases"
-        disabled={loading}
-        onclick={() => loadReleases(page + 1)}
-      >
-        {loading ? 'Loading…' : 'Load earlier releases'} <span>↓</span>
-      </button>
-    {/if}
+      {/each}
+    </fieldset>
+
+    <ol class="border-line mt-8 border-l">
+      {#each data.entries as entry, index (entry.id)}
+        <li
+          class="relative pb-10 pl-6 md:pl-8"
+          hidden={filter !== 'all' && filter !== entry.product}
+        >
+          <span
+            class={`absolute top-2 -left-[5px] size-[9px] rounded-full border ${
+              entry.id === latestDesktop || entry.id === latestCompanion
+                ? 'border-primary bg-primary'
+                : 'border-line bg-surface-0'
+            }`}
+            aria-hidden="true"
+          ></span>
+          <details open={index < OPEN_COUNT} class="group">
+            <summary
+              class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden"
+            >
+              <h2 class="text-fg-1 text-xl font-semibold">
+                {entry.product === 'companion' ? 'Companion' : 'Desktop'}
+                {entry.version}
+              </h2>
+              <time
+                datetime={entry.publishedAt ?? undefined}
+                class="text-fg-3 text-sm"
+                >{formatDate(entry.publishedAt)}</time
+              >
+              {#if entry.id === latestDesktop || entry.id === latestCompanion}
+                <span
+                  class="bg-primary-soft text-ui-caption text-primary rounded-full px-2 py-0.5 font-medium"
+                  >Latest</span
+                >
+              {/if}
+              {#if entry.prerelease}
+                <span
+                  class="border-line text-ui-caption text-fg-2 rounded-full border px-2 py-0.5"
+                  >Pre-release</span
+                >
+              {/if}
+              <span class="text-fg-3 text-sm group-open:hidden"
+                >Show notes</span
+              >
+            </summary>
+            {#if entry.name !== entry.tag}
+              <p class="text-fg-2 mt-1">{entry.name}</p>
+            {/if}
+            <div
+              class="prose prose-tokens prose-headings:text-base prose-h3:mt-6 prose-li:my-0 prose-ul:my-2 [&_li_p]:my-0.5 mt-4 max-w-none text-[15px]"
+            >
+              {#if entry.html}
+                {@html entry.html}
+              {:else}
+                <p>This release has no notes.</p>
+              {/if}
+            </div>
+            <a
+              href={entry.url}
+              rel="noreferrer"
+              class="text-fg-2 hover:text-fg-1 mt-3 inline-flex items-center gap-1 text-sm"
+              >{entry.tag}
+              on GitHub <ArrowUpRight size={13} /></a
+            >
+          </details>
+        </li>
+      {/each}
+    </ol>
   {/if}
 </main>

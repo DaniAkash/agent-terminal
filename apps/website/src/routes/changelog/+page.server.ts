@@ -1,24 +1,31 @@
-import { fetchGitHub, GITHUB_CACHE_CONTROL } from '../../lib/github'
+import {
+  linkCommitHashes,
+  renderMarkdown,
+  replaceDashes,
+} from '#lib/markdown/markdown.ts'
+import { RELEASES_URL } from '#lib/releases.ts'
+import { getReleases } from '#lib/server/github.ts'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
-  try {
-    const response = await fetchGitHub(
-      fetch,
-      'https://api.github.com/repos/DaniAkash/agent-terminal/releases?per_page=5&page=1',
-    )
-    if (!response.ok) return { initialReleases: [], initialHasMore: false }
-    const releases = await response.json()
-    if (!Array.isArray(releases))
-      return { initialReleases: [], initialHasMore: false }
-    setHeaders({ 'cache-control': GITHUB_CACHE_CONTROL })
-    return {
-      initialReleases: releases.filter((release) => !release.draft),
-      initialHasMore:
-        response.headers.get('Link')?.includes('rel="next"') ??
-        releases.length === 5,
-    }
-  } catch {
-    return { initialReleases: [], initialHasMore: false }
+export const load: PageServerLoad = async () => {
+  const releases = await getReleases()
+  return {
+    releasesUrl: RELEASES_URL,
+    entries: releases.map((release) => ({
+      id: release.id,
+      tag: release.tag,
+      product: release.product,
+      version: release.version,
+      name: replaceDashes(release.name),
+      url: release.url,
+      publishedAt: release.publishedAt,
+      prerelease: release.prerelease,
+      html: release.body.trim()
+        ? renderMarkdown(
+            replaceDashes(linkCommitHashes(release.body)),
+            'release',
+          ).html
+        : '',
+    })),
   }
 }

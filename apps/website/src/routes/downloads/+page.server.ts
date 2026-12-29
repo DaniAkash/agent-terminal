@@ -1,16 +1,20 @@
-import { fetchGitHub, GITHUB_CACHE_CONTROL } from '../../lib/github'
-import { parseRelease, RELEASE_API } from '../../lib/releases'
+import { downloadOptions, latestStable } from '#lib/releases.ts'
+import { getReleases } from '#lib/server/github.ts'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
-  try {
-    const response = await fetchGitHub(fetch, RELEASE_API)
-    if (!response.ok) throw new Error('GitHub release unavailable')
-    const release = parseRelease(await response.json())
-    if (!release) throw new Error('Invalid release data')
-    setHeaders({ 'cache-control': GITHUB_CACHE_CONTROL })
-    return { release }
-  } catch {
-    return { release: null }
+export const load: PageServerLoad = async () => {
+  const releases = await getReleases()
+  const desktop = latestStable(releases, 'desktop')
+  const companion = latestStable(releases, 'companion')
+  return {
+    desktop: desktop
+      ? {
+          version: desktop.version,
+          url: desktop.url,
+          publishedAt: desktop.publishedAt,
+        }
+      : null,
+    companionVersion: companion?.version ?? null,
+    options: downloadOptions(desktop),
   }
 }
