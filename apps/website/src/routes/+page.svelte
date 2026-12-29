@@ -285,29 +285,27 @@ const faqs = [
           >.
         </p>
       </div>
-      <div class="grid grid-cols-2 gap-4 sm:gap-6">
-        <div
-          class="border-line shadow-popover overflow-hidden rounded-lg border"
+      <div
+        class="mx-auto grid w-full max-w-md grid-cols-2 items-start gap-4 sm:gap-8 md:max-w-none"
+      >
+        <img
+          src="/screenshots/companion-ios-dark.webp"
+          alt="The Agent Terminal companion on an iPhone, showing a Claude Code tab working through a task in the acme-web project"
+          width="1000"
+          height="2044"
+          loading="lazy"
+          decoding="async"
+          class="h-auto w-full drop-shadow-xl"
         >
-          <ThemedImage
-            light="/screenshots/companion-projects-light.webp"
-            dark="/screenshots/companion-projects-dark.webp"
-            alt="The companion app listing projects and agent tabs with their states"
-            width={600}
-            height={1045}
-          />
-        </div>
-        <div
-          class="border-line shadow-popover mt-10 overflow-hidden rounded-lg border"
+        <img
+          src="/screenshots/companion-android-dark.webp"
+          alt="The Agent Terminal companion on a Pixel, showing the session switcher with projects and tabs marked running, done or needs you"
+          width="1000"
+          height="2112"
+          loading="lazy"
+          decoding="async"
+          class="mt-12 h-auto w-full drop-shadow-xl"
         >
-          <ThemedImage
-            light="/screenshots/companion-terminal-light.webp"
-            dark="/screenshots/companion-terminal-dark.webp"
-            alt="An agent tab open on the phone, showing the live terminal"
-            width={600}
-            height={776}
-          />
-        </div>
       </div>
     </div>
   </section>
