@@ -1,6 +1,6 @@
 <script lang="ts">
 import { ArrowUpRight } from 'phosphor-svelte'
-const LAST_UPDATED = '12 November 2026'
+const LAST_UPDATED = '29 December 2026'
 const CONTACT_EMAIL = 'hello@daniakash.com'
 const sections = [
   { label: 'Overview', id: 'overview' },
@@ -79,8 +79,8 @@ const sections = [
             >Your terminal output and your keystrokes are never uploaded
             anywhere.</strong
           >
-          They travel only between your own devices, directly, over your own
-          network.
+          They travel only between your own devices, over your own local network
+          or your own Tailscale network.
         </p>
       </section>
 
@@ -103,15 +103,25 @@ const sections = [
             written to the app's own configuration directory on your computer.
           </li>
           <li>
-            <strong>Pairing secrets.</strong>
-            The desktop stores paired phones in your system credential store:
-            the macOS Keychain, or the Secret Service on Linux. It keeps only a
-            SHA-256 hash of each device's token and never the token itself, so
-            reading that entry does not grant anyone access. The phone keeps its
-            own copy in the platform secure store. On a Linux machine with no
-            Secret Service available, the desktop falls back to keeping pairings
-            in memory only, so they are forgotten when the app quits rather than
-            written to a file.
+            <strong>Paired phones, on the desktop.</strong>
+            The desktop keeps a record of each paired phone in your system
+            credential store: the macOS Keychain, or the Secret Service on
+            Linux. The record holds the phone's name, platform and model as the
+            phone reported them, the time it paired, the time and address of its
+            last connection, and its push token and notification settings if you
+            switched push on. For the phone's access token it keeps only a
+            SHA-256 hash, so reading that entry does not let anyone connect. On
+            a Linux machine with no Secret Service available, the desktop keeps
+            pairings in memory only, so they are forgotten when the app quits
+            rather than written to a file.
+          </li>
+          <li>
+            <strong>Your desktop, on the phone.</strong>
+            The phone keeps its access token in the platform secure store,
+            together with what it needs to find your desktop again: the
+            desktop's local addresses and name, its certificate fingerprint,
+            and, if Tailscale was running on the desktop, its Tailscale name and
+            addresses.
           </li>
           <li>
             <strong>Your coding agent's credentials.</strong>
@@ -253,11 +263,46 @@ const sections = [
         </p>
         <ul>
           <li>
-            <strong>Direct, over your own network.</strong>
-            The phone opens an encrypted WebSocket straight to your desktop
-            across your local network. There is no relay, no proxy, and no
-            intermediate server. If your desktop is unreachable, nothing
-            connects, because there is nowhere else for the connection to go.
+            <strong>Direct, over a network you control.</strong>
+            The phone opens an encrypted WebSocket to your desktop across your
+            local network, or across your own Tailscale network if you use one.
+            Agent Terminal runs no relay, proxy, or server of its own. If your
+            desktop is unreachable, nothing connects, because there is nowhere
+            else for the connection to go.
+          </li>
+          <li>
+            <strong>Over Tailscale, if you already use it.</strong>
+            While Tailscale is running on your desktop, the desktop asks the
+            Tailscale app on the same machine for this computer's Tailscale name
+            and addresses, and adds them to the pairing code and to the
+            addresses it sends your phone. On Wi-Fi the phone tries your local
+            network first. On mobile data it can only use Tailscale, which
+            carries the connection through the Tailscale app on your phone.
+            Tailscale encrypts that traffic with WireGuard. When it cannot link
+            your two devices directly, it passes the encrypted packets through
+            its own relay servers, which cannot read them. Agent Terminal sends
+            nothing to Tailscale and has no Tailscale account or key of its own.
+            Your tailnet is run by Tailscale under
+            <a href="https://tailscale.com/privacy-policy" rel="noreferrer"
+              >its own privacy policy</a
+            >.
+          </li>
+          <li>
+            <strong>You approve every phone.</strong>
+            Scanning the code only starts a request. The desktop then shows the
+            phone's name, model and network address beside a six digit code, and
+            the phone shows the same code. The phone pairs only if you approve
+            it on the desktop within a minute. The code is made for that one
+            request and never stored. If a second phone tries the same pairing
+            code while a request is waiting, both requests are refused.
+          </li>
+          <li>
+            <strong>The desktop shows which tab a phone has open.</strong>
+            A connected phone tells the desktop which terminal tab it is
+            viewing, and the desktop marks that tab in its own window with the
+            phone's name and whether it is online or idle. The desktop holds
+            this in memory while the phone is connected. It is not written to
+            disk or sent to any other phone.
           </li>
           <li>
             <strong>Pinned, not merely encrypted.</strong>
@@ -276,9 +321,10 @@ const sections = [
         <p>
           This is why the iOS app tells you, in the permission prompt, that your
           terminal output and keystrokes never leave your network. That remains
-          exactly true. The notification text described above is composed
-          separately and is the one thing that travels by any other route, only
-          with push switched on.
+          true. Over Tailscale, your tailnet is that network, and anything that
+          crosses Tailscale's relays is encrypted end to end. The notification
+          text described above is composed separately and is the one thing that
+          travels by any other route, only with push switched on.
         </p>
       </section>
 
