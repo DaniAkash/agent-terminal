@@ -94,7 +94,6 @@ jobs:
           test -s "$image.sig"
           cp "$image" "linux-assets/agent-terminal_${version}_amd64.AppImage"
           cp "$image.sig" "linux-assets/agent-terminal_${version}_amd64.AppImage.sig"
-          cp apps/desktop/target/release/bundle/rpm/*.rpm linux-assets/
           # Version-less copies so `releases/latest/download/<name>` keeps
           # resolving after the next version bump, which is what the README
           # download buttons rely on. The two .dmg files already get this
@@ -102,6 +101,7 @@ jobs:
           # and then 404s. The versioned names stay for anyone pinning.
           rpm=$(find apps/desktop/target/release/bundle/rpm -name '*.rpm' -print -quit)
           test -n "$rpm"
+          cp "$rpm" "linux-assets/agent-terminal_${version}_x86_64.rpm"
           cp "$deb" linux-assets/agent-terminal-amd64.deb
           cp "$image" linux-assets/agent-terminal-amd64.AppImage
           cp "$rpm" linux-assets/agent-terminal-x86_64.rpm
@@ -118,7 +118,17 @@ jobs:
       - name: Collect Snap
         env:
           SNAP_FILE: ${{ steps.snap.outputs.snap }}
-        run: cp "$SNAP_FILE" linux-assets/
+        run: cp "$SNAP_FILE" "linux-assets/agent-terminal_${GITHUB_REF_NAME#v}_amd64.snap"
+      - name: Sign Debian, RPM and Snap update assets
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          for package in "agent-terminal_${version}_amd64.deb" "agent-terminal_${version}_x86_64.rpm" "agent-terminal_${version}_amd64.snap"; do
+            bunx tauri signer sign --app-version "$version" "linux-assets/$package"
+          done
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: bundles-linux-x86_64
@@ -397,10 +407,19 @@ jobs:
           X64_BASENAME=$(basename "${X64_TAR}")
           AARCH64_SIG=$(cat "${AARCH64_TAR}.sig")
           X64_SIG=$(cat "${X64_TAR}.sig")
-          LINUX_IMAGE="agent-terminal_${VERSION}_amd64.AppImage"
-          test -s "artifacts/${LINUX_IMAGE}"
-          LINUX_SIG=$(cat "artifacts/${LINUX_IMAGE}.sig")
-          test -n "$LINUX_SIG"
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          linux_platforms=$(
+            for format in appimage deb rpm snap; do
+              case "$format" in
+                appimage) asset="agent-terminal_${VERSION}_amd64.AppImage" ;;
+                rpm) asset="agent-terminal_${VERSION}_x86_64.rpm" ;;
+                *) asset="agent-terminal_${VERSION}_amd64.$format" ;;
+              esac
+              test -s "artifacts/$asset" && test -s "artifacts/$asset.sig" || exit 1
+              jq -n --arg key "linux-x86_64-$format" --arg url "$RELEASE_URL/$asset" \
+                --rawfile sig "artifacts/$asset.sig" '{($key): {url: $url, signature: ($sig | rtrimstr("\n"))}}'
+            done | jq -es add
+          )
           PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           jq -n \
@@ -411,17 +430,15 @@ jobs:
             --arg aarch64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${AARCH64_BASENAME}" \
             --arg x64_sig "${X64_SIG}" \
             --arg x64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${X64_BASENAME}" \
-            --arg linux_sig "${LINUX_SIG}" \
-            --arg linux_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${LINUX_IMAGE}" \
+            --argjson linux "$linux_platforms" \
             '{
               version: $version,
               notes: $notes,
               pub_date: $pub_date,
-              platforms: {
+              platforms: ({
                 "darwin-aarch64": { signature: $aarch64_sig, url: $aarch64_url },
-                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     },
-                "linux-x86_64-appimage": { signature: $linux_sig, url: $linux_url }
-              }
+                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     }
+              } + $linux)
             }' > manifest/latest.json
 
           echo "Generated latest.json:"
@@ -454,8 +471,11 @@ jobs:
             artifacts/**/*.AppImage
             artifacts/**/*.AppImage.sig
             artifacts/**/*.deb
+            artifacts/**/*.deb.sig
             artifacts/**/*.rpm
+            artifacts/**/*.rpm.sig
             artifacts/**/*.snap
+            artifacts/**/*.snap.sig
           fail_on_unmatched_files: true
 
   publish-manifest:
@@ -484,8 +504,9 @@ jobs:
           jq -e --arg version "${RELEASE_TAG#v}" \
             --arg prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/" '
               .version == $version and
-              ([.platforms["darwin-aarch64"], .platforms["darwin-x86_64"], .platforms["linux-x86_64-appimage"]]
-                | all(.url | startswith($prefix)) and all(.signature | length > 0))
+              (.platforms as $platforms |
+                ["darwin-aarch64", "darwin-x86_64", "linux-x86_64-appimage", "linux-x86_64-deb", "linux-x86_64-rpm", "linux-x86_64-snap"] |
+                all($platforms[.] | (.url | startswith($prefix)) and (.signature | length > 0)))
             ' manifest/latest.json
           jq -r '.platforms[].url' manifest/latest.json | while IFS= read -r url; do
             curl --fail --silent --show-error --location --head --max-time 30 \

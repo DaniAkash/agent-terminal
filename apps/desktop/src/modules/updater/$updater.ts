@@ -1,9 +1,17 @@
 import { atom, computed } from 'nanostores'
 
+export type ManagedUpdate = 'appimage-download' | 'aur' | 'snap' | 'snap-store'
+export type UpdateDelivery = 'in-app' | ManagedUpdate
+
 export type UpdaterState =
   | { kind: 'idle' }
   | { kind: 'checking' }
-  | { kind: 'available'; version: string; notes: string }
+  | {
+      kind: 'available'
+      version: string
+      notes: string
+      managed?: ManagedUpdate
+    }
   | { kind: 'downloading'; progress: number }
   /** Downloaded and staged. The restart is the user's to make. */
   | { kind: 'ready-to-restart'; version: string }
@@ -26,10 +34,16 @@ export const $hasCheckedThisSession = atom<boolean>(false)
  */
 export const $deferredUpdate = atom<DeferredUpdate | null>(null)
 
-export type DeferredUpdate = { version: string; staged: boolean }
+export type DeferredUpdate = {
+  version: string
+  staged: boolean
+  managed?: ManagedUpdate
+}
 
 export function deferUpdate(version: string, staged: boolean): void {
-  $deferredUpdate.set({ version, staged })
+  const state = $updater.get()
+  const managed = state.kind === 'available' ? state.managed : undefined
+  $deferredUpdate.set({ version, staged, ...(managed && { managed }) })
   $updater.set({ kind: 'idle' })
 }
 
@@ -40,7 +54,12 @@ export function resumeDeferredUpdate(): void {
   $updater.set(
     deferred.staged
       ? { kind: 'ready-to-restart', version: deferred.version }
-      : { kind: 'available', version: deferred.version, notes: '' },
+      : {
+          kind: 'available',
+          version: deferred.version,
+          notes: '',
+          ...(deferred.managed && { managed: deferred.managed }),
+        },
   )
 }
 

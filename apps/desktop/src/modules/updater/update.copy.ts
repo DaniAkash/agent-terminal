@@ -1,4 +1,4 @@
-import type { UpdatePill } from '@/modules/updater/$updater'
+import type { ManagedUpdate, UpdatePill } from '@/modules/updater/$updater'
 import type { DialogCopy } from '@/modules/work/interrupt.copy'
 
 /** Asks whether to download a new version. Nothing restarts from here. */
@@ -28,4 +28,42 @@ export function updatePillLabel(pill: UpdatePill): string {
   return pill.staged
     ? `Update ${pill.version} ready`
     : `Update ${pill.version} available`
+}
+
+/** Keep manual downloads and package-manager updates in their installed format. */
+export function managedUpdateDetails(version: string, managed: ManagedUpdate) {
+  const releases =
+    'https://github.com/DaniAkash/agent-terminal/releases/download'
+  const tag = encodeURIComponent(`v${version}`)
+  const filename = `agent-terminal_${encodeURIComponent(version)}_amd64`
+  switch (managed) {
+    case 'appimage-download':
+      return {
+        description:
+          'Download the new AppImage and replace the one you launch.',
+        action: 'Download AppImage',
+        url: `${releases}/${tag}/${filename}.AppImage`,
+      }
+    case 'snap':
+      return {
+        description:
+          'Download the new Snap and update it through your package installer.',
+        action: 'Download Snap',
+        url: `${releases}/${tag}/${filename}.snap`,
+      }
+    case 'snap-store':
+      return {
+        description:
+          'Snap Store installations update through snapd when the tracked channel offers this version.',
+        action: 'View Snap Store',
+        url: 'https://snapcraft.io/agent-terminal',
+      }
+    case 'aur':
+      return {
+        description:
+          'A new release is available upstream. Update agent-terminal-bin through your AUR package manager once it publishes this version.',
+        action: 'View AUR package',
+        url: 'https://aur.archlinux.org/packages/agent-terminal-bin',
+      }
+  }
 }

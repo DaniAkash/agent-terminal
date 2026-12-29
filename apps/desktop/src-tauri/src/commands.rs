@@ -28,30 +28,88 @@ pub async fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// Self-update is available only for the production bundle and, on Linux,
-/// for a mounted AppImage that Tauri can replace at its current location.
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpdateDelivery {
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "dev-instance")))]
+    InApp,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    AppimageDownload,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Snap,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    SnapStore,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Aur,
+}
+
+/// Resolve the installation format before the renderer checks the release feed.
 #[tauri::command]
-pub fn can_self_update(_app: AppHandle) -> bool {
+pub async fn update_delivery(_app: AppHandle) -> Option<UpdateDelivery> {
     #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
     {
         use std::path::Path;
         use tauri::utils::{config::BundleType, platform::bundle_type};
 
-        let env = _app.env();
-        if bundle_type() != Some(BundleType::AppImage) || std::env::var_os("SNAP").is_some() {
-            return false;
+        // Snap includes the unpacked AppImage, and AUR repackages the Debian
+        // binary. Detect those installations before using Tauri's bundle tag.
+        let exe = std::env::current_exe().ok()?;
+        if std::env::var("SNAP_NAME").as_deref() == Ok("agent-terminal")
+            && std::env::var_os("SNAP").is_some_and(|root| exe.starts_with(Path::new(&root)))
+        {
+            // snapd uses x-prefixed revisions for local installs.
+            let store_revision = std::env::var("SNAP_REVISION")
+                .ok()
+                .and_then(|revision| revision.parse::<u64>().ok())
+                .is_some();
+            return Some(if store_revision {
+                UpdateDelivery::SnapStore
+            } else {
+                UpdateDelivery::Snap
+            });
         }
-        let (Some(image), Some(mount), Ok(exe)) =
-            (env.appimage.as_deref(), env.appdir.as_deref(), std::env::current_exe())
-        else {
-            return false;
-        };
-        exe.starts_with(Path::new(mount)) && writable_appimage(Path::new(image))
+        if Path::new("/.flatpak-info").exists() {
+            return None;
+        }
+        match bundle_type()? {
+            BundleType::Deb if installed_by_pacman(&exe) => Some(UpdateDelivery::Aur),
+            BundleType::Deb | BundleType::Rpm => Some(UpdateDelivery::InApp),
+            BundleType::AppImage => {
+                let env = _app.env();
+                let writable = env
+                    .appimage
+                    .as_deref()
+                    .zip(env.appdir.as_deref())
+                    .is_some_and(|(image, mount)| {
+                        exe.starts_with(Path::new(mount)) && writable_appimage(Path::new(image))
+                    });
+                Some(if writable {
+                    UpdateDelivery::InApp
+                } else {
+                    UpdateDelivery::AppimageDownload
+                })
+            }
+            _ => None,
+        }
     }
-    #[cfg(not(all(target_os = "linux", not(feature = "dev-instance"))))]
+    #[cfg(all(target_os = "macos", not(feature = "dev-instance")))]
     {
-        cfg!(all(target_os = "macos", not(feature = "dev-instance")))
+        Some(UpdateDelivery::InApp)
     }
+    #[cfg(any(feature = "dev-instance", not(any(target_os = "linux", target_os = "macos"))))]
+    {
+        None
+    }
+}
+
+#[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+fn installed_by_pacman(exe: &std::path::Path) -> bool {
+    // An absolute path keeps a user's AUR helper or PATH alias out of detection.
+    std::process::Command::new("/usr/bin/pacman")
+        .arg("-Qo")
+        .arg(exe)
+        .output()
+        .is_ok_and(|result| result.status.success())
 }
 
 #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]

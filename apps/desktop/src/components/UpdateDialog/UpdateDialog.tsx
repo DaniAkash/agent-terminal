@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { Download, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
@@ -10,6 +11,7 @@ import { $updater, deferUpdate } from '@/modules/updater/$updater'
 import { installUpdate } from '@/modules/updater/installUpdate'
 import { restartForUpdate } from '@/modules/updater/restartForUpdate'
 import {
+  managedUpdateDetails,
   updateAvailableCopy,
   updateReadyCopy,
 } from '@/modules/updater/update.copy'
@@ -25,6 +27,7 @@ import { collectActiveWork } from '@/modules/work/active-work'
  */
 export function UpdateDialog() {
   const [restarting, setRestarting] = useState(false)
+  const [openError, setOpenError] = useState<string | null>(null)
   const [restartError, setRestartError] = useState<string | null>(null)
   const state = useStore($updater)
   const projects = useStore($projects)
@@ -55,18 +58,34 @@ export function UpdateDialog() {
   }
 
   if (state.kind === 'available') {
-    const { version, notes } = state
+    const { version, notes, managed } = state
     const copy = updateAvailableCopy(version)
+    const handoff = managed && managedUpdateDetails(version, managed)
+
+    async function confirmUpdate() {
+      if (!handoff) return installUpdate()
+      setOpenError(null)
+      try {
+        await openUrl(handoff.url)
+        deferUpdate(version, false)
+      } catch (cause) {
+        setOpenError(cause instanceof Error ? cause.message : String(cause))
+      }
+    }
     return (
       <ConfirmDialog
         width="wide"
         tile={{ icon: Download, tone: 'primary' }}
         title={copy.title}
-        description={copy.description}
+        description={handoff ? handoff.description : copy.description}
         cancelLabel={copy.cancel}
-        onCancel={() => deferUpdate(version, false)}
-        confirmLabel={copy.confirm}
-        onConfirm={() => void installUpdate()}
+        onCancel={() => {
+          setOpenError(null)
+          deferUpdate(version, false)
+        }}
+        confirmLabel={handoff ? handoff.action : copy.confirm}
+        onConfirm={() => void confirmUpdate()}
+        error={openError}
       >
         {notes && (
           <p

@@ -17,7 +17,7 @@ import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
  */
 export async function installUpdate(): Promise<void> {
   const available = $updater.get()
-  if (available.kind !== 'available') return
+  if (available.kind !== 'available' || available.managed) return
   $updater.set({ kind: 'downloading', progress: 0 })
   let update: Update | null
   try {

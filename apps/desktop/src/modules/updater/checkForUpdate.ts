@@ -1,6 +1,10 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { check } from '@tauri-apps/plugin-updater'
-import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
+import {
+  $deferredUpdate,
+  $updater,
+  type UpdateDelivery,
+} from '@/modules/updater/$updater'
 
 /**
  * Hit the updater endpoint and feed the result into `$updater`.
@@ -19,6 +23,7 @@ import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
  * behaviour for both outcomes.
  */
 export async function checkForUpdate(opts?: {
+  delivery?: UpdateDelivery
   silentOnFailure?: boolean
   silentOnUpToDate?: boolean
 }): Promise<void> {
@@ -30,7 +35,15 @@ export async function checkForUpdate(opts?: {
   }
   $updater.set({ kind: 'checking' })
   try {
-    const update = await check()
+    const delivery = opts?.delivery ?? 'in-app'
+    const target = {
+      'in-app': undefined,
+      'appimage-download': 'linux-x86_64-appimage',
+      aur: 'linux-x86_64-deb',
+      snap: 'linux-x86_64-snap',
+      'snap-store': 'linux-x86_64-snap',
+    }[delivery]
+    const update = await (target ? check({ target }) : check())
     if (!update) {
       if (opts?.silentOnUpToDate) {
         $updater.set({ kind: 'idle' })
@@ -46,6 +59,7 @@ export async function checkForUpdate(opts?: {
       kind: 'available',
       version: update.version,
       notes: update.body ?? '',
+      ...(delivery !== 'in-app' && { managed: delivery }),
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

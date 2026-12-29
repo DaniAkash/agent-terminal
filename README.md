@@ -130,9 +130,11 @@ Want your agent on the list, or found one the badge gets wrong? [Open an issue](
 | Linux (x86-64) | 🚧 Experimental — AppImage, Debian and RPM builds |
 | Windows | 🚧 Untested — contributors wanted |
 
-A writable Linux AppImage can download updates in the app. Choose **Download update**
-when prompted, then **Restart now** when ready. Use the package's normal update
-method for Debian, RPM, Snap, or AUR installations.
+Writable AppImage, Debian, and RPM installations can update in the app. Debian
+and RPM upgrades may ask for administrator authorization. Choose **Restart now**
+when ready. For a sideloaded Snap or a non-writable AppImage, the app opens the
+matching download. Snap Store and AUR installations update through their package
+managers.
 
 ## 🙏 Looking for contributors
 

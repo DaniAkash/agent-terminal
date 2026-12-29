@@ -8,9 +8,9 @@ type MockUpdate = {
   body: string | null
   downloadAndInstall?: () => Promise<void>
 }
-const mockCheck = mock<() => Promise<MockUpdate | null>>(() =>
-  Promise.resolve(null),
-)
+const mockCheck = mock<
+  (options?: { target: string }) => Promise<MockUpdate | null>
+>(() => Promise.resolve(null))
 
 mock.module('@tauri-apps/plugin-updater', () => ({
   check: mockCheck,
@@ -25,10 +25,13 @@ import {
   $deferredUpdate,
   $hasCheckedThisSession,
   $updater,
+  deferUpdate,
+  resumeDeferredUpdate,
   type UpdaterState,
 } from '@/modules/updater/$updater'
 import { checkForUpdate } from '@/modules/updater/checkForUpdate'
 import { installUpdate } from '@/modules/updater/installUpdate'
+import { managedUpdateDetails } from '@/modules/updater/update.copy'
 
 beforeEach(() => {
   $updater.set({ kind: 'idle' })
@@ -219,5 +222,43 @@ describe('installUpdate()', () => {
       message: "Couldn't install update. Invalid signature",
     })
     expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: false })
+  })
+})
+
+describe('package-specific updates', () => {
+  test.each([
+    ['snap', 'linux-x86_64-snap'],
+    ['snap-store', 'linux-x86_64-snap'],
+    ['aur', 'linux-x86_64-deb'],
+    ['appimage-download', 'linux-x86_64-appimage'],
+  ] as const)(
+    '%s checks its own delivery route and never invokes the native installer',
+    async (delivery, target) => {
+      const downloadAndInstall = mock(() => Promise.resolve())
+      mockCheck.mockResolvedValue({
+        version: '1.2.3',
+        body: null,
+        downloadAndInstall,
+      })
+
+      await checkForUpdate({ delivery })
+      expect(mockCheck).toHaveBeenCalledWith({ target })
+      deferUpdate('1.2.3', false)
+      resumeDeferredUpdate()
+      expect($updater.get()).toEqual({
+        kind: 'available',
+        version: '1.2.3',
+        notes: '',
+        managed: delivery,
+      })
+      await installUpdate()
+      expect(downloadAndInstall).not.toHaveBeenCalled()
+    },
+  )
+
+  test('the Snap download is pinned to the announced version', () => {
+    expect(managedUpdateDetails('1.2.3', 'snap').url).toBe(
+      'https://github.com/DaniAkash/agent-terminal/releases/download/v1.2.3/agent-terminal_1.2.3_amd64.snap',
+    )
   })
 })

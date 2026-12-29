@@ -101,8 +101,8 @@ bunx tauri build --config src-tauri/tauri.linux-bundle.conf.json
 Artifacts are written under `apps/desktop/target/release/bundle/`. The
 AppImage requires a compatible Linux desktop and FUSE; where FUSE is not
 available, run it with `--appimage-extract` and launch the extracted `AppRun`.
-The Linux bundle includes a standalone terminal sidecar; Linux packages are
-experimental and are not yet part of the signed updater manifest. Notification
+The Linux bundle includes a standalone terminal sidecar. Stable releases publish
+signed AppImage, Debian, RPM, and Snap artifacts in the updater manifest. Notification
 click routing is not available in the Linux notification backend.
 
 ---
