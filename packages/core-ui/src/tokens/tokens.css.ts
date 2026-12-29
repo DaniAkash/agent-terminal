@@ -1,6 +1,7 @@
 import { COLOR_ROLES } from './tokens.colors'
-import { ELEVATION } from './tokens.geometry'
+import { ELEVATION, MOTION, RADIUS } from './tokens.geometry'
 import { STATUS } from './tokens.status'
+import { FONT_FAMILIES, TYPE_SCALE } from './tokens.type'
 import type { StatusColors, Theme } from './tokens.types'
 
 /**
@@ -103,4 +104,33 @@ export function renderCompanionTokenCss(): string {
     '  }',
     '}',
   ].join('\n')}\n`
+}
+
+/** Radius, motion, mono family and the app type scale, as CSS variables. */
+function geometryDeclarations(): [string, string][] {
+  const radius = Object.entries(RADIUS).map(
+    ([key, value]): [string, string] => [`--radius-${key}`, `${value}px`],
+  )
+  const type = Object.entries(TYPE_SCALE).flatMap(
+    ([key, step]): [string, string][] => [
+      [`--text-${kebab(key)}`, `${step.size}px`],
+      [`--text-${kebab(key)}--line-height`, `${step.lineHeight}px`],
+    ],
+  )
+  return [
+    ...radius,
+    ...type,
+    ['--motion-fast', `${MOTION.fast}ms`],
+    ['--motion-base', `${MOTION.base}ms`],
+    ['--motion-easing', `cubic-bezier(${MOTION.easing.join(', ')})`],
+    ['--font-mono-family', `"${FONT_FAMILIES.monoDesktop}"`],
+  ]
+}
+
+/**
+ * The website's token values: the desktop's theme blocks, so the site
+ * matches the app in both themes, plus the theme-independent geometry.
+ */
+export function renderWebsiteTokenCss(): string {
+  return `${renderDesktopTokenCss()}\n${block(':root', geometryDeclarations(), '').join('\n')}\n`
 }

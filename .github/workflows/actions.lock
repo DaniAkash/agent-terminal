@@ -49,6 +49,7 @@ workflows:
         - 'github/codeql-action@v4.38.3'
         - 'ossf/scorecard-action@v2.5.0'
     '.github/workflows/tap-dispatch.yml': []
+    '.github/workflows/website-rebuild.yml': []
 dependencies:
     'actions/cache@v4.3.0':
         ref: 'v4.3.0'

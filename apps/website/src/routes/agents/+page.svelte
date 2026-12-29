@@ -1,258 +1,248 @@
 <script lang="ts">
 import amp from '@lobehub/icons-static-svg/icons/amp-color.svg'
+import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg'
 import claude from '@lobehub/icons-static-svg/icons/claudecode-color.svg'
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg'
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg'
 import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg'
+import goose from '@lobehub/icons-static-svg/icons/goose.svg'
 import kilo from '@lobehub/icons-static-svg/icons/kilocode.svg'
 import kimi from '@lobehub/icons-static-svg/icons/kimi-color.svg'
 import mastra from '@lobehub/icons-static-svg/icons/mastra.svg'
+import minimax from '@lobehub/icons-static-svg/icons/minimax-color.svg'
+import mistral from '@lobehub/icons-static-svg/icons/mistral-color.svg'
+import openclaw from '@lobehub/icons-static-svg/icons/openclaw-color.svg'
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg'
 import qoder from '@lobehub/icons-static-svg/icons/qoder-color.svg'
-import { ArrowUpRight, TerminalWindow } from 'phosphor-svelte'
+import qwen from '@lobehub/icons-static-svg/icons/qwen-color.svg'
+import { ArrowUpRight } from 'phosphor-svelte'
 
-const agents = [
+type Agent = {
+  name: string
+  logo: string
+  mono?: boolean
+  command: string
+  state: 'reports' | 'hooks'
+  resumes: boolean
+  url: string
+}
+
+const agents: Agent[] = [
   {
     name: 'Claude Code',
     logo: claude,
-    status: 'Supported',
     command: 'claude',
-    integration: 'OSC 7501 program status',
+    state: 'reports',
+    resumes: true,
     url: 'https://code.claude.com/docs/en/quickstart',
   },
   {
     name: 'Codex CLI',
     logo: codex,
-    status: 'Supported',
     command: 'codex',
-    integration: 'OSC 7501 program status',
+    state: 'reports',
+    resumes: true,
     url: 'https://developers.openai.com/codex/cli',
   },
   {
     name: 'opencode',
     logo: opencode,
-    status: 'Supported',
+    mono: true,
     command: 'opencode',
-    integration: 'OSC 7501 program status',
+    state: 'reports',
+    resumes: false,
     url: 'https://opencode.ai/docs/',
   },
   {
     name: 'Amp',
     logo: amp,
-    status: 'Experimental',
     command: 'amp',
-    integration: 'Terminal title signals',
+    state: 'reports',
+    resumes: false,
     url: 'https://ampcode.com/manual',
-  },
-  {
-    name: 'Kilo Code',
-    logo: kilo,
-    status: 'Experimental',
-    command: 'kilo',
-    integration: 'Session plugin',
-    url: 'https://kilo.ai/docs/code-with-ai/platforms/cli',
   },
   {
     name: 'Kimi Code',
     logo: kimi,
-    status: 'Experimental',
     command: 'kimi',
-    integration: 'OSC 7501 program status',
+    state: 'reports',
+    resumes: true,
     url: 'https://www.kimi.com/en/help/kimi-code/code-docs-index',
+  },
+  {
+    name: 'Kilo Code',
+    logo: kilo,
+    mono: true,
+    command: 'kilo',
+    state: 'hooks',
+    resumes: true,
+    url: 'https://kilo.ai/docs/code-with-ai/platforms/cli',
   },
   {
     name: 'Mastra',
     logo: mastra,
-    status: 'Experimental',
+    mono: true,
     command: 'mastracode',
-    integration: 'Lifecycle hooks',
+    state: 'hooks',
+    resumes: false,
     url: 'https://mastra.ai/docs',
   },
 ]
+
+const reporting = [
+  { name: 'Qwen Code', logo: qwen },
+  { name: 'goose', logo: goose, mono: true },
+  { name: 'Antigravity CLI', logo: antigravity },
+  { name: 'Mistral Vibe', logo: mistral },
+  { name: 'OpenClaw', logo: openclaw },
+  { name: 'MiniMax Code', logo: minimax },
+  { name: 'Qoder CLI', logo: qoder },
+  { name: 'Crush' },
+  { name: 'Pi' },
+  { name: 'Docker Agent' },
+  { name: 'Factory Droid' },
+]
+
 const planned = [
-  { name: 'Cursor', logo: cursor, mono: true },
-  { name: 'GitHub Copilot CLI', logo: copilot, mono: true },
-  {
-    name: 'Factory Droid',
-    logo: 'https://agentery.com/logos/CP-35C3EX.svg',
-    mono: false,
-  },
-  { name: 'Qoder', logo: qoder, mono: false },
+  { name: 'Cursor', logo: cursor },
+  { name: 'GitHub Copilot CLI', logo: copilot },
 ]
 </script>
-<main class="agents-page">
-  <section class="agent-directory" id="agent-support">
-    <div class="agents-section-head">
-      <div>
-        <span class="agents-kicker">THE LINEUP</span>
-        <h1>Agents we know.</h1>
-        <p>
-          Integration status reflects the current Agent Terminal project.
-          Install an agent separately, then run it in a terminal tab.
-        </p>
-      </div>
-      <div class="agent-totals">
-        <span><strong>03</strong> SUPPORTED</span
-        ><span><strong>04</strong> EXPERIMENTAL</span>
-      </div>
-    </div>
-    <div class="agent-table-wrap">
-      <table class="agent-table">
-        <thead>
+
+<main class="mx-auto max-w-5xl px-4 pt-14 sm:px-6 md:pt-20">
+  <h1 class="text-fg-1 text-4xl font-semibold tracking-tight md:text-5xl">
+    Agents
+  </h1>
+  <p class="text-fg-2 mt-4 max-w-2xl text-lg">
+    Install an agent the usual way and run it in a tab. Agent Terminal shows its
+    state in the sidebar and status bar, and can bring the tab back after a
+    restart.
+  </p>
+
+  <div class="border-line mt-10 overflow-x-auto rounded-lg border">
+    <table class="w-full min-w-[640px] text-left text-sm">
+      <caption class="sr-only">
+        Agents with built-in support
+      </caption>
+      <thead class="bg-surface-1 text-ui-label text-fg-3">
+        <tr>
+          <th scope="col" class="px-4 py-3 font-medium">Agent</th>
+          <th scope="col" class="px-4 py-3 font-medium">Command</th>
+          <th scope="col" class="px-4 py-3 font-medium">How state arrives</th>
+          <th scope="col" class="px-4 py-3 font-medium">After a restart</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        {#each agents as agent}
           <tr>
-            <th scope="col">AGENT</th>
-            <th scope="col">STATUS</th>
-            <th scope="col">INTEGRATION</th>
-            <th scope="col">RUN</th>
-            <th scope="col"><span class="sr-only">Setup guide</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each agents as agent}
-            <tr>
-              <td data-label="Agent">
-                <div class="agent-name">
-                  <span class="agent-table-icon"
-                    ><img
-                      src={agent.logo}
-                      alt=""
-                      class:brand-color={[
-                        'Claude Code',
-                        'Codex',
-                        'Codex CLI',
-                        'Amp',
-                        'Kimi',
-                        'Kimi Code',
-                      ].includes(agent.name)}
-                    ></span
-                  ><strong>{agent.name}</strong>
-                </div>
-              </td>
-              <td data-label="Status">
-                <span
-                  class:experimental={agent.status === 'Experimental'}
-                  class="agent-status"
-                  ><i></i>{agent.status}</span
-                >
-              </td>
-              <td data-label="Integration" class="agent-integration">
-                {agent.integration}
-              </td>
-              <td data-label="Run"><code>{agent.command}</code></td>
-              <td class="agent-guide">
-                <a
-                  href={agent.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open ${agent.name} setup documentation`}
-                  >Setup guide <ArrowUpRight size={15} /></a
-                >
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-    <div class="agent-legend">
-      <span
-        ><i></i> <strong>Supported</strong> — primary, well-tested
-        integrations</span
-      ><span
-        ><i></i> <strong>Experimental</strong> — detection works; still being
-        tested</span
-      >
-    </div>
-  </section>
-  <section class="agent-getting-started">
-    <div class="agent-start-copy">
-      <span class="agents-kicker">GETTING STARTED</span>
-      <h2>Already have<br><em>a favorite?</em></h2>
-      <p>
-        There’s no new agent to learn. Install your preferred CLI using its
-        setup guide, open Agent Terminal, and start it in a project tab.
-      </p>
-      <a
-        href="https://github.com/DaniAkash/agent-terminal#supported-agents"
-        target="_blank"
-        rel="noreferrer"
-        >Read the project documentation <ArrowUpRight size={15} /></a
-      >
-    </div>
-    <div class="agent-steps">
-      <div>
-        <span>01</span>
-        <div>
-          <strong>Install your agent</strong>
-          <p>Follow the agent’s own setup guide and sign in if needed.</p>
-        </div>
-      </div>
-      <div>
-        <span>02</span>
-        <div>
-          <strong>Open a project</strong>
-          <p>Launch Agent Terminal and choose a workspace.</p>
-        </div>
-      </div>
-      <div>
-        <span>03</span>
-        <div>
-          <strong>Start a session</strong>
-          <p>
-            Run the agent’s command in a tab. Its identity and state appear in
-            your workspace.
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section class="agents-planned">
-    <div>
-      <span class="agents-kicker">ON THE ROADMAP</span>
-      <h2>More agents ahead.</h2>
-      <p>These integrations are planned and aren’t supported yet.</p>
-    </div>
-    <div
-      role="img"
-      class="planned-marquee"
-      aria-label="Planned integrations: Cursor, GitHub Copilot CLI, Factory Droid, and Qoder"
-    >
-      <div class="planned-track">
-        {#each [0, 1] as copy}
-          <div
-            class="planned-group"
-            aria-hidden={copy === 1 ? 'true' : undefined}
-          >
-            {#each planned as agent}
-              <span class="planned-agent"
-                ><img src={agent.logo} alt="" class:planned-mono={agent.mono}>
-                <strong>{agent.name}</strong></span
+            <th scope="row" class="text-fg-1 px-4 py-3 font-medium">
+              <a
+                href={agent.url}
+                rel="noreferrer"
+                class="inline-flex items-center gap-2.5 hover:underline"
               >
-            {/each}
-          </div>
+                <img
+                  src={agent.logo}
+                  alt=""
+                  width="20"
+                  height="20"
+                  class={agent.mono ? 'dark:invert' : ''}
+                >
+                {agent.name}
+                <ArrowUpRight size={12} class="text-fg-3" />
+              </a>
+            </th>
+            <td class="text-ui-label text-fg-2 px-4 py-3 font-mono">
+              {agent.command}
+            </td>
+            <td class="text-fg-2 px-4 py-3">
+              {#if agent.state === 'reports'}
+                Reports its own state
+              {:else}
+                Hook in its config <span class="text-fg-3">(experimental)</span>
+              {/if}
+            </td>
+            <td class="text-fg-2 px-4 py-3">
+              {agent.resumes ? 'Reopens the conversation' : 'Plain shell'}
+            </td>
+          </tr>
         {/each}
-      </div>
-    </div>
-  </section>
-  <section class="agents-request">
-    <TerminalWindow size={25} />
-    <h2>Missing your agent?</h2>
-    <p>
-      Help shape what comes next. Suggest an integration or contribute one to
-      the project.
-    </p>
+      </tbody>
+    </table>
+  </div>
+  <p class="text-fg-3 mt-3 text-sm">
+    Agents that report their own state need nothing installed. For Kilo Code and
+    Mastra, Agent Terminal adds a small hook to the agent's config.
+    <a href="/docs/terminal-resume" class="text-primary hover:underline"
+      >What comes back after a restart</a
+    >.
+  </p>
+
+  <section class="mt-20 grid gap-10 md:grid-cols-[1fr_1.4fr]">
     <div>
+      <h2 class="text-fg-1 text-2xl font-semibold tracking-tight">
+        Any program that reports OSC 7501
+      </h2>
+      <p class="text-fg-2 mt-3">
+        The list above adds polish: the agent's real name, its full-permissions
+        flag, and how to resume it. A live badge, sidebar preview and
+        notifications work for any program that prints OSC 7501, including
+        these.
+      </p>
+    </div>
+    <ul class="flex flex-wrap content-start gap-2">
+      {#each reporting as agent}
+        <li
+          class="border-line bg-surface-1 text-fg-1 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm"
+        >
+          {#if agent.logo}
+            <img
+              src={agent.logo}
+              alt=""
+              width="16"
+              height="16"
+              class={agent.mono ? 'dark:invert' : ''}
+            >
+          {/if}
+          {agent.name}
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <section class="border-line bg-surface-1 mt-20 rounded-lg border p-6 md:p-10">
+    <h2 class="text-fg-1 text-2xl font-semibold tracking-tight">
+      Missing your agent?
+    </h2>
+    <p class="text-fg-2 mt-3 max-w-2xl">
+      Planned next:
+      {#each planned as agent, index}
+        <span
+          class="text-fg-1 inline-flex items-center gap-1.5 align-middle font-medium"
+          ><img
+            src={agent.logo}
+            alt=""
+            width="16"
+            height="16"
+            class="dark:invert"
+          >{agent.name}</span
+        >{index < planned.length - 1 ? ' and ' : '.'}
+      {/each}
+      Ask for another, or add one: the contributing guide covers agent profiles
+      and the OSC 7501 report.
+    </p>
+    <div class="mt-6 flex flex-wrap gap-3">
       <a
-        class="button button-primary"
         href="https://github.com/DaniAkash/agent-terminal/issues/new"
-        target="_blank"
         rel="noreferrer"
-        >Request an agent <ArrowUpRight size={15} /></a
-      ><a
-        class="agents-contribute"
+        class="bg-primary text-primary-foreground inline-flex h-10 items-center rounded-md px-4 text-sm font-medium hover:brightness-110"
+        >Request an agent</a
+      >
+      <a
         href="https://github.com/DaniAkash/agent-terminal/blob/main/CONTRIBUTING.md"
-        target="_blank"
         rel="noreferrer"
-        >Contribute an integration <ArrowUpRight size={14} /></a
+        class="border-line bg-surface-0 text-fg-1 hover:bg-hover inline-flex h-10 items-center rounded-md border px-4 text-sm font-medium"
+        >Contributing guide</a
       >
     </div>
   </section>

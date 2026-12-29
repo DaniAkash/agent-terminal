@@ -3,7 +3,17 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="text-scale" content="scale">
+    <meta name="color-scheme" content="light dark">
+    <script>
+    // Applied before first paint so a chosen theme never flashes the other one.
+    try {
+      const saved = localStorage.getItem('agent-terminal-theme')
+      if (saved === 'light' || saved === 'dark')
+        document.documentElement.dataset.theme = saved
+    } catch {}
+    </script>
+    <link rel="icon" href="/agent-terminal-icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

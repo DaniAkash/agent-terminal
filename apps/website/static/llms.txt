@@ -1,35 +1,35 @@
 # Agent Terminal
 
-> Agent Terminal is a free, open-source terminal workspace built around AI coding agents. It organizes terminal tabs by project and shows agent activity and live process, Git, port, and working-directory context.
+> Agent Terminal is the open-source terminal for AI coding agents. It groups terminal tabs into projects, shows whether each agent is running, waiting for you, done or failed, brings agent tabs back after a restart, and pairs with an iOS and Android companion app. It is free and MIT licensed.
 
-Agent Terminal is stable on macOS 13 or later with Zsh. Experimental Linux x86-64 builds are available as AppImage, Debian and RPM packages. Windows is untested. The project is MIT-licensed.
+Agent Terminal is stable on macOS 13 or later (Apple Silicon and Intel) with Zsh. Linux x86-64 builds (AppImage, Debian and RPM) are experimental. Windows is untested. It is a desktop terminal with tabs grouped into projects. It has no split panes, and sessions end when the app quits.
 
 ## Documentation
 
-- [Documentation](https://agent-terminal.org/docs): Installation, projects, agent integrations, status bar, Agent Usage limits, mobile companion, shortcuts, platforms, and contributing.
-- [Downloads](https://agent-terminal.org/downloads): Latest stable macOS and Linux packages from GitHub.
-- [Agent integrations](https://agent-terminal.org/agents): Support status, launch commands, and setup links for coding agents.
-- [Changelog](https://agent-terminal.org/changelog): Published release notes from GitHub.
-- [Privacy policy](https://agent-terminal.org/privacy): What the desktop app and the mobile companions do and do not send off your device.
-- [GitHub repository](https://github.com/DaniAkash/agent-terminal): Source code, README, issues, and releases.
-- [Agent Usage limits](https://github.com/DaniAkash/agent-terminal/blob/main/docs/agent-usage.md): Provider quota sources, settings, and troubleshooting.
-- [Contributing](https://github.com/DaniAkash/agent-terminal/blob/main/CONTRIBUTING.md): Development setup and adding agent integrations.
+- [Getting started](https://agent-terminal.org/docs/getting-started): Install, first launch, platforms and shells.
+- [Projects and tabs](https://agent-terminal.org/docs/projects-and-tabs): Grouping, moving and finding tabs.
+- [Agents](https://agent-terminal.org/docs/agents): Agent states, OSC 7501, hooks and supported agents.
+- [Terminal resume](https://agent-terminal.org/docs/terminal-resume): What comes back after a restart, and resume rules.
+- [Status bar](https://agent-terminal.org/docs/status-bar): Process, ports, git branch, pull request and working directory.
+- [Agent Usage limits](https://agent-terminal.org/docs/agent-usage): Provider quota sources, settings and troubleshooting.
+- [Companion app](https://agent-terminal.org/docs/companion): Pairing with approval codes, Wi-Fi and Tailscale, phone presence.
+- [Phone notifications](https://agent-terminal.org/docs/push-notifications): When a notification reaches the phone.
+- [Keyboard shortcuts](https://agent-terminal.org/docs/keyboard-shortcuts): Every workspace shortcut.
+
+## Pages
+
+- [Downloads](https://agent-terminal.org/downloads): Latest macOS and Linux builds and the Homebrew cask.
+- [Agents](https://agent-terminal.org/agents): How each agent connects and which ones come back after a restart.
+- [Changelog](https://agent-terminal.org/changelog): Desktop and companion release notes from GitHub.
+- [Privacy policy](https://agent-terminal.org/privacy): What the apps keep on your device and what leaves it.
 
 ## Installation
-
-Install the macOS application with Homebrew:
 
 ```sh
 brew install --cask daniakash/tap/agent-terminal
 ```
 
-Download macOS and experimental Linux packages from the [downloads page](https://agent-terminal.org/downloads) or [GitHub Releases](https://github.com/DaniAkash/agent-terminal/releases).
-
-## Agent support
-
-Claude Code, Codex CLI, and opencode are supported. Amp, Kilo Code, Kimi Code, and Mastra are experimental. Cursor, GitHub Copilot CLI, Factory Droid, and Qoder are planned. Install an agent separately and launch it in an Agent Terminal tab.
-
 ## Optional
 
-- [GitHub releases](https://github.com/DaniAkash/agent-terminal/releases): Downloads and detailed release notes.
-- [GitHub issues](https://github.com/DaniAkash/agent-terminal/issues): Report bugs or request an integration.
+- [GitHub repository](https://github.com/DaniAkash/agent-terminal): Source, README, issues and releases.
+- [Contributing](https://github.com/DaniAkash/agent-terminal/blob/main/CONTRIBUTING.md): Development setup and adding agent integrations.

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./docs/assets/readme-header.jpg" alt="Agent Terminal" />
+  <img src="./assets/readme-header.jpg" alt="Agent Terminal" />
 
   # Agent Terminal
 
@@ -36,6 +36,8 @@
 
 ---
 
+**Docs:** [agent-terminal.org/docs](https://agent-terminal.org/docs), written in [`apps/website/src/content/docs/`](./apps/website/src/content/docs).
+
 ## Status
 
 > ✅ **Stable on macOS + Zsh.** Daily-driven, safe to install, and used every day. See the platform matrix below for other shells and operating systems.
@@ -46,7 +48,7 @@ If you live in a terminal alongside [Claude Code](https://claude.ai/code), [Code
 
 Agent Terminal is a terminal that knows the difference between a shell and an agent. It groups your tabs by project, recognises when an agent is running, and surfaces what's happening — the model in use, what's listening on which port, the git branch, your cwd — without you switching windows or running `ps`.
 
-![Agent Terminal screenshot](./docs/assets/screenshot.png)
+![Agent Terminal screenshot](./assets/screenshot.png)
 
 ---
 
@@ -61,14 +63,14 @@ Close the app, lose power, or kill it outright, and the next launch is not a row
 
 **A flag that skips an agent's permission prompts comes back with it.** A tab started with `--dangerously-skip-permissions` is still skipping them after a restart, and nothing asks you again. Turn restoring off from a project's context menu if that project should never come back with its guardrails down.
 
-See the [Terminal resume guide](docs/terminal-resume.md) for what comes back and what does not, the `resume-rules.json` reference, and the agents that report how to restart them.
+See the [Terminal resume guide](https://agent-terminal.org/docs/terminal-resume) for what comes back and what does not, the `resume-rules.json` reference, and the agents that report how to restart them.
 
 ### Agent Usage limits
 
 Open **Agent Usage limits** in the status bar to enable provider quota tracking,
 see reset windows, and configure usage collection. Hover for compact provider
 gauges. Collection and settings are managed in Rust. See the
-[Agent Usage limits guide](docs/agent-usage.md) for supported sources and local
+[Agent Usage limits guide](https://agent-terminal.org/docs/agent-usage) for supported sources and local
 session setup.
 
 ### Live status bar
@@ -99,7 +101,7 @@ Most agents now tell the terminal what they are doing. They emit the **OSC 7501 
 | [Cursor](https://www.cursor.com) | 🔜 Planned | 🔜 Planned |
 | [GitHub Copilot CLI](https://github.com/features/copilot) | 🔜 Planned | 🔜 Planned |
 
-**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet. In the last column, ➖ means the agent documents no way to ask for its last conversation from the command line, so a tab that was running it comes back as a plain shell rather than as a guess. Crush, Pi and Mistral Vibe are not in the table but come back too, through the restart command they report themselves: see [Programs that say how to restart them](docs/terminal-resume.md#programs-that-say-how-to-restart-them).
+**How to read that:** ✅ the agent reports its own state, and Agent Terminal installs nothing. 🧪 the agent does not emit the protocol, so Agent Terminal registers a small hook in its config to hear about turns instead. 🔜 neither, yet. In the last column, ➖ means the agent documents no way to ask for its last conversation from the command line, so a tab that was running it comes back as a plain shell rather than as a guess. Crush, Pi and Mistral Vibe are not in the table but come back too, through the restart command they report themselves: see [Programs that say how to restart them](https://agent-terminal.org/docs/terminal-resume#programs-that-say-how-to-restart-them).
 
 **The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
 

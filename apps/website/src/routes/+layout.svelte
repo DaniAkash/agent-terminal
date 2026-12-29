@@ -5,10 +5,9 @@ import SiteFooter from '#lib/SiteFooter.svelte'
 import SiteHeader from '#lib/SiteHeader.svelte'
 import type { LayoutProps } from './$types'
 
-let { children }: LayoutProps = $props()
+let { children, data }: LayoutProps = $props()
 </script>
-<svelte:head><link rel="icon" href="/agent-terminal-icon.svg"></svelte:head>
 <SeoHead />
-<SiteHeader />
-{@render children()}
+<SiteHeader stars={data.stars} />
+<div id="main">{@render children()}</div>
 <SiteFooter />

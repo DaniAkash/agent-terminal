@@ -1,8 +1,6 @@
 <script lang="ts">
-import { ArrowUpRight, ShieldCheck } from 'phosphor-svelte'
-import { onMount } from 'svelte'
-let activeSection = $state('overview')
-const LAST_UPDATED = '12 November 2026'
+import { ArrowUpRight } from 'phosphor-svelte'
+const LAST_UPDATED = '29 December 2026'
 const CONTACT_EMAIL = 'hello@daniakash.com'
 const sections = [
   { label: 'Overview', id: 'overview' },
@@ -16,69 +14,49 @@ const sections = [
   { label: 'Changes to this policy', id: 'changes' },
   { label: 'Contact', id: 'contact' },
 ]
-onMount(() => {
-  const updateActiveSection = () => {
-    const atBottom =
-      window.scrollY + window.innerHeight >=
-      document.documentElement.scrollHeight - 2
-    let current = sections[0].id
-    for (const section of sections) {
-      const element = document.getElementById(section.id)
-      if (element && element.getBoundingClientRect().top <= 110)
-        current = section.id
-    }
-    activeSection = atBottom ? sections[sections.length - 1].id : current
-  }
-  updateActiveSection()
-  window.addEventListener('scroll', updateActiveSection, { passive: true })
-  window.addEventListener('resize', updateActiveSection)
-  return () => {
-    window.removeEventListener('scroll', updateActiveSection)
-    window.removeEventListener('resize', updateActiveSection)
-  }
-})
 </script>
-<main class="docs-page">
-  <div class="docs-shell">
-    <aside class="docs-sidebar">
-      <div class="docs-sidebar-title"><ShieldCheck size={16} /> PRIVACY</div>
-      <nav aria-label="Privacy policy sections">
-        {#each sections as section}
-          <a
-            href={`#${section.id}`}
-            aria-current={activeSection === section.id ? 'location' : undefined}
-            >{section.label}</a
-          >
-        {/each}
+<main class="mx-auto max-w-6xl px-4 pt-14 sm:px-6 md:pt-20">
+  <div class="grid gap-10 md:grid-cols-[220px_minmax(0,1fr)]">
+    <aside class="hidden md:block">
+      <nav aria-label="Privacy policy sections" class="sticky top-20">
+        <h2 class="text-ui-label text-fg-3 px-2 font-medium">Privacy policy</h2>
+        <ul class="mt-2 grid gap-0.5">
+          {#each sections as section}
+            <li>
+              <a
+                href={`#${section.id}`}
+                class="text-fg-2 hover:bg-hover hover:text-fg-1 block rounded-md px-2 py-1 text-sm"
+                >{section.label}</a
+              >
+            </li>
+          {/each}
+        </ul>
       </nav>
-      <a class="docs-source" href="/">← Back to home</a>
     </aside>
-    <article class="docs-content">
-      <header class="docs-intro" id="overview">
-        <span class="docs-kicker">AGENT TERMINAL / PRIVACY POLICY</span>
-        <h1>No servers.<br><span>Nothing to collect.</span></h1>
-        <p>
+    <article
+      class="prose prose-tokens prose-headings:font-semibold prose-headings:tracking-tight prose-h2:mt-12 prose-h2:scroll-mt-20 max-w-[72ch]"
+    >
+      <header id="overview" class="not-prose">
+        <h1 class="text-fg-1 text-4xl font-semibold tracking-tight md:text-5xl">
+          No servers. Nothing to collect.
+        </h1>
+        <p class="text-fg-2 mt-4 text-lg">
           This policy covers the Agent Terminal desktop app for macOS and Linux
           and the iOS and Android companion apps. Last updated {LAST_UPDATED}.
         </p>
-        <div class="docs-intro-links">
-          <a href="#leaves-device">What leaves your device <span>↓</span></a
+        <div class="mt-4 flex flex-wrap gap-4 text-sm font-medium">
+          <a href="#leaves-device" class="text-primary hover:underline"
+            >What leaves your device</a
           ><a
             href="https://github.com/DaniAkash/agent-terminal"
-            target="_blank"
             rel="noreferrer"
+            class="inline-flex items-center gap-1"
             >Read the source <ArrowUpRight size={14} /></a
           >
         </div>
       </header>
-      <nav class="docs-mobile-nav" aria-label="Privacy policy sections">
-        {#each sections as section}
-          <a href={`#${section.id}`}>{section.label}</a>
-        {/each}
-      </nav>
 
-      <section class="docs-section" id="short-version">
-        <span class="docs-kicker">01 / THE SHORT VERSION</span>
+      <section id="short-version">
         <h2>The short version</h2>
         <p>
           Agent Terminal has no backend. There is no Agent Terminal account, no
@@ -101,13 +79,12 @@ onMount(() => {
             >Your terminal output and your keystrokes are never uploaded
             anywhere.</strong
           >
-          They travel only between your own devices, directly, over your own
-          network.
+          They travel only between your own devices, over your own local network
+          or your own Tailscale network.
         </p>
       </section>
 
-      <section class="docs-section" id="on-device">
-        <span class="docs-kicker">02 / ON YOUR DEVICE</span>
+      <section id="on-device">
         <h2>What stays on your device</h2>
         <p>
           Everything the apps need in order to work is stored locally, by the
@@ -126,15 +103,25 @@ onMount(() => {
             written to the app's own configuration directory on your computer.
           </li>
           <li>
-            <strong>Pairing secrets.</strong>
-            The desktop stores paired phones in your system credential store:
-            the macOS Keychain, or the Secret Service on Linux. It keeps only a
-            SHA-256 hash of each device's token and never the token itself, so
-            reading that entry does not grant anyone access. The phone keeps its
-            own copy in the platform secure store. On a Linux machine with no
-            Secret Service available, the desktop falls back to keeping pairings
-            in memory only, so they are forgotten when the app quits rather than
-            written to a file.
+            <strong>Paired phones, on the desktop.</strong>
+            The desktop keeps a record of each paired phone in your system
+            credential store: the macOS Keychain, or the Secret Service on
+            Linux. The record holds the phone's name, platform and model as the
+            phone reported them, the time it paired, the time and address of its
+            last connection, and its push token and notification settings if you
+            switched push on. For the phone's access token it keeps only a
+            SHA-256 hash, so reading that entry does not let anyone connect. On
+            a Linux machine with no Secret Service available, the desktop keeps
+            pairings in memory only, so they are forgotten when the app quits
+            rather than written to a file.
+          </li>
+          <li>
+            <strong>Your desktop, on the phone.</strong>
+            The phone keeps its access token in the platform secure store,
+            together with what it needs to find your desktop again: the
+            desktop's local addresses and name, its certificate fingerprint,
+            and, if Tailscale was running on the desktop, its Tailscale name and
+            addresses.
           </li>
           <li>
             <strong>Your coding agent's credentials.</strong>
@@ -154,8 +141,7 @@ onMount(() => {
         </ul>
       </section>
 
-      <section class="docs-section" id="leaves-device">
-        <span class="docs-kicker">03 / OFF YOUR DEVICE</span>
+      <section id="leaves-device">
         <h2>What leaves your device, and why</h2>
         <p>
           This is the part a privacy policy exists for, so it is the longest
@@ -269,8 +255,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="pairing">
-        <span class="docs-kicker">04 / PHONE TO DESKTOP</span>
+      <section id="pairing">
         <h2>How your phone talks to your desktop</h2>
         <p>
           The companion app is not a client of a service we run. It is a client
@@ -278,11 +263,46 @@ onMount(() => {
         </p>
         <ul>
           <li>
-            <strong>Direct, over your own network.</strong>
-            The phone opens an encrypted WebSocket straight to your desktop
-            across your local network. There is no relay, no proxy, and no
-            intermediate server. If your desktop is unreachable, nothing
-            connects, because there is nowhere else for the connection to go.
+            <strong>Direct, over a network you control.</strong>
+            The phone opens an encrypted WebSocket to your desktop across your
+            local network, or across your own Tailscale network if you use one.
+            Agent Terminal runs no relay, proxy, or server of its own. If your
+            desktop is unreachable, nothing connects, because there is nowhere
+            else for the connection to go.
+          </li>
+          <li>
+            <strong>Over Tailscale, if you already use it.</strong>
+            While Tailscale is running on your desktop, the desktop asks the
+            Tailscale app on the same machine for this computer's Tailscale name
+            and addresses, and adds them to the pairing code and to the
+            addresses it sends your phone. On Wi-Fi the phone tries your local
+            network first. On mobile data it can only use Tailscale, which
+            carries the connection through the Tailscale app on your phone.
+            Tailscale encrypts that traffic with WireGuard. When it cannot link
+            your two devices directly, it passes the encrypted packets through
+            its own relay servers, which cannot read them. Agent Terminal sends
+            nothing to Tailscale and has no Tailscale account or key of its own.
+            Your tailnet is run by Tailscale under
+            <a href="https://tailscale.com/privacy-policy" rel="noreferrer"
+              >its own privacy policy</a
+            >.
+          </li>
+          <li>
+            <strong>You approve every phone.</strong>
+            Scanning the code only starts a request. The desktop then shows the
+            phone's name, model and network address beside a six digit code, and
+            the phone shows the same code. The phone pairs only if you approve
+            it on the desktop within a minute. The code is made for that one
+            request and never stored. If a second phone tries the same pairing
+            code while a request is waiting, both requests are refused.
+          </li>
+          <li>
+            <strong>The desktop shows which tab a phone has open.</strong>
+            A connected phone tells the desktop which terminal tab it is
+            viewing, and the desktop marks that tab in its own window with the
+            phone's name and whether it is online or idle. The desktop holds
+            this in memory while the phone is connected. It is not written to
+            disk or sent to any other phone.
           </li>
           <li>
             <strong>Pinned, not merely encrypted.</strong>
@@ -301,14 +321,14 @@ onMount(() => {
         <p>
           This is why the iOS app tells you, in the permission prompt, that your
           terminal output and keystrokes never leave your network. That remains
-          exactly true. The notification text described above is composed
-          separately and is the one thing that travels by any other route, only
-          with push switched on.
+          true. Over Tailscale, your tailnet is that network, and anything that
+          crosses Tailscale's relays is encrypted end to end. The notification
+          text described above is composed separately and is the one thing that
+          travels by any other route, only with push switched on.
         </p>
       </section>
 
-      <section class="docs-section" id="never">
-        <span class="docs-kicker">05 / NEVER</span>
+      <section id="never">
         <h2>What the apps never do</h2>
         <ul>
           <li>
@@ -346,8 +366,7 @@ onMount(() => {
         </ul>
       </section>
 
-      <section class="docs-section" id="retention">
-        <span class="docs-kicker">06 / RETENTION</span>
+      <section id="retention">
         <h2>Data retention and deletion</h2>
         <p>
           There is no server holding your data, so there is no account to close
@@ -365,8 +384,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="children">
-        <span class="docs-kicker">07 / CHILDREN</span>
+      <section id="children">
         <h2>Children</h2>
         <p>
           The apps do not collect data from anyone, including children. They are
@@ -374,8 +392,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="changes">
-        <span class="docs-kicker">08 / CHANGES</span>
+      <section id="changes">
         <h2>Changes to this policy</h2>
         <p>
           If this policy changes, the updated version is posted here with a new
@@ -385,8 +402,7 @@ onMount(() => {
         </p>
       </section>
 
-      <section class="docs-section" id="contact">
-        <span class="docs-kicker">09 / CONTACT</span>
+      <section id="contact">
         <h2>Contact</h2>
         <p>
           Questions about this policy, or something here that does not match
@@ -394,30 +410,34 @@ onMount(() => {
           <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, or open an
           issue on GitHub.
         </p>
-        <div class="docs-end-links">
-          <a href={`mailto:${CONTACT_EMAIL}`}
+        <div class="not-prose mt-6 flex flex-wrap gap-4 text-sm font-medium">
+          <a
+            href={`mailto:${CONTACT_EMAIL}`}
+            class="inline-flex items-center gap-1"
             >Email us <ArrowUpRight size={14} /></a
           ><a
             href="https://github.com/DaniAkash/agent-terminal/issues/new/choose"
-            target="_blank"
             rel="noreferrer"
+            class="inline-flex items-center gap-1"
             >Open an issue <ArrowUpRight size={14} /></a
           >
         </div>
       </section>
-    </article>
-    <aside class="docs-aside">
-      <span>VERIFY IT YOURSELF</span>
-      <p>
-        Agent Terminal is MIT licensed and developed in the open. Every claim on
-        this page is checkable in the source.
-      </p>
-      <a
-        href="https://github.com/DaniAkash/agent-terminal"
-        target="_blank"
-        rel="noreferrer"
-        >Repository <ArrowUpRight size={13} /></a
+      <aside
+        class="not-prose border-line bg-surface-1 mt-12 rounded-lg border p-5"
       >
-    </aside>
+        <h2 class="text-fg-1 font-medium">Verify it yourself</h2>
+        <p class="text-fg-2 mt-1 text-sm">
+          Agent Terminal is MIT licensed and developed in the open. Every claim
+          on this page is checkable in the source.
+        </p>
+        <a
+          href="https://github.com/DaniAkash/agent-terminal"
+          rel="noreferrer"
+          class="text-primary mt-3 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Repository <ArrowUpRight size={13} /></a
+        >
+      </aside>
+    </article>
   </div>
 </main>

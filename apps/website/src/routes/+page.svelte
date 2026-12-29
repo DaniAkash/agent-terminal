@@ -7,463 +7,389 @@ import kimiLogo from '@lobehub/icons-static-svg/icons/kimi-color.svg'
 import mastraLogo from '@lobehub/icons-static-svg/icons/mastra.svg'
 import opencodeLogo from '@lobehub/icons-static-svg/icons/opencode.svg'
 import {
-  ArrowDown,
-  ArrowUpRight,
-  Check,
-  Command,
-  Copy,
-  Lightning,
-  Monitor,
+  ArrowRight,
+  ArrowsClockwise,
+  BellRinging,
+  Gauge,
+  Plug,
+  Eye,
+  ShieldCheck,
   SquaresFour,
 } from 'phosphor-svelte'
-import { siApple, siGithub, siGoogleplay, siLinux } from 'simple-icons'
-import { onMount } from 'svelte'
-import AsciiField from '#lib/AsciiField.svelte'
-import InstallTerminal from '#lib/InstallTerminal.svelte'
-import RibbonField from '#lib/RibbonField.svelte'
-import { LATEST_DOWNLOAD } from '../lib/releases'
+import { siGithub } from 'simple-icons'
+import CopyCommand from '#lib/CopyCommand.svelte'
+import DownloadButton from '#lib/DownloadButton.svelte'
+import ThemedImage from '#lib/ThemedImage.svelte'
+import { HOMEBREW_COMMAND } from '#lib/releases.ts'
 
 const agents = [
-  { name: 'Claude Code', logo: claudeLogo },
-  { name: 'Codex', logo: codexLogo },
-  { name: 'OpenCode', logo: opencodeLogo },
-  { name: 'Amp', logo: ampLogo, experimental: true },
-  { name: 'Kilo Code', logo: kiloLogo, experimental: true },
-  { name: 'Kimi', logo: kimiLogo, experimental: true },
-  { name: 'Mastra', logo: mastraLogo, experimental: true },
+  { name: 'Claude Code', logo: claudeLogo, mono: false },
+  { name: 'Codex', logo: codexLogo, mono: false },
+  { name: 'opencode', logo: opencodeLogo, mono: true },
+  { name: 'Amp', logo: ampLogo, mono: false },
+  { name: 'Kimi Code', logo: kimiLogo, mono: false },
+  { name: 'Kilo Code', logo: kiloLogo, mono: true },
+  { name: 'Mastra', logo: mastraLogo, mono: true },
 ]
 
-let copied = $state(false)
-let downloadPlatform = $state<'macos' | 'linux' | null>(null)
-let macArchitecture = $state<'aarch64' | 'x64'>('aarch64')
-onMount(() => {
-  const platform = navigator.userAgent
-  if (
-    /Macintosh|Mac OS X/.test(platform) &&
-    !/iPhone|iPad|iPod/.test(platform)
-  ) {
-    downloadPlatform = 'macos'
-    const hints = (
-      navigator as Navigator & {
-        userAgentData?: {
-          getHighEntropyValues: (
-            hints: string[],
-          ) => Promise<{ architecture?: string }>
-        }
-      }
-    ).userAgentData
-    hints
-      ?.getHighEntropyValues(['architecture'])
-      .then(({ architecture }) => {
-        if (architecture === 'x86') macArchitecture = 'x64'
-      })
-      .catch(() => {})
-  } else if (
-    /Linux/.test(platform) &&
-    !/Android|aarch64|arm64|armv/i.test(platform)
-  )
-    downloadPlatform = 'linux'
-})
-const install = 'brew install --cask daniakash/tap/agent-terminal'
-async function copyInstall() {
-  await navigator.clipboard.writeText(install)
-  copied = true
-  setTimeout(() => (copied = false), 2000)
-}
+const companionFacts = [
+  {
+    icon: ShieldCheck,
+    title: 'Only phones you approve',
+    body: 'A new phone stays out until you say yes on the desktop.',
+  },
+  {
+    icon: Eye,
+    title: 'See what your phone is watching',
+    body: 'The sidebar marks the tab a paired phone has open, so you know which session is being followed.',
+  },
+  {
+    icon: BellRinging,
+    title: 'A buzz only when you missed it',
+    body: 'Your phone speaks up when an agent needs you and you did not answer at your desk.',
+  },
+]
+
+const faqs = [
+  {
+    q: 'How is it different from tmux?',
+    a: 'Agent Terminal is a desktop app with tabs grouped into projects and the status of every agent in the sidebar. It has no split panes, and sessions end when the app quits. Agent tabs come back running their agent when you reopen the app.',
+  },
+  {
+    q: 'Which coding agents work with it?',
+    a: 'Claude Code, Codex CLI, opencode, Amp, Kimi Code, Kilo Code and Mastra all show live status. Any other agent can add support on its own.',
+    link: { href: '/agents', label: 'See all agents' },
+  },
+  {
+    q: 'Does it replace my shell?',
+    a: 'No. Every tab runs your own shell. Zsh is the daily driver; Bash and Fish are lightly tested.',
+  },
+  {
+    q: 'Which platforms are supported?',
+    a: 'macOS 13 or later on Apple Silicon and Intel is stable. Linux x86-64 builds (AppImage, .deb and .rpm) are experimental. Windows is untested.',
+    link: { href: '/downloads', label: 'All downloads' },
+  },
+  {
+    q: 'Does anything leave my machine?',
+    a: 'There are no accounts, servers or analytics. If you turn on phone notifications, their text travels through Expo and Apple or Google push. Terminal output never leaves your network.',
+    link: { href: '/privacy', label: 'Privacy policy' },
+  },
+  {
+    q: 'Is it free?',
+    a: 'Yes. Agent Terminal is MIT licensed. Each agent and its provider bill you separately.',
+  },
+]
 </script>
 
-<main id="top" class="home-page">
-  <section class="hero wrap">
-    <AsciiField />
-    <div class="hero-install">
-      <span>$</span><code>{install}</code
-      ><button
-        type="button"
-        onclick={copyInstall}
-        aria-label={copied
-          ? 'Copied full Homebrew command'
-          : 'Copy full Homebrew installation command'}
-        title={copied ? 'Copied!' : 'Copy full installation command'}
+<main>
+  <section class="mx-auto max-w-6xl px-4 pt-14 sm:px-6 md:pt-20">
+    <div class="max-w-3xl">
+      <p class="text-ui-label text-primary font-medium">
+        Free and open source, for macOS and Linux
+      </p>
+      <h1
+        class="text-fg-1 mt-4 text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl md:text-[56px]"
       >
-        {#if copied}
-          <Check size={15} />
-        {:else}
-          <Copy size={15} />
-        {/if}
-      </button>
-    </div>
-    <h1>
-      One terminal. <span>Every agent.</span><br>Total clarity<span
-        class="orange"
-        >.</span
-      >
-    </h1>
-    <p class="hero-copy">
-      An open-source terminal for AI coding agents on macOS and Linux. Keep your
-      projects, sessions, and everything in between in view.
-    </p>
-    <div class="hero-actions">
-      <a
-        class="button button-primary"
-        href={downloadPlatform === 'macos'
-          ? `${LATEST_DOWNLOAD}/agent-terminal-${macArchitecture}.dmg`
-          : downloadPlatform === 'linux'
-            ? `${LATEST_DOWNLOAD}/agent-terminal-amd64.AppImage`
-            : '/downloads'}
-        >{#if downloadPlatform}
-          <span class="simple-icon"
-            >{@html downloadPlatform === 'macos'
-              ? siApple.svg
-              : siLinux.svg}</span
-          >
-        {/if}
-        {downloadPlatform === 'macos'
-          ? `Download for macOS (${macArchitecture === 'x64' ? 'Intel' : 'Apple Silicon'})`
-          : downloadPlatform === 'linux'
-            ? 'Download for Linux (x86-64)'
-            : 'Download Agent Terminal'}
-        <ArrowDown size={16} weight="bold" /></a
-      ><a
-        class="button button-secondary"
-        href="https://github.com/DaniAkash/agent-terminal"
-        target="_blank"
-        rel="noreferrer"
-        ><span class="simple-icon">{@html siGithub.svg}</span>
-        View on GitHub <ArrowUpRight size={15} /></a
-      >
-    </div>
-    <p class="availability">
-      Free and open source <span>·</span> macOS 13+ <span>·</span>
-      <a href="/downloads">All downloads · Intel Mac · Linux</a>
-    </p>
-    <div class="hero-visual">
-      <div class="hero-image-frame">
-        <img
-          class="hero-screenshot"
-          src="/illustrations/terminal-hero.webp"
-          width="2550"
-          height="1632"
-          fetchpriority="high"
-          alt="Agent Terminal showing project workspaces, terminal sessions, and live status"
-        >
+        The open-source terminal for AI coding agents
+      </h1>
+      <p class="text-fg-2 mt-5 max-w-xl text-lg leading-relaxed text-pretty">
+        Run Claude Code, Codex and other agents in project tabs, and see at a
+        glance which ones are working and which need you.
+      </p>
+      <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <DownloadButton />
+        <CopyCommand command={HOMEBREW_COMMAND} class="sm:max-w-md sm:flex-1" />
       </div>
+    </div>
+    <div
+      class="border-line bg-surface-1 shadow-dialog mt-12 overflow-hidden rounded-lg border md:mt-16"
+    >
+      <ThemedImage
+        light="/screenshots/desktop-light.webp"
+        dark="/screenshots/desktop-dark.webp"
+        alt="Agent Terminal with three projects in the sidebar, agent tabs showing running, waiting and done states, and the status bar along the bottom"
+        width={2400}
+        height={1500}
+        priority
+      />
     </div>
   </section>
 
   <section
-    class="agent-strip"
-    id="agents"
-    aria-label="Supported and experimental agents"
+    aria-label="Supported agents"
+    class="mx-auto max-w-6xl px-4 pt-16 sm:px-6"
   >
-    <div class="wrap strip-inner">
-      <div class="strip-intro">
-        <span class="strip-label">YOUR AGENTS, RIGHT AT HOME</span>
-        <p>
-          Works with your favorites.<br><span>More joining the workspace.</span>
-        </p>
-      </div>
-      <div
-        role="img"
-        class="marquee"
-        aria-label="Claude Code, Codex and OpenCode supported; Amp, Kilo Code, Kimi and Mastra experimental"
+    <ul
+      class="text-fg-2 flex flex-wrap items-center justify-center gap-x-8 gap-y-5 text-sm"
+    >
+      {#each agents as agent}
+        <li class="flex items-center gap-2">
+          <img
+            src={agent.logo}
+            alt=""
+            width="20"
+            height="20"
+            class={agent.mono ? 'dark:invert' : ''}
+          >
+          {agent.name}
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <section
+    id="features"
+    class="mx-auto max-w-6xl scroll-mt-20 px-4 pt-24 sm:px-6"
+  >
+    <h2
+      class="text-fg-1 max-w-2xl text-3xl font-semibold tracking-tight text-balance md:text-4xl"
+    >
+      Built for running several agents at once
+    </h2>
+    <div class="mt-10 grid gap-4 md:grid-cols-3">
+      <article
+        class="border-line bg-surface-1 flex flex-col overflow-hidden rounded-lg border md:col-span-2"
       >
-        <div class="marquee-track">
-          {#each [0, 1] as copy}
-            <div
-              class="marquee-group"
-              aria-hidden={copy === 1 ? 'true' : undefined}
-            >
-              {#each agents as agent}
-                <div class="agent-item">
-                  <img
-                    src={agent.logo}
-                    alt=""
-                    class:brand-color={[
-                      'Claude Code',
-                      'Codex',
-                      'Codex CLI',
-                      'Amp',
-                    ].includes(agent.name)}
-                  ><span>{agent.name}</span>
-                </div>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="features wrap" id="features">
-    <div class="section-heading">
-      <div>
-        <span class="section-kicker">THE WORKSPACE</span>
-        <h2>Made for the way<br>you build <em>now.</em></h2>
-      </div>
-      <p>
-        More agents shouldn't mean more chaos. Agent Terminal gives every
-        project and every session a place to live.
-      </p>
-    </div>
-    <div class="feature-grid">
-      <article class="feature-card feature-wide">
-        <div class="feature-text">
-          <div class="feature-icon"><SquaresFour size={22} /></div>
-          <h3>Everything in its right place.</h3>
-          <p>
-            Group your tabs by project and pick up right where you left off.
-            Your sessions remember their working directories, so switching
-            context doesn't mean losing it.
+        <div class="p-6 md:p-8">
+          <h3 class="text-fg-1 text-lg font-semibold">
+            Know which agent needs you
+          </h3>
+          <p class="text-fg-2 mt-2 max-w-lg">
+            Every tab shows whether its agent is working, waiting for you, done
+            or failed, so you stop clicking through tabs to check.
           </p>
-        </div>
-        <div class="capture-stage">
-          <RibbonField />
-          <div class="capture-window capture-project">
-            <img
-              src="/illustrations/captures/projects-context.webp"
-              alt="Agent Terminal project sidebar"
-            >
-          </div>
-        </div>
-      </article>
-      <article class="feature-card">
-        <div class="feature-icon"><Lightning size={22} /></div>
-        <h3>Know who's doing what.</h3>
-        <p>
-          Agent Terminal recognizes Claude Code, Codex, and opencode, and shows
-          their state right alongside your sessions.
-        </p>
-        <div class="capture-stage">
-          <RibbonField />
-          <div class="capture-window capture-agent">
-            <img
-              src="/illustrations/captures/agents-context.webp"
-              alt="Agent Terminal sidebar showing agent badges"
-            >
-          </div>
-        </div>
-      </article>
-      <article class="feature-card">
-        <div class="feature-icon"><Monitor size={22} /></div>
-        <h3>The details, without the digging.</h3>
-        <p>
-          See your process, memory, ports, git branch, and working directory in
-          a live status bar. No extra commands required.
-        </p>
-        <div class="capture-stage">
-          <RibbonField />
-          <div class="capture-window capture-bar">
-            <img
-              src="/illustrations/captures/status-context.webp"
-              alt="Agent Terminal status bar showing process, memory, branch, and directory"
-            >
-          </div>
-        </div>
-      </article>
-      <article class="feature-card feature-wide feature-last">
-        <div class="feature-text">
-          <div class="feature-icon"><Command size={22} /></div>
-          <h3>Every session. One view.</h3>
-          <p>
-            Keep your terminal sessions together in project tabs, with the
-            active agent and branch visible at a glance.
-          </p>
-        </div>
-        <div class="capture-stage">
-          <RibbonField />
-          <div class="capture-window capture-tabs">
-            <img
-              src="/illustrations/captures/tabs-context.webp"
-              alt="Agent Terminal tabs and active session"
-            >
-          </div>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <section class="mobile-section" id="mobile">
-    <div class="wrap mobile-inner">
-      <div class="mobile-copy">
-        <div class="section-kicker">THE MOBILE COMPANION</div>
-        <h2>Your terminal,<br><em>in your pocket.</em></h2>
-        <p>
-          Pair your phone with your desktop over your local network. See your
-          projects, open a terminal, and keep working with your agents from
-          wherever you are.
-        </p>
-        <div class="mobile-details">
-          <span>QR code pairing</span><span>Live terminal sessions</span
-          ><span>iOS + Android</span>
-        </div>
-        <div class="mobile-store-badges">
-          <span class="appstore-soon"
-            ><span class="simple-icon">{@html siGoogleplay.svg}</span
-            ><span
-              ><small>GOOGLE PLAY</small><strong>Coming soon</strong></span
-            ></span
-          ><span class="appstore-soon"
-            ><span class="simple-icon">{@html siApple.svg}</span
-            ><span
-              ><small>APP STORE</small><strong>Coming soon</strong></span
-            ></span
+          <a
+            href="/docs/agents"
+            class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+            >Learn more<span class="sr-only"> about agent status</span>
+            <ArrowRight size={14} aria-hidden="true" /></a
           >
         </div>
-      </div>
-      <div
-        role="img"
-        class="phone-stage"
-        aria-label="Illustration of the Agent Terminal mobile companion"
-      >
-        <div class="phone">
-          <div class="phone-notch"></div>
-          <div class="phone-header"><span>9:41</span><span>●●●</span></div>
-          <div class="phone-title">
-            <span class="phone-brand"
-              ><img src="/agent-terminal-icon.svg" alt="">
-              Agent Terminal</span
-            ><span>＋</span>
-          </div>
-          <div class="phone-page-title">Projects</div>
-          <div class="phone-subtitle">YOUR WORKSPACES</div>
-          <div class="phone-project">
-            <span class="phone-project-name">▾ &nbsp; agent-terminal</span
-            ><small>3 sessions</small>
-          </div>
-          <div class="phone-tab">
-            <span>●</span>
-            &nbsp; Keyboard-support <small>Claude</small>
-          </div>
-          <div class="phone-tab active">
-            <span>●</span>
-            &nbsp; windows-support <small>Codex</small>
-          </div>
-          <div class="phone-tab">
-            <span>●</span>
-            &nbsp; dev-server <small>zsh</small>
-          </div>
-          <div class="phone-project">
-            <span>▸ &nbsp; mobile-app</span><small>1 session</small>
-          </div>
-          <div class="phone-bottom">
-            ⌘ &nbsp; Projects <span>Settings &nbsp; ⚙</span>
-          </div>
+        <div class="border-line mt-auto border-t">
+          <ThemedImage
+            light="/screenshots/sidebar-light.webp"
+            dark="/screenshots/sidebar-dark.webp"
+            alt="Sidebar rows for agent tabs, each with a running, waiting or done badge"
+            width={1200}
+            height={720}
+          />
         </div>
-      </div>
-    </div>
-  </section>
+      </article>
 
-  <section class="install-section" id="open-source">
-    <div class="wrap install-inner">
-      <div>
-        <div class="section-kicker">YOURS TO BUILD ON</div>
-        <h2>Open source.<br><em>Open terminal.</em></h2>
-        <p>
-          Built in the open, for developers who live in the terminal. Free to
-          use, inspect, and make your own.
+      <article class="border-line bg-primary-soft rounded-lg border p-6 md:p-8">
+        <ArrowsClockwise size={24} class="text-primary" />
+        <h3 class="text-fg-1 mt-4 text-lg font-semibold">
+          Tabs come back running
+        </h3>
+        <p class="text-fg-2 mt-2">
+          Quit, crash or reboot, and pick up where you left off. Claude Code,
+          Codex, Kimi Code and Kilo Code tabs reopen in the same folder with the
+          conversation loaded.
         </p>
         <a
-          class="text-link"
-          href="https://github.com/DaniAkash/agent-terminal"
-          target="_blank"
-          rel="noreferrer"
-          >Explore the repository <ArrowUpRight size={16} /></a
+          href="/docs/terminal-resume"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about tabs that come back</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
+      </article>
+
+      <article class="border-line bg-surface-1 rounded-lg border p-6 md:p-8">
+        <SquaresFour size={24} class="text-fg-2" />
+        <h3 class="text-fg-1 mt-4 text-lg font-semibold">
+          Projects that keep up
+        </h3>
+        <p class="text-fg-2 mt-2">
+          Keep each repo's tabs together, and move a tab to another project
+          without stopping the agent in it.
+          <kbd
+            class="border-line bg-surface-0 text-ui-label rounded-xs border px-1 font-mono"
+            >⌘P</kbd
+          >
+          jumps to any recent tab.
+        </p>
+        <a
+          href="/docs/projects-and-tabs"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about projects and tabs</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
+      </article>
+
+      <article class="border-line bg-surface-1 rounded-lg border p-6 md:p-8">
+        <Gauge size={24} class="text-fg-2" />
+        <h3 class="text-fg-1 mt-4 text-lg font-semibold">
+          Usage limits, in view
+        </h3>
+        <p class="text-fg-2 mt-2">
+          See how much of each provider's session and weekly allowance is left,
+          and when it resets, so you can plan around a limit before you hit it.
+        </p>
+        <a
+          href="/docs/agent-usage"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about usage limits</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
+      </article>
+
+      <article class="border-line bg-surface-1 rounded-lg border p-6 md:p-8">
+        <Plug size={24} class="text-fg-2" />
+        <h3 class="text-fg-1 mt-4 text-lg font-semibold">
+          Know when the dev server is up
+        </h3>
+        <p class="text-fg-2 mt-2">
+          The status bar follows the tab you are on: its process, listening
+          ports, git branch and pull request.
+        </p>
+        <a
+          href="/docs/status-bar"
+          class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+          >Learn more<span class="sr-only"> about the status bar</span>
+          <ArrowRight size={14} aria-hidden="true" /></a
+        >
+      </article>
+    </div>
+  </section>
+
+  <section
+    id="companion"
+    class="mx-auto max-w-6xl scroll-mt-20 px-4 pt-28 sm:px-6"
+  >
+    <div class="grid items-center gap-12 md:grid-cols-[1fr_1.1fr]">
+      <div>
+        <p class="text-ui-label text-primary font-medium">Companion app</p>
+        <h2
+          class="text-fg-1 mt-3 text-3xl font-semibold tracking-tight text-balance md:text-4xl"
+        >
+          Follow your agents from your phone
+        </h2>
+        <p class="text-fg-2 mt-4 max-w-md">
+          Step away from your desk and keep your agents moving. Watch any tab
+          live on iOS or Android, answer a question, and type into the terminal
+          from wherever you are.
+        </p>
+        <dl class="mt-8 grid gap-6">
+          {#each companionFacts as fact}
+            <div class="grid grid-cols-[auto_1fr] gap-x-3">
+              <fact.icon size={20} class="text-fg-2 mt-0.5" />
+              <dt class="text-fg-1 font-medium">{fact.title}</dt>
+              <dd class="text-fg-2 col-start-2 mt-1 text-sm">{fact.body}</dd>
+            </div>
+          {/each}
+        </dl>
+        <p class="text-fg-3 mt-8 text-sm">
+          In testing now, coming to the App Store and Google Play.
+          <a href="/docs/companion" class="text-primary hover:underline"
+            >Read the companion guide</a
+          >.
+        </p>
+      </div>
+      <div
+        class="mx-auto flex w-full max-w-md items-end justify-center gap-4 sm:gap-8 md:max-w-none"
+      >
+        <img
+          src="/screenshots/companion-ios-dark.webp"
+          alt="The Agent Terminal companion on an iPhone, showing a Claude Code tab working through a task in the acme-web project"
+          width="1000"
+          height="2044"
+          loading="lazy"
+          decoding="async"
+          class="h-auto w-1/2 min-w-0 drop-shadow-xl"
+        >
+        <img
+          src="/screenshots/companion-android-dark.webp"
+          alt="The Agent Terminal companion on a Pixel, showing the session switcher with projects and tabs marked running, done or needs you"
+          width="1000"
+          height="2112"
+          loading="lazy"
+          decoding="async"
+          class="h-auto w-[48.4%] min-w-0 drop-shadow-xl"
         >
       </div>
-      <div class="install-options">
-        <InstallTerminal />
-        <p class="dmg-options">
-          Prefer a DMG? Download for
-          <a
-            href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-aarch64.dmg"
-            >Apple Silicon</a
+    </div>
+  </section>
+
+  <section class="border-line bg-surface-1 mt-28 border-y">
+    <div
+      class="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-2"
+    >
+      <div>
+        <h2 class="text-fg-1 text-3xl font-semibold tracking-tight">
+          Open source, open to every agent
+        </h2>
+        <a
+          href="https://github.com/DaniAkash/agent-terminal"
+          rel="noreferrer"
+          class="border-line bg-surface-0 text-fg-1 hover:bg-hover mt-6 inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors"
+        >
+          <span class="size-4 fill-current" aria-hidden="true"
+            >{@html siGithub.svg}</span
           >
-          or
-          <a
-            href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-x64.dmg"
-            >Intel</a
-          >. <a href="/downloads">Explore all downloads, including Linux</a>.
+          View on GitHub
+        </a>
+      </div>
+      <div class="text-fg-2 grid gap-5">
+        <p>
+          Agent Terminal is MIT licensed and developed in public. Read the code,
+          file an issue, or send a pull request.
+        </p>
+        <p>
+          Any agent can add live status on its own, without waiting for a
+          release of Agent Terminal.
+          <a href="/docs/agents" class="text-primary hover:underline"
+            >See how agent support works</a
+          >.
         </p>
       </div>
     </div>
   </section>
-  <section class="faq-section wrap" aria-labelledby="faq-heading">
-    <div class="faq-intro">
-      <div class="section-kicker">GOOD TO KNOW</div>
-      <h2 id="faq-heading">A few common<br><em>questions.</em></h2>
-      <p>Everything you need to know before getting started.</p>
-    </div>
-    <div class="faq-list">
-      <details>
-        <summary>
-          What is Agent Terminal?<span aria-hidden="true">+</span>
-        </summary>
-        <p>
-          It’s an open-source terminal workspace that organizes sessions by
-          project and surfaces context about your coding agents, processes, and
-          Git state.
-        </p>
-      </details>
-      <details>
-        <summary>
-          Which coding agents can I use?<span aria-hidden="true">+</span>
-        </summary>
-        <p>
-          Claude Code, Codex CLI, and opencode are supported. Amp, Kilo Code,
-          Kimi Code, and Mastra are experimental. Install each agent separately.
-          <a href="/agents">See all integrations</a>.
-        </p>
-      </details>
-      <details>
-        <summary>
-          Does it work with my existing shell and tools?<span aria-hidden="true"
-            >+</span
-          >
-        </summary>
-        <p>
-          Yes. Your shell and CLI tools remain available in your terminal
-          sessions. Zsh is the daily-driver shell; Bash has been lightly tested.
-        </p>
-      </details>
-      <details>
-        <summary>
-          Which platforms are supported?<span aria-hidden="true">+</span>
-        </summary>
-        <p>
-          Agent Terminal is stable on macOS 13 and later, on both Apple Silicon
-          and Intel. Linux x86-64 builds are experimental; Windows needs more
-          testing and contributions. <a href="/downloads">Explore downloads.</a>
-        </p>
-      </details>
-      <details>
-        <summary>
-          Is Agent Terminal free?<span aria-hidden="true">+</span>
-        </summary>
-        <p>
-          Yes. Agent Terminal is free and open source under the MIT license.
-          Coding agents and their providers may have their own pricing.
-        </p>
-      </details>
-      <details>
-        <summary>
-          Can I access my sessions from my phone?<span aria-hidden="true"
-            >+</span
-          >
-        </summary>
-        <p>
-          Yes. The mobile companion pairs with your desktop over your local
-          network so you can access projects and terminal sessions from your
-          phone.
-        </p>
-      </details>
+
+  <section aria-labelledby="faq" class="mx-auto max-w-6xl px-4 pt-24 sm:px-6">
+    <div class="grid gap-10 md:grid-cols-[1fr_2fr]">
+      <h2 id="faq" class="text-fg-1 text-3xl font-semibold tracking-tight">
+        Questions
+      </h2>
+      <div class="divide-line border-line divide-y border-y">
+        {#each faqs as faq}
+          <details class="group py-4">
+            <summary
+              class="text-fg-1 flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden"
+            >
+              {faq.q}
+              <span
+                class="text-fg-3 text-xl leading-none transition-transform group-open:rotate-45"
+                aria-hidden="true"
+                >+</span
+              >
+            </summary>
+            <p class="text-fg-2 mt-3 max-w-2xl">
+              {faq.a}
+              {#if faq.link}
+                <a href={faq.link.href} class="text-primary hover:underline"
+                  >{faq.link.label}</a
+                >.
+              {/if}
+            </p>
+          </details>
+        {/each}
+      </div>
     </div>
   </section>
-  <section class="closing wrap">
-    <div class="section-kicker">YOUR AGENTS ARE READY</div>
-    <h2>A better home for<br>your <em>best work.</em></h2>
-    <p>Bring a little more clarity to your command line.</p>
-    <a class="button button-primary" href="/downloads"
-      >Download Agent Terminal <ArrowDown size={16} weight="bold" /></a
-    ><span class="closing-note">FREE & OPEN SOURCE · MACOS & LINUX</span>
+
+  <section class="mx-auto max-w-6xl px-4 pt-24 text-center sm:px-6">
+    <h2 class="text-fg-1 text-3xl font-semibold tracking-tight">
+      Bring it to your next agent session
+    </h2>
+    <div
+      class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row"
+    >
+      <DownloadButton />
+      <a
+        href="/docs/getting-started"
+        class="text-fg-1 hover:bg-hover inline-flex h-10 items-center rounded-md px-4 text-sm font-medium"
+        >Read the getting started guide</a
+      >
+    </div>
   </section>
 </main>

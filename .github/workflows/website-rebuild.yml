@@ -1,0 +1,43 @@
+# Rebuild agent-terminal.org when a release is published, so the changelog
+# and downloads pages, which are rendered from GitHub releases at build time,
+# pick it up without a commit.
+#
+# Pushes that touch the website, docs included, are built by Cloudflare
+# Pages' git integration directly; this only covers the releases, which
+# change no file.
+#
+# Required repo secret:
+#   CLOUDFLARE_PAGES_DEPLOY_HOOK: the deploy hook URL for the production
+#     branch, from the Pages project's build settings. It can only start a
+#     build of that one project.
+
+name: Rebuild website on release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: website-rebuild
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    name: Trigger the Cloudflare Pages build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the deploy hook
+        env:
+          DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_PAGES_DEPLOY_HOOK }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_HOOK:-}" ]; then
+            echo "::error::CLOUDFLARE_PAGES_DEPLOY_HOOK is not configured. Create a deploy hook for the main branch in the Pages project's build settings and save its URL as this secret." >&2
+            exit 1
+          fi
+          curl -sSf -X POST --max-time 30 "$DEPLOY_HOOK" -o /dev/null
+          echo "Cloudflare Pages build requested."
