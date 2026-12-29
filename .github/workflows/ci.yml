@@ -415,7 +415,7 @@ jobs:
       always()
       && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
       && needs.scope.outputs.native == 'true'
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     env:
       CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/apps/desktop/target
