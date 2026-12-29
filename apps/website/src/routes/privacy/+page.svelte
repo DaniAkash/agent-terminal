@@ -50,6 +50,7 @@ const sections = [
           ><a
             href="https://github.com/DaniAkash/agent-terminal"
             rel="noreferrer"
+            class="inline-flex items-center gap-1"
             >Read the source <ArrowUpRight size={14} /></a
           >
         </div>
@@ -364,11 +365,14 @@ const sections = [
           issue on GitHub.
         </p>
         <div class="not-prose mt-6 flex flex-wrap gap-4 text-sm font-medium">
-          <a href={`mailto:${CONTACT_EMAIL}`}
+          <a
+            href={`mailto:${CONTACT_EMAIL}`}
+            class="inline-flex items-center gap-1"
             >Email us <ArrowUpRight size={14} /></a
           ><a
             href="https://github.com/DaniAkash/agent-terminal/issues/new/choose"
             rel="noreferrer"
+            class="inline-flex items-center gap-1"
             >Open an issue <ArrowUpRight size={14} /></a
           >
         </div>
