@@ -1,0 +1,5 @@
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+/_app/immutable/*
+  Cache-Control: public, max-age=31536000, immutable
