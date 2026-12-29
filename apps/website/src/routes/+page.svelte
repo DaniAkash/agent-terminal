@@ -314,8 +314,8 @@ const faqs = [
         </p>
         <p>
           Agents report their state with OSC 7501, an escape sequence printed on
-          the terminal stream they already write to. Agent Terminal installs
-          nothing for them, and support does not wait on a list.
+          the terminal stream they already write to, so a new agent can add
+          support on its own.
           <a href="/docs/agents" class="text-primary hover:underline"
             >How agent detection works</a
           >.
