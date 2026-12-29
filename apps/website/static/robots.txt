@@ -1,4 +1,4 @@
 User-agent: *
-Disallow: /og
+Disallow:
 
 Sitemap: https://agent-terminal.org/sitemap.xml

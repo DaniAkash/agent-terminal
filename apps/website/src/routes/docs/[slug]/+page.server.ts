@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit'
 import { orderedDocs } from '#lib/docs/docs.nav.ts'
 import { getDocGroups, getDocs } from '#lib/server/docs.ts'
+import type { PageMeta } from '#lib/seo.ts'
 import type { EntryGenerator, PageServerLoad } from './$types'
 
 export const entries: EntryGenerator = () =>
@@ -9,7 +10,11 @@ export const entries: EntryGenerator = () =>
 export const load: PageServerLoad = ({ params }) => {
   const doc = getDocs().find((item) => item.slug === params.slug)
   if (!doc) error(404, 'No such doc')
-  const order = orderedDocs(getDocGroups())
+  const groups = getDocGroups()
+  const order = orderedDocs(groups)
+  const section =
+    groups.find((group) => group.docs.some((item) => item.slug === doc.slug))
+      ?.title ?? 'Docs'
   const index = order.findIndex((item) => item.slug === doc.slug)
   return {
     doc: {
@@ -25,6 +30,7 @@ export const load: PageServerLoad = ({ params }) => {
     meta: {
       title: `${doc.title} | Agent Terminal docs`,
       description: doc.description,
-    },
+      article: { section, breadcrumb: doc.title },
+    } satisfies PageMeta,
   }
 }

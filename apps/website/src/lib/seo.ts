@@ -1,15 +1,22 @@
 export const SITE_URL = 'https://agent-terminal.org'
 export const SITE_NAME = 'Agent Terminal'
 export const TAGLINE = 'The open-source terminal for AI coding agents'
-export const OG_IMAGE = `${SITE_URL}/og-image.png`
+export const OG_IMAGE_WIDTH = 1200
+export const OG_IMAGE_HEIGHT = 630
 
-export type PageMeta = { title: string; description: string; noindex?: boolean }
+export type PageMeta = {
+  title: string
+  description: string
+  noindex?: boolean
+  /** Docs pages are articles to Open Graph and schema.org; everything else is a website page. */
+  article?: { section: string; breadcrumb: string }
+}
 
 export const pages: Record<string, PageMeta> = {
   '/': {
     title: `${SITE_NAME}: the open-source terminal for AI coding agents`,
     description:
-      'See which coding agents are working, waiting or done across every project, bring tabs back after a restart, and follow along from your phone. Free and MIT licensed for macOS and Linux.',
+      'See which agents are working, waiting or done, bring tabs back after a restart, and follow along from your phone. Free and open source for macOS and Linux.',
   },
   '/downloads': {
     title: 'Download Agent Terminal for macOS and Linux',
@@ -19,7 +26,7 @@ export const pages: Record<string, PageMeta> = {
   '/agents': {
     title: 'Supported coding agents | Agent Terminal',
     description:
-      'Claude Code, Codex, opencode, Amp, Kimi Code and any program that speaks OSC 7501 show live state in Agent Terminal. See how each agent connects and which ones come back after a restart.',
+      'Claude Code, Codex, opencode, Amp, Kimi Code and more show live state in Agent Terminal. See how each agent connects and which ones come back after a restart.',
   },
   '/docs': {
     title: 'Documentation | Agent Terminal',
@@ -34,11 +41,15 @@ export const pages: Record<string, PageMeta> = {
   '/privacy': {
     title: 'Privacy Policy for Agent Terminal',
     description:
-      'Agent Terminal runs no servers, accounts, or analytics. Read exactly what the macOS and Linux desktop app and the iOS and Android companions keep on your device, and the few things that leave it.',
+      'Agent Terminal runs no servers, accounts, or analytics. See what the desktop app and the phone companions keep on your device, and the few things that leave it.',
   },
-  '/og': { title: SITE_NAME, description: TAGLINE, noindex: true },
 }
 
 export function canonicalPath(pathname: string): string {
   return pathname.replace(/\/$/, '') || '/'
+}
+
+/** The prerendered card for a page: `/` is `home`, `/docs/companion` is `docs-companion`. */
+export function ogImageKey(path: string): string {
+  return path === '/' ? 'home' : path.slice(1).replace(/\//g, '-')
 }

@@ -10,4 +10,6 @@ export const variables = defineEnvVars({
   REQUIRE_RELEASES: { schema: optional },
   /** Set by Cloudflare Pages to the branch being built. */
   CF_PAGES_BRANCH: { schema: optional },
+  /** Set by Cloudflare Pages to this deployment's own URL. */
+  CF_PAGES_URL: { schema: optional },
 })
