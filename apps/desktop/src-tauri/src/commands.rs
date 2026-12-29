@@ -28,6 +28,51 @@ pub async fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// Self-update is available only for the production bundle and, on Linux,
+/// for a mounted AppImage that Tauri can replace at its current location.
+#[tauri::command]
+pub fn can_self_update(_app: AppHandle) -> bool {
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    {
+        use std::path::Path;
+        use tauri::utils::{config::BundleType, platform::bundle_type};
+
+        let env = _app.env();
+        if bundle_type() != Some(BundleType::AppImage) || std::env::var_os("SNAP").is_some() {
+            return false;
+        }
+        let (Some(image), Some(mount), Ok(exe)) =
+            (env.appimage.as_deref(), env.appdir.as_deref(), std::env::current_exe())
+        else {
+            return false;
+        };
+        exe.starts_with(Path::new(mount)) && writable_appimage(Path::new(image))
+    }
+    #[cfg(not(all(target_os = "linux", not(feature = "dev-instance"))))]
+    {
+        cfg!(all(target_os = "macos", not(feature = "dev-instance")))
+    }
+}
+
+#[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+fn writable_appimage(image: &std::path::Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Some(parent) = image.parent() else {
+        return false;
+    };
+    let Ok(parent) = CString::new(parent.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // The updater replaces the directory entry, so the directory needs write
+    // and search access. access() also detects read-only mounts and ACLs.
+    image.is_absolute()
+        && image.symlink_metadata().is_ok_and(|metadata| metadata.is_file())
+        // SAFETY: CString provides a valid NUL-terminated path.
+        && unsafe { libc::access(parent.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+}
+
 /// What opening a tab did.
 ///
 /// `resume_refused` is the stated reason a tab that had a record came back as

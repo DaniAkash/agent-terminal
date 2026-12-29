@@ -1,10 +1,10 @@
 import { useStore } from '@nanostores/react'
-import { relaunch } from '@tauri-apps/plugin-process'
 import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
 import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
+import { restartForUpdate } from '@/modules/updater/restartForUpdate'
 import {
   $interrupt,
   dismissInterrupt,
@@ -56,7 +56,7 @@ function InterruptDialog({ intent }: { intent: InterruptIntent }) {
         return
       }
       if (intent.kind === 'restart') {
-        await relaunch()
+        await restartForUpdate()
         return
       }
       confirmCloseTab(intent.projectId, intent.tabId)

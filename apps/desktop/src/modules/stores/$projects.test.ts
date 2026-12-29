@@ -12,7 +12,10 @@ import {
   addTab,
   reorderProjects,
   reorderTabs,
+  saveProjectsForRestart,
+  updateTabCwd,
 } from '@/modules/stores/$projects'
+import { makeTabKey } from '@/screens/workspace/workspace.helpers'
 
 const tab = (id: string) => ({ id, label: id, cmd: '' })
 
@@ -45,4 +48,22 @@ describe('ordering without pins', () => {
     expect(saveProjects).toHaveBeenCalledTimes(2)
     expect(JSON.stringify(saveProjects.mock.calls)).not.toContain('pinned')
   })
+})
+
+test('waits for older writes before saving current tab state for restart', async () => {
+  const olderWrite = Promise.withResolvers<void>()
+  saveProjects.mockReturnValueOnce(olderWrite.promise)
+  reorderTabs('p1', 2, 0)
+  const saving = saveProjectsForRestart()
+  updateTabCwd(makeTabKey('p1', 'a'), '/tmp/latest')
+  expect(saveProjects).toHaveBeenCalledTimes(2)
+
+  olderWrite.resolve()
+  await saving
+
+  expect(saveProjects).toHaveBeenCalledTimes(3)
+  expect(saveProjects).toHaveBeenLastCalledWith($projects.get())
+  expect($projects.get()[0]?.tabs.find((t) => t.id === 'a')?.lastCwd).toBe(
+    '/tmp/latest',
+  )
 })

@@ -130,6 +130,10 @@ Want your agent on the list, or found one the badge gets wrong? [Open an issue](
 | Linux (x86-64) | 🚧 Experimental — AppImage, Debian and RPM builds |
 | Windows | 🚧 Untested — contributors wanted |
 
+A writable Linux AppImage can download updates in the app. Choose **Download update**
+when prompted, then **Restart now** when ready. Use the package's normal update
+method for Debian, RPM, Snap, or AUR installations.
+
 ## 🙏 Looking for contributors
 
 The most useful thing you can do right now is **help bring Agent Terminal to Windows and Linux**. The Tauri + portable-pty stack underneath supports both, but I don't run those platforms day-to-day, so the integration work isn't happening on its own.

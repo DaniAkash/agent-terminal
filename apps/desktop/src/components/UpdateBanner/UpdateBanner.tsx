@@ -27,7 +27,7 @@ export function UpdateBanner() {
         ) : (
           <>
             <div className="text-status-error-text font-medium">
-              Couldn't check for updates
+              Update failed
             </div>
             <div className="text-fg-2 mt-0.5 line-clamp-3">{state.message}</div>
           </>

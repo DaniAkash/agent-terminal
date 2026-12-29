@@ -16,20 +16,23 @@ import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
  * the React render that triggered the call.
  */
 export async function installUpdate(): Promise<void> {
+  const available = $updater.get()
+  if (available.kind !== 'available') return
+  $updater.set({ kind: 'downloading', progress: 0 })
   let update: Update | null
   try {
     update = await check()
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
+    $deferredUpdate.set({ version: available.version, staged: false })
     $updater.set({ kind: 'error', message })
     return
   }
   if (!update) {
+    $deferredUpdate.set(null)
     $updater.set({ kind: 'idle' })
     return
   }
-
-  $updater.set({ kind: 'downloading', progress: 0 })
 
   let downloaded = 0
   let total = 0
@@ -55,6 +58,10 @@ export async function installUpdate(): Promise<void> {
     $deferredUpdate.set({ version: update.version, staged: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    $updater.set({ kind: 'error', message })
+    $deferredUpdate.set({ version: available.version, staged: false })
+    $updater.set({
+      kind: 'error',
+      message: `Couldn't install update. ${message}`,
+    })
   }
 }

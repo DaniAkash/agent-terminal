@@ -25,12 +25,25 @@ import type {
 } from '@/screens/workspace/workspace.types'
 
 export const $projects = atom<Project[]>([])
+const pendingWrites = new Set<Promise<void>>()
+
+/** Finish prior saves before writing the current tree for restart. */
+export async function saveProjectsForRestart(): Promise<void> {
+  for (;;) {
+    while (pendingWrites.size > 0) await Promise.allSettled(pendingWrites)
+    const projects = $projects.get()
+    await IPC.saveProjects(projects)
+    if ($projects.get() === projects) return
+  }
+}
 
 function persist(projects: Project[]): void {
   // Disk only. The WSS push is driven by `initProjectsSync`, which also
   // watches $tabMeta and $tabRecency; syncing from here too would send the
   // tree twice per mutation and without those two stores merged in.
-  IPC.saveProjects(projects).catch(() => {})
+  const write = IPC.saveProjects(projects)
+  pendingWrites.add(write)
+  void write.catch(() => {}).finally(() => pendingWrites.delete(write))
 }
 
 function arrayMove<T>(arr: T[], from: number, to: number): T[] {

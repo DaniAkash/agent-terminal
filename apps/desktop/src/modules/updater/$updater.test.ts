@@ -3,9 +3,14 @@ import { mock } from 'bun:test'
 // Mock the @tauri-apps modules before importing checkForUpdate — the
 // real plugins invoke Tauri commands that don't exist in the test
 // runtime. We control what `check()` resolves to per test.
-const mockCheck = mock<
-  () => Promise<{ version: string; body: string | null } | null>
->(() => Promise.resolve(null))
+type MockUpdate = {
+  version: string
+  body: string | null
+  downloadAndInstall?: () => Promise<void>
+}
+const mockCheck = mock<() => Promise<MockUpdate | null>>(() =>
+  Promise.resolve(null),
+)
 
 mock.module('@tauri-apps/plugin-updater', () => ({
   check: mockCheck,
@@ -17,14 +22,17 @@ mock.module('@tauri-apps/api/app', () => ({
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import {
+  $deferredUpdate,
   $hasCheckedThisSession,
   $updater,
   type UpdaterState,
 } from '@/modules/updater/$updater'
 import { checkForUpdate } from '@/modules/updater/checkForUpdate'
+import { installUpdate } from '@/modules/updater/installUpdate'
 
 beforeEach(() => {
   $updater.set({ kind: 'idle' })
+  $deferredUpdate.set(null)
   $hasCheckedThisSession.set(false)
   mockCheck.mockReset()
 })
@@ -172,5 +180,44 @@ describe('checkForUpdate()', () => {
       kind: 'up-to-date',
       currentVersion: '0.1.3',
     })
+  })
+})
+
+describe('installUpdate()', () => {
+  test('downloads once and keeps the installed update ready for restart', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    const downloadAndInstall = mock(() => Promise.resolve())
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall,
+    })
+
+    await Promise.all([installUpdate(), installUpdate(), checkForUpdate()])
+
+    expect(mockCheck).toHaveBeenCalledTimes(1)
+    expect(downloadAndInstall).toHaveBeenCalledTimes(1)
+    expect($updater.get()).toEqual({
+      kind: 'ready-to-restart',
+      version: '1.2.3',
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: true })
+  })
+
+  test('keeps the update available to retry after install fails', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall: () => Promise.reject(new Error('Invalid signature')),
+    })
+
+    await installUpdate()
+
+    expect($updater.get()).toEqual({
+      kind: 'error',
+      message: "Couldn't install update. Invalid signature",
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: false })
   })
 })

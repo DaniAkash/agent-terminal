@@ -1,35 +1,27 @@
+import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useEffect } from 'react'
 import { $hasCheckedThisSession } from '@/modules/updater/$updater'
 import { checkForUpdate } from '@/modules/updater/checkForUpdate'
 
-/**
- * Wires the renderer side of the updater flow once per app session:
- * one deferred startup check (silent on failure) and a listener for
- * the "Check for Updates…" menu item event.
- */
+/** Check once after startup and handle the native manual-check event. */
 export function useUpdaterWiring(): void {
   useEffect(() => {
-    if ($hasCheckedThisSession.get()) return
-    $hasCheckedThisSession.set(true)
-    // Defer past the launch sequence so PTY spawn / mod init isn't
-    // sharing the event loop with a network round-trip.
-    const t = setTimeout(() => {
-      // Both flags silent: the cold-launch check should be invisible
-      // unless there's an actionable result. Without `silentOnUpToDate`,
-      // every launch with no update available would surface a "You're
-      // up to date" toast — the common case on most launches.
-      checkForUpdate({ silentOnFailure: true, silentOnUpToDate: true })
+    let mounted = true
+    const canUpdate = invoke<boolean>('can_self_update').catch(() => false)
+    const timer = setTimeout(async () => {
+      if (!(await canUpdate) || !mounted || $hasCheckedThisSession.get()) return
+      $hasCheckedThisSession.set(true)
+      void checkForUpdate({ silentOnFailure: true, silentOnUpToDate: true })
     }, 3000)
-    return () => clearTimeout(t)
-  }, [])
-
-  useEffect(() => {
-    const unlistenPromise = listen('menu:check-for-updates', () => {
-      checkForUpdate({ silentOnFailure: false })
+    const unlisten = listen('menu:check-for-updates', async () => {
+      if ((await canUpdate) && mounted) void checkForUpdate()
     })
+
     return () => {
-      unlistenPromise.then((fn) => fn()).catch(() => {})
+      mounted = false
+      clearTimeout(timer)
+      unlisten.then((fn) => fn()).catch(() => {})
     }
   }, [])
 }

@@ -751,6 +751,7 @@ pub fn run() {
             commands::resize_pty,
             commands::close_tab,
             commands::quit_app,
+            commands::can_self_update,
             commands::list_projects,
             commands::save_projects,
             commands::sync_projects_to_wss,

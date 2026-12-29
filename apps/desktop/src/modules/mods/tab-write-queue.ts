@@ -1,3 +1,9 @@
+const flushers = new Set<() => void>()
+
+export function flushTabWrites(): void {
+  for (const flush of flushers) flush()
+}
+
 /**
  * Per-tab debounced write-back into `$projects`.
  *
@@ -31,6 +37,7 @@ export function createTabWriteQueue<T>(
     for (const tabKey of [...pending.keys()]) flush(tabKey)
   }
 
+  flushers.add(flushAll)
   window.addEventListener('blur', flushAll)
   window.addEventListener('pagehide', flushAll)
   document.addEventListener('visibilitychange', () => {

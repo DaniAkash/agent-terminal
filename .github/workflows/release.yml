@@ -38,15 +38,16 @@ on:
       # etc. Loose patterns like `v*` would also match `vnext`, `vendor-fix`,
       # or typo'd tags and silently kick off a notarized build.
       - 'v[0-9]*'
+  release:
+    types: [published]
 
-# Read-only by default. The one job that writes (`release`) raises its own
-# scope, so a build or changelog job compromised through a dependency cannot
-# push a commit or publish a release.
+# Build and changelog jobs run with read-only access.
 permissions:
   contents: read
 
 jobs:
   linux:
+    if: github.event_name == 'push'
     name: Build Linux release assets
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -72,8 +73,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun build apps/desktop/src-tauri/sidecar/index.js --compile --outfile apps/desktop/src-tauri/sidecar/sidecar-bin
       - name: Build AppImage, Debian and RPM packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         working-directory: apps/desktop
-        run: bunx tauri build --config src-tauri/tauri.linux-bundle.conf.json
+        run: >-
+          bunx tauri build
+          --config src-tauri/tauri.linux-bundle.conf.json
+          --config '{"bundle":{"createUpdaterArtifacts":true}}'
       - name: Prepare Linux release and Snap project
         run: |
           set -euo pipefail
@@ -84,7 +91,9 @@ jobs:
           image=$(find apps/desktop/target/release/bundle/appimage -name '*.AppImage' -print -quit)
           test -n "$deb" && test -n "$image"
           cp "$deb" "linux-assets/agent-terminal_${version}_amd64.deb"
-          cp "$image" linux-assets/
+          test -s "$image.sig"
+          cp "$image" "linux-assets/agent-terminal_${version}_amd64.AppImage"
+          cp "$image.sig" "linux-assets/agent-terminal_${version}_amd64.AppImage.sig"
           cp apps/desktop/target/release/bundle/rpm/*.rpm linux-assets/
           # Version-less copies so `releases/latest/download/<name>` keeps
           # resolving after the next version bump, which is what the README
@@ -121,6 +130,7 @@ jobs:
   # outputs. Doing it in each matrix entry would duplicate the work and
   # risk cliff drift between them.
   changelog:
+    if: github.event_name == 'push'
     name: Compute changelog
     runs-on: ubuntu-latest
     outputs:
@@ -176,6 +186,7 @@ jobs:
   # the other; the `release` job's `needs:` will simply not be
   # satisfied and no draft is created — re-run the failing entry.
   build:
+    if: github.event_name == 'push'
     name: Build ${{ matrix.target }}
     needs: [changelog]
     runs-on: macos-latest
@@ -350,9 +361,6 @@ jobs:
     name: Create draft release
     needs: [changelog, build, linux]
     runs-on: ubuntu-latest
-    # Writes twice: softprops/action-gh-release creates the draft release, and
-    # peaceiris/actions-gh-pages pushes latest.json to the release-manifest
-    # branch. No other job in this workflow writes to the repository.
     permissions:
       contents: write
     steps:
@@ -389,6 +397,10 @@ jobs:
           X64_BASENAME=$(basename "${X64_TAR}")
           AARCH64_SIG=$(cat "${AARCH64_TAR}.sig")
           X64_SIG=$(cat "${X64_TAR}.sig")
+          LINUX_IMAGE="agent-terminal_${VERSION}_amd64.AppImage"
+          test -s "artifacts/${LINUX_IMAGE}"
+          LINUX_SIG=$(cat "artifacts/${LINUX_IMAGE}.sig")
+          test -n "$LINUX_SIG"
           PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           jq -n \
@@ -399,13 +411,16 @@ jobs:
             --arg aarch64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${AARCH64_BASENAME}" \
             --arg x64_sig "${X64_SIG}" \
             --arg x64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${X64_BASENAME}" \
+            --arg linux_sig "${LINUX_SIG}" \
+            --arg linux_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${LINUX_IMAGE}" \
             '{
               version: $version,
               notes: $notes,
               pub_date: $pub_date,
               platforms: {
                 "darwin-aarch64": { signature: $aarch64_sig, url: $aarch64_url },
-                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     }
+                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     },
+                "linux-x86_64-appimage": { signature: $linux_sig, url: $linux_url }
               }
             }' > manifest/latest.json
 
@@ -426,8 +441,7 @@ jobs:
           body: ${{ needs.changelog.outputs.content }}
           # Attach .dmg (installs), .app.tar.gz (updater payload),
           # .app.tar.gz.sig (minisign signature), and latest.json (the
-          # manifest — duplicated here as an audit copy of what was
-          # published to the release-manifest branch).
+          # manifest used to update the feed after the release is public).
           #
           # `artifacts/**/*` because upload-artifact@v4 preserves the
           # per-arch `dmg/` and `macos/` subdirectories (longest common
@@ -438,27 +452,52 @@ jobs:
             artifacts/**/*.app.tar.gz.sig
             manifest/latest.json
             artifacts/**/*.AppImage
+            artifacts/**/*.AppImage.sig
             artifacts/**/*.deb
             artifacts/**/*.rpm
             artifacts/**/*.snap
           fail_on_unmatched_files: true
 
-      - name: Publish manifest to release-manifest branch
-        if: ${{ !contains(github.ref_name, '-') }}
-        # Sidesteps GitHub's /releases/latest/download/ redirect (which
-        # excludes pre-releases). The manifest is served at:
-        #
-        #   https://raw.githubusercontent.com/${{ github.repository }}/release-manifest/latest.json
-        #
-        # raw.githubusercontent.com caches for ~5 min — installed apps
-        # see new releases within that window. The release-manifest
-        # branch must exist as an empty orphan branch before the first
-        # run; creating it from main would carry the codebase into the
-        # manifest branch (handled in the bootstrap step documented
-        # alongside this change).
+  publish-manifest:
+    name: Publish updater manifest
+    if: github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: updater-manifest
+      cancel-in-progress: false
+    steps:
+      - name: Verify the latest stable release and its public assets
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$latest_tag" != "$RELEASE_TAG" ]]; then
+            exit 0
+          fi
+          mkdir -p manifest
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir manifest
+          jq -e --arg version "${RELEASE_TAG#v}" \
+            --arg prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/" '
+              .version == $version and
+              ([.platforms["darwin-aarch64"], .platforms["darwin-x86_64"], .platforms["linux-x86_64-appimage"]]
+                | all(.url | startswith($prefix)) and all(.signature | length > 0))
+            ' manifest/latest.json
+          jq -r '.platforms[].url' manifest/latest.json | while IFS= read -r url; do
+            curl --fail --silent --show-error --location --head --max-time 30 \
+              --retry 3 --retry-all-errors "$url" > /dev/null
+          done
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Advance the updater feed
+        if: steps.verify.outputs.publish == 'true'
         uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: release-manifest
           publish_dir: ./manifest
-          commit_message: "release: ${{ github.ref_name }} manifest"
+          commit_message: "release: ${{ github.event.release.tag_name }} manifest"

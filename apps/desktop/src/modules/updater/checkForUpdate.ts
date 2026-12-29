@@ -1,6 +1,6 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { check } from '@tauri-apps/plugin-updater'
-import { $updater } from '@/modules/updater/$updater'
+import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
 
 /**
  * Hit the updater endpoint and feed the result into `$updater`.
@@ -22,6 +22,12 @@ export async function checkForUpdate(opts?: {
   silentOnFailure?: boolean
   silentOnUpToDate?: boolean
 }): Promise<void> {
+  if (
+    $deferredUpdate.get()?.staged ||
+    ['checking', 'downloading'].includes($updater.get().kind)
+  ) {
+    return
+  }
   $updater.set({ kind: 'checking' })
   try {
     const update = await check()
