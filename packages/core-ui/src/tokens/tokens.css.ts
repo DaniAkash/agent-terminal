@@ -108,10 +108,9 @@ export function renderCompanionTokenCss(): string {
 
 /** Radius, motion, mono family and the app type scale, as CSS variables. */
 function geometryDeclarations(): [string, string][] {
-  const radius = Object.entries(RADIUS).map(([key, value]): [string, string] => [
-    `--radius-${key}`,
-    `${value}px`,
-  ])
+  const radius = Object.entries(RADIUS).map(
+    ([key, value]): [string, string] => [`--radius-${key}`, `${value}px`],
+  )
   const type = Object.entries(TYPE_SCALE).flatMap(
     ([key, step]): [string, string][] => [
       [`--text-${kebab(key)}`, `${step.size}px`],
