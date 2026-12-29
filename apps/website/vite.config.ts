@@ -16,6 +16,8 @@ export default defineConfig({
           filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
       },
       adapter: adapter({ strict: true }),
+      // Cloudflare Pages serves 404.html at any depth, so asset URLs must be root-relative.
+      paths: { relative: false },
       prerender: { handleHttpError: 'fail', handleMissingId: 'fail' },
     }),
   ],
