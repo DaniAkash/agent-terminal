@@ -2,8 +2,9 @@
 # and downloads pages, which are rendered from GitHub releases at build time,
 # pick it up without a commit.
 #
-# Pushes that touch the website or docs are built by Cloudflare Pages' git
-# integration directly; this only covers the releases, which change no file.
+# Pushes that touch the website, docs included, are built by Cloudflare
+# Pages' git integration directly; this only covers the releases, which
+# change no file.
 #
 # Required repo secret:
 #   CLOUDFLARE_PAGES_DEPLOY_HOOK: the deploy hook URL for the production

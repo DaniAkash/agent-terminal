@@ -1,6 +1,6 @@
 # Agent Terminal website
 
-The public site for the open-source Agent Terminal project, at https://agent-terminal.org. Product source lives in this monorepo. Verify product claims against the code, the `docs/` folder and the release notes rather than inventing features, platforms, prices or store availability.
+The public site for the open-source Agent Terminal project, at https://agent-terminal.org. Product source lives in this monorepo. Verify product claims against the code, the docs in `src/content/docs/` and the release notes rather than inventing features, platforms, prices or store availability.
 
 ## Stack and commands
 
@@ -11,7 +11,7 @@ The public site for the open-source Agent Terminal project, at https://agent-ter
 ## How content gets in
 
 - `src/lib/server/github.ts` fetches all GitHub releases and the star count once per build. `GITHUB_TOKEN` (read-only) raises the rate limit. A failed fetch fails the build when `CF_PAGES_BRANCH=main` or `REQUIRE_RELEASES=1`, and falls back to an empty changelog otherwise.
-- `src/lib/server/docs.ts` renders `../../docs/*.md` with `src/lib/markdown/markdown.ts` (marked + Prism). The repo `docs/` folder is the only source; `scripts/sync-docs-assets.ts` copies `docs/assets` into the gitignored `static/docs/assets` before dev and build. Sidebar order lives in `src/lib/docs/docs.nav.ts`.
+- The docs are Markdown in `src/content/docs/*.md`, the only copy in the repo. `src/lib/server/docs.ts` loads them with `import.meta.glob` and renders them with `src/lib/markdown/markdown.ts` (marked + Prism). Links are written as on GitHub: another doc relative to the file (`agents.md#hooks`), any other repository file from the repository root (`/CONTRIBUTING.md`, sent to GitHub). An image a doc shows goes in `static/` and is linked as `/apps/website/static/<path>`, which the site serves as `/<path>`. Sidebar order lives in `src/lib/docs/docs.nav.ts`. The README and CONTRIBUTING link to the docs on the site, so keep heading anchors stable.
 - `.github/workflows/website-rebuild.yml` calls the Cloudflare Pages deploy hook when a release is published.
 
 ## Design

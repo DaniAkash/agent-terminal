@@ -31,4 +31,4 @@ The companion dialog lists every paired device. Revoke one there and it disconne
 
 The phone can buzz when an agent needs you, but only for notifications you missed at the desktop. See [Phone notifications](push-notifications.md) for how that is decided and how to change the wait.
 
-The companion's source is in [`apps/companion`](../apps/companion) in the repository.
+The companion's source is in [`apps/companion`](/apps/companion) in the repository.

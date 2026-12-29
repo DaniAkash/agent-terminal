@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowRight, PencilSimple } from 'phosphor-svelte'
 import type { PageProps } from './$types'
 
 let { data }: PageProps = $props()
-const REPO = 'https://github.com/DaniAkash/agent-terminal'
 </script>
 <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_200px]">
   <main class="min-w-0">
@@ -21,14 +20,14 @@ const REPO = 'https://github.com/DaniAkash/agent-terminal'
       class="border-line mt-12 flex flex-wrap gap-x-6 gap-y-2 border-t pt-6 text-sm"
     >
       <a
-        href={`${REPO}/edit/main/docs/${data.doc.file}`}
+        href={data.doc.editUrl}
         rel="noreferrer"
         class="text-fg-2 hover:text-fg-1 inline-flex items-center gap-1.5"
         ><PencilSimple size={15} />
         Edit this page on GitHub</a
       >
       <a
-        href={`${REPO}/blob/main/docs/${data.doc.file}`}
+        href={data.doc.sourceUrl}
         rel="noreferrer"
         class="text-fg-2 hover:text-fg-1"
         >View the markdown</a

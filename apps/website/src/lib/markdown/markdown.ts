@@ -9,6 +9,9 @@ import 'prismjs/components/prism-diff.js'
 
 export const REPO_URL = 'https://github.com/DaniAkash/agent-terminal'
 const BLOB_URL = `${REPO_URL}/blob/main`
+/** Where the docs live in the repository, relative to its root. */
+export const DOCS_PATH = 'apps/website/src/content/docs'
+const STATIC_PATH = 'apps/website/static/'
 
 export type Heading = { depth: number; text: string; id: string }
 
@@ -21,7 +24,7 @@ export type RenderedMarkdown = {
 }
 
 /**
- * `doc` is a file from `docs/`: its HTML is trusted like code, its relative
+ * `doc` is a file from the docs folder: its HTML is trusted like code, its relative
  * links are rewritten and its first `#` heading becomes the page title.
  * `release` is a body typed into GitHub's release form: raw HTML is shown as
  * text and headings get no anchors, since many releases share one page.
@@ -85,20 +88,26 @@ function normalisePath(path: string): string | null {
 }
 
 /**
- * Maps a link written relative to a file in `docs/` to its address on the
- * site: other docs become `/docs/<slug>`, assets are served from
- * `/docs/assets`, and any other repository file points at GitHub.
+ * Maps a link in a doc to its address on the site. Links are written as on
+ * GitHub, relative to the doc or to the repository root (`/README.md`): other
+ * docs become `/docs/<slug>`, files under the website's `static/` folder are
+ * served by the site, and any other repository file points at GitHub.
  */
 export function rewriteDocHref(href: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) return href
   if (href.startsWith('#') || href === '') return href
-  if (href.startsWith('/')) return `${BLOB_URL}${href}`
   const [path, hash] = splitHash(href)
-  const resolved = normalisePath(`docs/${path}`)
+  const resolved = normalisePath(
+    path.startsWith('/') ? path : `${DOCS_PATH}/${path}`,
+  )
   if (resolved === null) return href
-  const doc = resolved.match(/^docs\/([^/]+)\.md$/i)
-  if (doc) return `/docs/${doc[1].toLowerCase()}${hash}`
-  if (resolved.startsWith('docs/assets/')) return `/${resolved}${hash}`
+  if (resolved.startsWith(`${DOCS_PATH}/`)) {
+    const doc = resolved.slice(DOCS_PATH.length + 1).match(/^([^/]+)\.md$/i)
+    if (doc) return `/docs/${doc[1].toLowerCase()}${hash}`
+  }
+  if (resolved.startsWith(STATIC_PATH)) {
+    return `/${resolved.slice(STATIC_PATH.length)}${hash}`
+  }
   return `${BLOB_URL}/${resolved}${hash}`
 }
 

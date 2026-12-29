@@ -4,8 +4,8 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "bun scripts/sync-docs-assets.ts && vite dev",
-    "build": "bun scripts/sync-docs-assets.ts && vite build",
+    "dev": "vite dev",
+    "build": "vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
     "fmt": "biome format",

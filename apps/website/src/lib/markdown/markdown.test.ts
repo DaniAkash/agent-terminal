@@ -19,28 +19,48 @@ describe('rewriteDocHref', () => {
     )
   })
 
-  test('serves doc images from the site', () => {
+  test('serves files from the website static folder on the site', () => {
     assert.equal(
-      rewriteDocHref('assets/screenshot.png'),
-      '/docs/assets/screenshot.png',
+      rewriteDocHref('../../../static/screenshots/tabs-dark.webp'),
+      '/screenshots/tabs-dark.webp',
     )
-    assert.equal(rewriteDocHref('./assets/a.png'), '/docs/assets/a.png')
+    assert.equal(
+      rewriteDocHref('/apps/website/static/og-image.png#top'),
+      '/og-image.png#top',
+    )
+  })
+
+  test('treats repository root links to a doc as that doc', () => {
+    assert.equal(
+      rewriteDocHref('/apps/website/src/content/docs/agents.md#hooks'),
+      '/docs/agents#hooks',
+    )
   })
 
   test('sends other repository files to GitHub', () => {
     assert.equal(
-      rewriteDocHref('../README.md#supported-agents'),
+      rewriteDocHref('/README.md#supported-agents'),
       `${BLOB}/README.md#supported-agents`,
     )
-    assert.equal(rewriteDocHref('../apps/companion'), `${BLOB}/apps/companion`)
-    assert.equal(rewriteDocHref('/CONTRIBUTING.md'), `${BLOB}/CONTRIBUTING.md`)
+    assert.equal(rewriteDocHref('/apps/companion'), `${BLOB}/apps/companion`)
+    assert.equal(
+      rewriteDocHref('../../../../../CONTRIBUTING.md'),
+      `${BLOB}/CONTRIBUTING.md`,
+    )
+    assert.equal(
+      rewriteDocHref('assets/a.png'),
+      `${BLOB}/apps/website/src/content/docs/assets/a.png`,
+    )
   })
 
   test('leaves anchors, absolute URLs and paths above the repo alone', () => {
     assert.equal(rewriteDocHref('#how-it-decides'), '#how-it-decides')
     assert.equal(rewriteDocHref('https://kilo.ai'), 'https://kilo.ai')
     assert.equal(rewriteDocHref('mailto:a@example.com'), 'mailto:a@example.com')
-    assert.equal(rewriteDocHref('../../outside.md'), '../../outside.md')
+    assert.equal(
+      rewriteDocHref('../../../../../../outside.md'),
+      '../../../../../../outside.md',
+    )
   })
 })
 

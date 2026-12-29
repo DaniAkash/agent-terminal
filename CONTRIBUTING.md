@@ -180,6 +180,8 @@ agent-terminal/
 │       └── commands.rs         # Tauri IPC command handlers
 ```
 
+The user docs at [agent-terminal.org/docs](https://agent-terminal.org/docs) are Markdown files inside the website, in [`apps/website/src/content/docs/`](./apps/website/src/content/docs). Edit them there; the site rebuilds from them. Link to another doc relative to the file (`agents.md#hooks`) and to any other repository file from the repository root (`/CONTRIBUTING.md`), so the links work on GitHub and on the site. A new page also needs a place in the sidebar order in `apps/website/src/lib/docs/docs.nav.ts`.
+
 ---
 
 ## Code conventions
@@ -436,10 +438,10 @@ Launch the agent in a tab and verify the badge cycles idle -> in-progress -> awa
 
 ## Terminal resume
 
-How a tab comes back after a restart is documented in [docs/terminal-resume.md](docs/terminal-resume.md). Read it before adding resume support for an agent or changing how a restart command is rebuilt:
+How a tab comes back after a restart is documented in the [Terminal resume guide](https://agent-terminal.org/docs/terminal-resume). Read it before adding resume support for an agent or changing how a restart command is rebuilt:
 
-- [Teaching an agent to come back (resume recipes)](docs/terminal-resume.md#teaching-an-agent-to-come-back-resume-recipes): flag policies, subcommands that refuse, finding the conversation, and testing a recipe.
-- [Reporting a restart command (OSC 7577)](docs/terminal-resume.md#reporting-a-restart-command-osc-7577): how any program can report its own restart command, and how to add a built-in rule for an agent that does.
+- [Teaching an agent to come back (resume recipes)](https://agent-terminal.org/docs/terminal-resume#teaching-an-agent-to-come-back-resume-recipes): flag policies, subcommands that refuse, finding the conversation, and testing a recipe.
+- [Reporting a restart command (OSC 7577)](https://agent-terminal.org/docs/terminal-resume#reporting-a-restart-command-osc-7577): how any program can report its own restart command, and how to add a built-in rule for an agent that does.
 
 ## Reporting bugs
 

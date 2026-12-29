@@ -12,7 +12,7 @@ It is on by default and can be turned off for a project from the project's conte
 
 Recording and trusting are two questions. What a tab was running is written down whatever it was. Whether it may be started again is decided separately, and the answer is yes only for three kinds of program:
 
-- **A recognised coding agent**, by a recipe built into the app: the agents with a way back in the last column of the table in [Supported agents](../README.md#supported-agents).
+- **A recognised coding agent**, by a recipe built into the app: the agents with a way back in the last column of the table in [Supported agents](/README.md#supported-agents).
 - **An agent that reported its own restart command** over OSC 7577, by a built-in recipe for that agent. See [Programs that say how to restart them](#programs-that-say-how-to-restart-them).
 - **Anything you wrote a rule for** in `resume-rules.json`. See [Choosing what comes back](#choosing-what-comes-back).
 

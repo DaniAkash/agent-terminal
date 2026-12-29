@@ -42,4 +42,4 @@ Being on the list adds polish rather than capability: the agent's real name, rec
 
 ## Add an agent
 
-Open an [issue](https://github.com/DaniAkash/agent-terminal/issues/new) to ask for one. To add it yourself, the [contributing guide](../CONTRIBUTING.md) covers agent profiles, the OSC 7501 report, hooks and terminal signals.
+Open an [issue](https://github.com/DaniAkash/agent-terminal/issues/new) to ask for one. To add it yourself, the [contributing guide](/CONTRIBUTING.md) covers agent profiles, the OSC 7501 report, hooks and terminal signals.

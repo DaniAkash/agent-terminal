@@ -1,6 +1,6 @@
 # agent-terminal.org
 
-The Agent Terminal website: a static SvelteKit site with the repository's `docs/` rendered in and a changelog built from GitHub releases. See `AGENTS.md` for how it is put together.
+The Agent Terminal website: a static SvelteKit site with the docs in `src/content/docs/` rendered in and a changelog built from GitHub releases. See `AGENTS.md` for how it is put together.
 
 ```sh
 bun install

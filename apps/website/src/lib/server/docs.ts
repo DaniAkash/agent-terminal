@@ -1,17 +1,24 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { type DocLink, groupDocs } from '../docs/docs.nav'
-import { type Heading, renderMarkdown } from '../markdown/markdown'
+import { type DocLink, groupDocs } from '#lib/docs/docs.nav.ts'
+import {
+  DOCS_PATH,
+  type Heading,
+  REPO_URL,
+  renderMarkdown,
+} from '#lib/markdown/markdown.ts'
 
 export type Doc = DocLink & {
   html: string
   headings: Heading[]
   text: string
-  file: string
+  editUrl: string
+  sourceUrl: string
 }
 
-// The build runs from apps/website, locally and on Cloudflare.
-const DOCS_DIR = resolve(process.cwd(), '../../docs')
+const sources = import.meta.glob<string>('/src/content/docs/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
 
 function titleFromSlug(slug: string): string {
   const words = slug.replace(/-/g, ' ')
@@ -21,24 +28,21 @@ function titleFromSlug(slug: string): string {
 let cache: Doc[] | undefined
 
 export function getDocs(): Doc[] {
-  cache ??= readdirSync(DOCS_DIR)
-    .filter((file) => file.toLowerCase().endsWith('.md'))
-    .map((file) => {
-      const slug = file.replace(/\.md$/i, '').toLowerCase()
-      const rendered = renderMarkdown(
-        readFileSync(join(DOCS_DIR, file), 'utf8'),
-        'doc',
-      )
-      return {
-        slug,
-        file,
-        title: rendered.title ?? titleFromSlug(slug),
-        description: rendered.description,
-        html: rendered.html,
-        headings: rendered.headings,
-        text: rendered.text,
-      }
-    })
+  cache ??= Object.entries(sources).map(([path, source]) => {
+    const file = path.slice(path.lastIndexOf('/') + 1)
+    const slug = file.replace(/\.md$/i, '').toLowerCase()
+    const rendered = renderMarkdown(source, 'doc')
+    return {
+      slug,
+      title: rendered.title ?? titleFromSlug(slug),
+      description: rendered.description,
+      html: rendered.html,
+      headings: rendered.headings,
+      text: rendered.text,
+      editUrl: `${REPO_URL}/edit/main/${DOCS_PATH}/${file}`,
+      sourceUrl: `${REPO_URL}/blob/main/${DOCS_PATH}/${file}`,
+    }
+  })
   return cache
 }
 

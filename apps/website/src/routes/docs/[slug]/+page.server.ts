@@ -14,7 +14,8 @@ export const load: PageServerLoad = ({ params }) => {
   return {
     doc: {
       slug: doc.slug,
-      file: doc.file,
+      editUrl: doc.editUrl,
+      sourceUrl: doc.sourceUrl,
       title: doc.title,
       html: doc.html,
       headings: doc.headings.filter((heading) => heading.depth <= 3),

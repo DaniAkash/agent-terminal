@@ -2,7 +2,7 @@ export type DocLink = { slug: string; title: string; description: string }
 
 export type DocGroup = { title: string; docs: DocLink[] }
 
-/** Sidebar order for `docs/*.md`. A doc not listed here still renders, under "More". */
+/** Sidebar order for `src/content/docs/*.md`. A doc not listed here still renders, under "More". */
 export const DOC_GROUPS: { title: string; slugs: string[] }[] = [
   { title: 'Get started', slugs: ['getting-started', 'keyboard-shortcuts'] },
   {
