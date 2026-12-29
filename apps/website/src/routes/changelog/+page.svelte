@@ -110,7 +110,7 @@ const OPEN_COUNT = 2
               <p class="text-fg-2 mt-1">{entry.name}</p>
             {/if}
             <div
-              class="prose prose-tokens prose-headings:text-base prose-h3:mt-6 prose-li:my-0 prose-ul:my-2 [&_li_p]:my-0.5 mt-4 max-w-none text-[15px]"
+              class="prose prose-tokens prose-headings:text-base prose-h3:mt-6 prose-li:my-0 prose-ul:my-2 mt-4 max-w-none text-[15px] [&_li_p]:my-0.5"
             >
               {#if entry.html}
                 {@html entry.html}
