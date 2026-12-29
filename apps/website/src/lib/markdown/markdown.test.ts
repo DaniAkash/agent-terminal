@@ -2,11 +2,29 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   createSlugger,
+  htmlToText,
   linkCommitHashes,
   renderMarkdown,
   replaceDashes,
   rewriteDocHref,
 } from './markdown'
+
+describe('htmlToText', () => {
+  test('keeps the text and drops the tags', () => {
+    assert.equal(
+      htmlToText('<p>Tabs <strong>come back</strong></p>'),
+      'Tabs come back',
+    )
+  })
+
+  test('never lets an escaped or nested tag through', () => {
+    const text = htmlToText(
+      '<p>&lt;script&gt;alert(1)&lt;/script&gt; and <scr<script>ipt>x</p>',
+    )
+    assert.ok(!/<\s*script/i.test(text), text)
+    assert.ok(!text.includes('<'), text)
+  })
+})
 
 const BLOB = 'https://github.com/DaniAkash/agent-terminal/blob/main'
 

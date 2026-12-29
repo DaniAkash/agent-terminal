@@ -43,16 +43,21 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char)
 }
 
+// Entities are decoded before tags are stripped, and stripping repeats until
+// nothing changes, so no tag (escaped or nested) survives into the text.
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, '')
+  let text = html
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ')
-    .trim()
+  let previous: string
+  do {
+    previous = text
+    text = text.replace(/<[^>]*>/g, '')
+  } while (text !== previous)
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 /** GitHub's heading anchor algorithm, so links written for GitHub land on the site too. */
