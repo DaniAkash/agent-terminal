@@ -36,6 +36,8 @@
 
 ---
 
+**Docs:** [agent-terminal.org/docs](https://agent-terminal.org/docs), built from the [`docs/`](./docs) folder.
+
 ## Status
 
 > ✅ **Stable on macOS + Zsh.** Daily-driven, safe to install, and used every day. See the platform matrix below for other shells and operating systems.
