@@ -1,8 +1,18 @@
 <script lang="ts">
 import { ArrowRight } from 'phosphor-svelte'
+import { onMount } from 'svelte'
+import { goto } from '$app/navigation'
+import { OLD_DOC_ANCHORS } from '#lib/docs/docs.nav.ts'
 import type { PageProps } from './$types'
 
 let { data }: PageProps = $props()
+
+// The old single-page guide linked sections as /docs#installation; send those
+// links to the page that now covers the section. The hash never reaches the server.
+onMount(() => {
+  const target = OLD_DOC_ANCHORS[window.location.hash.slice(1)]
+  if (target) goto(target, { replaceState: true })
+})
 </script>
 <main>
   <h1 class="text-fg-1 text-4xl font-semibold tracking-tight">Documentation</h1>

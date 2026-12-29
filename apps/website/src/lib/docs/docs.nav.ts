@@ -35,3 +35,16 @@ export function groupDocs(docs: DocLink[]): DocGroup[] {
 export function orderedDocs(groups: DocGroup[]): DocLink[] {
   return groups.flatMap((group) => group.docs)
 }
+
+/** Section ids of the old single-page guide, mapped to the doc that replaced each one. */
+export const OLD_DOC_ANCHORS: Record<string, string> = {
+  overview: '/docs/getting-started',
+  installation: '/docs/getting-started#install',
+  platforms: '/docs/getting-started#platforms-and-shells',
+  projects: '/docs/projects-and-tabs',
+  agents: '/docs/agents',
+  'status-bar': '/docs/status-bar',
+  'agent-usage': '/docs/agent-usage',
+  mobile: '/docs/companion',
+  shortcuts: '/docs/keyboard-shortcuts',
+}
