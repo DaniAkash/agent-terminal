@@ -1,14 +1,16 @@
 # Agent Terminal
 
-> Agent Terminal is the open-source terminal for AI coding agents. It groups terminal tabs into projects, shows whether each agent is running, waiting for you, done or failed, brings agent tabs back after a restart, and pairs with an iOS and Android companion app. It is free and MIT licensed.
+> Agent Terminal is the open-source terminal for AI coding agents. It groups terminal tabs into projects, shows whether each agent is running, waiting for you, done or failed, marks every other tab with the logo of the program it runs, brings agent tabs back after a restart, and pairs with an iOS and Android companion app. It is free and MIT licensed.
 
-Agent Terminal is stable on macOS 13 or later (Apple Silicon and Intel) with Zsh. Linux x86-64 builds (AppImage, Debian and RPM) are experimental. Windows is untested. It is a desktop terminal with tabs grouped into projects. It has no split panes, and sessions end when the app quits.
+Agent Terminal is stable on macOS 13 or later (Apple Silicon and Intel) with Zsh. Linux x86-64 builds (AppImage, Debian, RPM and Snap) are experimental. Windows is untested. It is a desktop terminal with tabs grouped into projects. It has no split panes, and sessions end when the app quits.
 
 ## Documentation
 
 - [Getting started](https://agent-terminal.org/docs/getting-started): Install, first launch, platforms and shells.
 - [Projects and tabs](https://agent-terminal.org/docs/projects-and-tabs): Grouping, moving and finding tabs.
 - [Agents](https://agent-terminal.org/docs/agents): Agent states, OSC 7501, hooks and supported agents.
+- [Program icons](https://agent-terminal.org/docs/program-icons): The logo each tab shows for what it runs, and the hover list of other programs.
+- [Program status](https://agent-terminal.org/docs/program-status): How any program reports its own status over OSC 7501.
 - [Terminal resume](https://agent-terminal.org/docs/terminal-resume): What comes back after a restart, and resume rules.
 - [Status bar](https://agent-terminal.org/docs/status-bar): Process, ports, git branch, pull request and working directory.
 - [Agent Usage limits](https://agent-terminal.org/docs/agent-usage): Provider quota sources, settings and troubleshooting.

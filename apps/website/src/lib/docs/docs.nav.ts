@@ -10,6 +10,7 @@ export const DOC_GROUPS: { title: string; slugs: string[] }[] = [
     slugs: [
       'projects-and-tabs',
       'agents',
+      'program-icons',
       'program-status',
       'status-bar',
       'terminal-resume',

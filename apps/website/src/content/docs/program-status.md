@@ -39,5 +39,5 @@ To ask for an icon for your program, [open an issue](https://github.com/DaniAkas
 ## See also
 
 - [Agents](agents.md) for the agents that report status today.
-- [Projects and tabs](projects-and-tabs.md#program-icons) for how tabs choose their icons.
+- [Program icons](program-icons.md) for how tabs choose their icons.
 - [Terminal resume](terminal-resume.md#reporting-a-restart-command-osc-7577) for OSC 7577, which lets a program say how to restart it.
