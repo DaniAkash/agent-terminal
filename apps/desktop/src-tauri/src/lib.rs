@@ -100,8 +100,18 @@ use stream_hub::StreamHub;
 use tokio::process::Command;
 use wss_server::{PairedConnMap, ServerState};
 
-/// Locate a runtime and source-tree script for development launches. Linux
-/// bundles instead ship a standalone sidecar selected by `try_spawn_sidecar`.
+const SIDECAR_BIN: &str = "sidecar-bin";
+
+/// The standalone sidecar a release bundle ships. Linux packages carry it as
+/// a resource; macOS signs it into `Contents/MacOS` beside the app binary,
+/// because notarization rejects unsigned code and the bundler only signs
+/// external binaries, not resources.
+fn bundled_sidecar(candidates: impl IntoIterator<Item = Option<PathBuf>>) -> Option<PathBuf> {
+    candidates.into_iter().flatten().find(|path| path.is_file())
+}
+
+/// Locate a runtime and source-tree script for development launches. Release
+/// bundles instead ship a standalone sidecar found by `bundled_sidecar`.
 fn resolve_sidecar_paths() -> Option<(PathBuf, PathBuf)> {
     // Prefer node; fall back to bun (compatible enough for the JSON-RPC loop
     // + @xterm/headless). Whichever is present on PATH wins.
@@ -122,8 +132,13 @@ fn resolve_sidecar_paths() -> Option<(PathBuf, PathBuf)> {
 /// WSS server modules.
 async fn try_spawn_sidecar(app: &tauri::AppHandle) -> Option<SidecarClient> {
     use tauri::path::BaseDirectory;
-    let bundled = app.path().resolve("sidecar-bin", BaseDirectory::Resource).ok()
-        .filter(|p| p.is_file());
+    let next_to_exe = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(SIDECAR_BIN)));
+    let bundled = bundled_sidecar([
+        app.path().resolve(SIDECAR_BIN, BaseDirectory::Resource).ok(),
+        next_to_exe,
+    ]);
     let cmd = if let Some(binary) = bundled {
         Command::new(binary)
     } else if let Some((runtime, script)) = resolve_sidecar_paths() {
@@ -913,4 +928,46 @@ fn install_app_menu(
 
     app.set_menu(menu)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linux_resource_wins_over_a_binary_beside_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let resource = dir.path().join("resources").join(SIDECAR_BIN);
+        let beside_exe = dir.path().join("MacOS").join(SIDECAR_BIN);
+        for path in [&resource, &beside_exe] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"").unwrap();
+        }
+        assert_eq!(
+            bundled_sidecar([Some(resource.clone()), Some(beside_exe)]),
+            Some(resource)
+        );
+    }
+
+    #[test]
+    fn a_macos_bundle_finds_the_sidecar_beside_the_app_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        let beside_exe = dir.path().join(SIDECAR_BIN);
+        std::fs::write(&beside_exe, b"").unwrap();
+        assert_eq!(
+            bundled_sidecar([None, Some(dir.path().join("missing")), Some(beside_exe.clone())]),
+            Some(beside_exe)
+        );
+    }
+
+    #[test]
+    fn a_development_build_has_no_bundled_sidecar() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory named like the binary is not the binary.
+        std::fs::create_dir(dir.path().join(SIDECAR_BIN)).unwrap();
+        assert_eq!(
+            bundled_sidecar([Some(dir.path().join(SIDECAR_BIN)), Some(dir.path().join("nope"))]),
+            None
+        );
+    }
 }

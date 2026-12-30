@@ -226,6 +226,23 @@ jobs:
       - name: Install frontend dependencies
         run: bun install
 
+      - name: Compile the history sidecar
+        # Phones and reattached windows get a tab's history from this
+        # standalone process. The bundler signs external binaries with the
+        # app's identity, entitlements and hardened runtime, so notarization
+        # covers it; the target-triple suffix is how Tauri picks the binary
+        # for each matrix entry.
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            aarch64-apple-darwin) BUN_TARGET=bun-darwin-arm64 ;;
+            x86_64-apple-darwin)  BUN_TARGET=bun-darwin-x64 ;;
+            *) echo "Unknown target ${{ matrix.target }}"; exit 1 ;;
+          esac
+          bun build apps/desktop/src-tauri/sidecar/index.js --compile \
+            --target="$BUN_TARGET" \
+            --outfile "apps/desktop/src-tauri/sidecar/sidecar-bin-${{ matrix.target }}"
+
       - name: Tauri build (signed + notarized)
         # tauri-action handles: cert decode + temp keychain import +
         # `bun tauri build` + signing + notarization + stapling. Skipping
@@ -269,7 +286,7 @@ jobs:
           # this command, which is also what `bun run tauri:build` does
           # locally, so CI and laptop agree.
           tauriScript: bunx tauri
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.macos-bundle.conf.json
 
       - name: Add stable-named DMG copies
         # The README pins its download badges to:
