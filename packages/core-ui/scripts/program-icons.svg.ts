@@ -5,12 +5,29 @@ export function fail(message: string): never {
   throw new Error(message)
 }
 
+/**
+ * Remove every match of `pattern`, again and again until nothing changes,
+ * so a pattern split around another (`<scr<script>ipt>`) cannot survive
+ * one pass.
+ */
+function stripAll(text: string, pattern: RegExp): string {
+  let previous: string
+  let next = text
+  do {
+    previous = next
+    next = next.replace(pattern, '')
+  } while (next !== previous)
+  return next
+}
+
+const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi
+
 /** Turn simple `.class{prop:value}` rules into attributes on their elements. */
 function inlineStyles(svg: string): string {
   const rules = new Map<string, string>()
-  const styles = svg.match(/<style[^>]*>([\s\S]*?)<\/style>/g) ?? []
+  const styles = svg.match(STYLE_BLOCK) ?? []
   for (const block of styles) {
-    const body = block.replace(/<\/?style[^>]*>/g, '')
+    const body = stripAll(block, /<\/?style\b[^>]*>/gi)
     for (const [, cls, decls] of body.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) {
       const attrs = (decls ?? '')
         .split(';')
@@ -21,17 +38,43 @@ function inlineStyles(svg: string): string {
       rules.set(cls ?? '', attrs)
     }
   }
-  return svg
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')
-    .replace(/\sclass="([^"]*)"/g, (_, classes: string) => {
+  return stripAll(stripAll(svg, STYLE_BLOCK), /<\/?style\b[^>]*>/gi).replace(
+    /\sclass="([^"]*)"/g,
+    (_, classes: string) => {
       const attrs = classes
         .split(/\s+/)
         .map((c) => rules.get(c) ?? '')
         .filter(Boolean)
         .join(' ')
       return attrs ? ` ${attrs}` : ''
-    })
+    },
+  )
 }
+
+/** An id reduced to characters every SVG renderer resolves (no `:`). */
+function safeId(value: string): string {
+  return value.replace(/[^\w-]/g, '_')
+}
+
+/**
+ * What `sanitise` removes. Editor attributes (sketch:type and the like)
+ * lose their namespace declaration when the root is rewritten, which
+ * makes the whole logo fail to parse, so only xlink is kept; it is
+ * declared below.
+ */
+const STRIP: readonly RegExp[] = [
+  /<\?xml[\s\S]*?\?>/gi,
+  /<!DOCTYPE[^>]*>/gi,
+  /<!--[\s\S]*?-->/g,
+  /<(title|desc|description|metadata)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+  /\s(?!xlink:|xmlns)[a-zA-Z]+:[\w-]+\s*=\s*("[^"]*"|'[^']*')/g,
+  /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,
+  /<\/?script\b[^>]*>/gi,
+  /<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject\s*>/gi,
+  /<\/?foreignObject\b[^>]*>/gi,
+  /\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,
+  /\s(?:xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi,
+]
 
 /**
  * A logo reduced to what a renderer needs, with nothing that can run or
@@ -39,25 +82,8 @@ function inlineStyles(svg: string): string {
  * external references. Ids are prefixed with the icon id so two logos'
  * gradients can never collide.
  */
-/** An id reduced to characters every SVG renderer resolves (no `:`). */
-function safeId(value: string): string {
-  return value.replace(/[^\w-]/g, '_')
-}
-
 export function sanitise(id: string, raw: string): string {
-  let svg = raw
-    .replace(/<\?xml[\s\S]*?\?>/g, '')
-    .replace(/<!DOCTYPE[\s\S]*?>/g, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(title|desc|description|metadata)\b[\s\S]*?<\/\1>/g, '')
-    // Editor attributes (sketch:type and the like) lose their namespace
-    // declaration when the root is rewritten, which makes the whole logo
-    // fail to parse. Only xlink is kept, and it is declared below.
-    .replace(/\s(?!xlink:|xmlns)[a-zA-Z]+:[\w-]+="[^"]*"/g, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\son\w+="[^"]*"/gi, '')
-    .replace(/\s(?:xlink:)?href="(?!#)[^"]*"/g, '')
+  let svg = STRIP.reduce(stripAll, raw)
   svg = inlineStyles(svg)
   svg = svg
     .replace(/\sid="([^"]+)"/g, (_, v: string) => ` id="${id}-${safeId(v)}"`)
