@@ -168,7 +168,9 @@ export function takeWithOverflow<T>(
 }
 
 /** The words for a tab's other programs, for an accessible description. */
-export function alsoRunning(others: readonly ProgramArt[]): string | undefined {
-  if (others.length === 0) return undefined
+export function alsoRunning(
+  others: readonly ProgramArt[] | undefined,
+): string | undefined {
+  if (!others || others.length === 0) return undefined
   return `also running ${others.map((a) => a.name).join(', ')}`
 }
