@@ -123,3 +123,46 @@ describe('row overflow and accessible words', () => {
     expect(alsoRunning([])).toBeUndefined()
   })
 })
+
+describe('programs that report their own status', () => {
+  test('a reporter that is not a known agent wears its own logo with the badge', () => {
+    const icons = resolveTabIcons(
+      { agentId: 'terraform', state: 'awaiting', programs: ['terraform'] },
+      NOW,
+    )
+    expect(icons.visual).toMatchObject({
+      kind: 'agent',
+      state: 'awaiting',
+      art: null,
+    })
+    expect(icons.visual.kind === 'agent' && icons.visual.program).toMatchObject(
+      {
+        kind: 'logo',
+        id: 'terraform',
+      },
+    )
+    expect(icons.others).toEqual([])
+  })
+
+  test('a report from a program only on hover keeps the row on the first program', () => {
+    const icons = resolveTabIcons(
+      { agentId: 'turbo', state: 'running', programs: ['vim', 'turbo'] },
+      NOW,
+    )
+    expect(icons.visual.kind).toBe('shell')
+    expect(icons.program).toMatchObject({ id: 'vim' })
+    expect(icons.others.map((a) => a.id)).toEqual(['turborepo'])
+    expect(icons.programReport).toEqual({
+      id: 'turborepo',
+      state: 'in-progress',
+    })
+  })
+
+  test('a reporter with no icon keeps the generic mark', () => {
+    const icons = resolveTabIcons(
+      { agentId: 'some-tool', state: 'running' },
+      NOW,
+    )
+    expect(icons.visual.kind === 'agent' && icons.visual.program).toBeFalsy()
+  })
+})

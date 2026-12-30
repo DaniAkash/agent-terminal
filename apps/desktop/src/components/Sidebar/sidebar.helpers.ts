@@ -15,12 +15,12 @@ function tabIcons(
   meta: TabMeta | undefined,
   isCurrent: boolean,
   now: number,
-): Pick<SessionNode, 'visual' | 'program' | 'others'> {
-  const { visual, program, others } = resolveTabIcons(
+): Pick<SessionNode, 'visual' | 'program' | 'others' | 'programReport'> {
+  const { visual, program, others, programReport } = resolveTabIcons(
     tabVisualInput(meta, isCurrent),
     now,
   )
-  return { visual, program, others }
+  return { visual, program, others, programReport }
 }
 
 /** The project fields a session node reads, which is not the whole tree. */

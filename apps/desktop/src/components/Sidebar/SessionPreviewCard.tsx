@@ -6,6 +6,7 @@ import {
   childLabel,
   childStatus,
   childVisual,
+  glyphLabel,
   type ProgramArt,
   previewChildren,
   previewStatus,
@@ -89,7 +90,7 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
         </div>
       )}
 
-      <RunningList others={node.others} />
+      <RunningList others={node.others} report={node.programReport} />
     </div>
   )
 }
@@ -125,8 +126,10 @@ function AgentFacts({ agent }: { agent: AgentVisual }) {
 /** The other programs the tab is running, by name: five, then a count. */
 function RunningList({
   others,
+  report,
 }: {
   others: readonly ProgramArt[] | undefined
+  report: SessionNode['programReport']
 }) {
   if (!others || others.length === 0) return null
   const { shown, overflow } = takeWithOverflow(others, CARD_PROGRAMS)
@@ -139,6 +142,11 @@ function RunningList({
           <p className="text-popover-foreground text-caption truncate">
             {art.name}
           </p>
+          {report?.id === art.id && (
+            <p className="text-fg-3 text-caption shrink-0">
+              {glyphLabel(report.state)}
+            </p>
+          )}
         </div>
       ))}
       {overflow > 0 && (

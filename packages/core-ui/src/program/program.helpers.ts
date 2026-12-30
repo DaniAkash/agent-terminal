@@ -1,6 +1,6 @@
 import { agentArt, deriveTabVisual } from '../agent/agent.helpers'
 import { AGENT_BRANDS } from '../agent/agent.registry'
-import type { TabVisualInput } from '../agent/agent.types'
+import type { AgentVisual, TabVisualInput } from '../agent/agent.types'
 import {
   PROGRAM_ALIASES,
   PROGRAM_GLYPHS,
@@ -144,6 +144,8 @@ export function resolveTabIcons(input: TabIconsInput, now: number): TabIcons {
     arts.push(art)
   }
   if (visual.kind === 'agent') {
+    const reporter = visual.art === null ? programArt(visual.agentId) : null
+    if (reporter) return reporterIcons(input, now, visual, reporter, arts)
     return {
       visual,
       program: null,
@@ -154,6 +156,46 @@ export function resolveTabIcons(input: TabIconsInput, now: number): TabIcons {
   }
   const [program = null, ...others] = arts
   return { visual, program, others }
+}
+
+function sameArt(a: ProgramArt, b: ProgramArt): boolean {
+  return a.kind === b.kind && a.id === b.id
+}
+
+/**
+ * A tab whose status comes from a program that is not a known agent, over
+ * OSC 7501. Its own icon wears the badges, unless it is not the tab's
+ * first program: then the row keeps the first program and the report
+ * belongs to its entry in the hover card.
+ */
+function reporterIcons(
+  input: TabIconsInput,
+  now: number,
+  visual: AgentVisual,
+  reporter: ProgramArt,
+  arts: ProgramArt[],
+): TabIcons {
+  const [first] = arts
+  if (
+    first &&
+    !sameArt(first, reporter) &&
+    arts.some((a) => sameArt(a, reporter))
+  ) {
+    return {
+      visual: deriveTabVisual(
+        { ...input, agentId: undefined, state: 'running' },
+        now,
+      ),
+      program: first,
+      others: arts.slice(1),
+      programReport: { id: reporter.id, state: visual.state },
+    }
+  }
+  return {
+    visual: { ...visual, program: reporter },
+    program: null,
+    others: arts.filter((a) => !sameArt(a, reporter)),
+  }
 }
 
 /** The first `max` of a list and how many it leaves out, for "+N". */

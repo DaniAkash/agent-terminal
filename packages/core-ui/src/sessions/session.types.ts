@@ -1,5 +1,5 @@
 import type { AgentReport, TabVisual } from '../agent/agent.types'
-import type { ProgramArt } from '../program/program.types'
+import type { ProgramArt, TabIcons } from '../program/program.types'
 
 /**
  * One session, in the shape both apps can produce and neither has to
@@ -39,6 +39,8 @@ export interface SessionNode {
   program?: ProgramArt | null | undefined
   /** The tab's other programs, oldest first, for its hover list. */
   others?: readonly ProgramArt[] | undefined
+  /** A status one of `others` reported, for its entry in the hover card. */
+  programReport?: TabIcons['programReport']
 }
 
 /** A session in a flat, recency-ordered list. */

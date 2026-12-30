@@ -1,4 +1,4 @@
-import type { AgentArt, TabVisual } from '../agent/agent.types'
+import type { AgentArt, AgentGlyphState, TabVisual } from '../agent/agent.types'
 import type { ProgramLogoId } from './program.icons.gen'
 
 /** A program's official logo, as sanitised SVG markup. */
@@ -41,4 +41,9 @@ export interface TabIcons {
   program: ProgramArt | null
   /** The other programs the tab is running, oldest first, for hover. */
   others: ProgramArt[]
+  /**
+   * A status reported by one of `others`. It belongs to that program's
+   * entry in the hover card and never changes the row.
+   */
+  programReport?: { id: string; state: AgentGlyphState } | undefined
 }
