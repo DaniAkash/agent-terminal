@@ -20,7 +20,7 @@ function stripAll(text: string, pattern: RegExp): string {
   return next
 }
 
-const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi
+const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi
 
 /** Turn simple `.class{prop:value}` rules into attributes on their elements. */
 function inlineStyles(svg: string): string {
@@ -66,11 +66,11 @@ const STRIP: readonly RegExp[] = [
   /<\?xml[\s\S]*?\?>/gi,
   /<!DOCTYPE[^>]*>/gi,
   /<!--[\s\S]*?-->/g,
-  /<(title|desc|description|metadata)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+  /<(title|desc|description|metadata)\b[^>]*>[\s\S]*?<\/\1\b[^>]*>/gi,
   /\s(?!xlink:|xmlns)[a-zA-Z]+:[\w-]+\s*=\s*("[^"]*"|'[^']*')/g,
-  /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,
+  /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi,
   /<\/?script\b[^>]*>/gi,
-  /<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject\s*>/gi,
+  /<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject\b[^>]*>/gi,
   /<\/?foreignObject\b[^>]*>/gi,
   /\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,
   /\s(?:xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi,
