@@ -22,6 +22,9 @@ export type ProgramGlyph =
   | 'timer'
   | 'file-text'
   | 'search'
+  | 'cloud'
+  | 'globe'
+  | 'lock'
 
 /** How to draw one program. */
 export type ProgramArt =

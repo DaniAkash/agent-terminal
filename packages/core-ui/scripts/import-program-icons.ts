@@ -16,9 +16,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { logoNeedsLightTile } from '../src/program/program.contrast'
+import { DARK_TILE } from '../src/program/program.contrast'
 import { INITIAL_ALIASES, NAMES, SKIP } from './program-icons.catalogue'
 import { fail, sanitise } from './program-icons.svg'
+import { needsLightTile } from './program-icons.visibility'
 
 interface ManifestFile {
   file: string
@@ -38,8 +39,10 @@ interface Manifest {
   parent_brand?: Record<string, string>
 }
 
+const FOLDERS = ['svgl', 'fallback', 'expanded', 'slim', 'marks']
+
 /** Generated output is budgeted so it stays cheap in both app bundles. */
-const BUDGET_BYTES = 290_000
+const BUDGET_BYTES = 260_000
 
 function readManifest(dir: string, name: string): Manifest {
   return JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8'))
@@ -86,12 +89,19 @@ function readLogos(
   iconsDir: string,
   manifests: Record<string, Manifest>,
 ): Map<string, Built> {
-  const slimIds = new Set((manifests.slim?.icons ?? []).map((i) => i.icon))
+  // `slim` and `marks` replace a logo from an earlier folder: a lighter
+  // glyph, or the brand's icon-only mark in place of a wordmark.
+  const replacing = new Set(['slim', 'marks'])
+  const replaced = new Set(
+    [...replacing].flatMap((f) =>
+      (manifests[f]?.icons ?? []).map((i) => i.icon),
+    ),
+  )
   const logos = new Map<string, Built>()
-  for (const folder of ['svgl', 'fallback', 'expanded', 'slim']) {
+  for (const folder of FOLDERS) {
     for (const icon of manifests[folder]?.icons ?? []) {
-      if (SKIP.has(icon.icon) || (folder !== 'slim' && slimIds.has(icon.icon)))
-        continue
+      if (SKIP.has(icon.icon)) continue
+      if (!replacing.has(folder) && replaced.has(icon.icon)) continue
       const set =
         folder === 'slim' ? 'simple-icons' : (icon.from ?? icon.set ?? folder)
       logos.set(icon.icon, readLogo(iconsDir, folder, icon, set))
@@ -127,10 +137,7 @@ function buildAliases(
 
 function build(iconsDir: string) {
   const manifests = Object.fromEntries(
-    ['svgl', 'fallback', 'expanded', 'slim'].map((name) => [
-      name,
-      readManifest(iconsDir, name),
-    ]),
+    FOLDERS.map((name) => [name, readManifest(iconsDir, name)]),
   )
   const logos = readLogos(iconsDir, manifests)
   return { logos, aliases: buildAliases(logos, manifests) }
@@ -165,7 +172,7 @@ function render(
       `    light: ${quote(logo.light)},`,
     )
     if (logo.dark) lines.push(`    dark: ${quote(logo.dark)},`)
-    if (!logo.dark && logoNeedsLightTile(logo.light))
+    if (needsLightTile(logo.dark ?? logo.light, DARK_TILE))
       lines.push('    lightTileInDark: true,')
     lines.push('  },')
   }

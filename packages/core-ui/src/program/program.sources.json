@@ -4,12 +4,12 @@
     "url": "https://api.iconify.design/simple-icons/anaconda.svg?color=%2344A833"
   },
   "angular": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/angular.svg"
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/angular-icon.svg"
   },
   "ansible": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/ansible.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/ansible.svg?color=%23EE0000"
   },
   "argocd": {
     "set": "simple-icons",
@@ -19,17 +19,13 @@
     "set": "svgl",
     "url": "https://svgl.app/library/astro-icon-light.svg"
   },
-  "aws": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/aws.svg"
-  },
   "azure": {
     "set": "svgl",
     "url": "https://svgl.app/library/azure.svg"
   },
   "biome": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/biomejs.svg"
+    "url": "https://api.iconify.design/logos/biomejs-icon.svg"
   },
   "bitwarden": {
     "set": "svgl",
@@ -45,27 +41,27 @@
   },
   "clickhouse": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/clickhouse.svg"
+    "url": "https://api.iconify.design/logos/clickhouse-icon.svg"
   },
   "clojure": {
     "set": "iconify logos",
     "url": "https://api.iconify.design/logos/clojure.svg"
   },
   "cloudflare": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/cloudflare.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/cloudflare.svg?color=%23F38020"
   },
   "consul": {
     "set": "iconify logos",
     "url": "https://api.iconify.design/logos/consul.svg"
   },
   "curl": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/curl.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/curl.svg?color=%23073551"
   },
   "cypress": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/cypress.svg"
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/cypress-icon.svg"
   },
   "dart": {
     "set": "svgl",
@@ -89,7 +85,7 @@
   },
   "duckdb": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/duckdb.svg"
+    "url": "https://api.iconify.design/logos/duckdb-icon.svg"
   },
   "elasticsearch": {
     "set": "iconify logos",
@@ -101,11 +97,11 @@
   },
   "elixir": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/elixir.svg"
+    "url": "https://api.iconify.design/logos/elixir-icon.svg"
   },
   "erlang": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/erlang.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/erlang.svg?color=%23A90533"
   },
   "esbuild": {
     "set": "svgl",
@@ -121,7 +117,7 @@
   },
   "ffmpeg": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/ffmpeg.svg"
+    "url": "https://api.iconify.design/logos/ffmpeg-icon.svg"
   },
   "firebase": {
     "set": "svgl",
@@ -149,11 +145,11 @@
   },
   "gnupg": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/gnupg.svg"
+    "url": "https://api.iconify.design/logos/gnupg-icon.svg"
   },
   "go": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/golang.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/go.svg?color=%2300ADD8"
   },
   "googlecloud": {
     "set": "svgl",
@@ -189,7 +185,7 @@
   },
   "httpie": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/httpie.svg"
+    "url": "https://api.iconify.design/logos/httpie-icon.svg"
   },
   "huggingface": {
     "set": "simple-icons",
@@ -204,8 +200,8 @@
     "url": "https://svgl.app/library/jest.svg"
   },
   "julia": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/julia.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/julia.svg?color=%239558B2"
   },
   "jupyter": {
     "set": "iconify logos",
@@ -236,8 +232,8 @@
     "url": "https://api.iconify.design/simple-icons/apachemaven.svg?color=%23C71A36"
   },
   "mercurial": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/mercurial.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/mercurial.svg?color=%23999999"
   },
   "mongodb": {
     "set": "svgl",
@@ -260,24 +256,20 @@
     "url": "https://svgl.app/library/netlify_light.svg"
   },
   "nextjs": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/nextjs_icon_dark.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/nextdotjs.svg?color=%23000000"
   },
   "nginx": {
     "set": "svgl",
     "url": "https://svgl.app/library/nginx.svg"
-  },
-  "ngrok": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/ngrok-light.svg"
   },
   "nix": {
     "set": "iconify devicon",
     "url": "https://api.iconify.design/devicon/nixos.svg"
   },
   "nodedotjs": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/nodejs.svg"
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/nodejs-icon.svg"
   },
   "npm": {
     "set": "svgl",
@@ -299,10 +291,6 @@
     "set": "svgl",
     "url": "https://svgl.app/library/1password-light.svg"
   },
-  "openssl": {
-    "set": "simple-icons #721412",
-    "url": "https://api.iconify.design/simple-icons/openssl.svg?color=%23721412"
-  },
   "opentofu": {
     "set": "iconify devicon",
     "url": "https://api.iconify.design/devicon/opentofu.svg"
@@ -316,8 +304,8 @@
     "url": "https://api.iconify.design/simple-icons/perl.svg?color=%230073A1"
   },
   "php": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/php.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/php.svg?color=%23777BB4"
   },
   "planetscale": {
     "set": "svgl",
@@ -373,11 +361,7 @@
   },
   "rabbitmq": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/rabbitmq.svg"
-  },
-  "rails": {
-    "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/rails.svg"
+    "url": "https://api.iconify.design/logos/rabbitmq-icon.svg"
   },
   "railway": {
     "set": "svgl",
@@ -404,8 +388,8 @@
     "url": "https://svgl.app/library/sentry.svg"
   },
   "sqlite": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/sqlite.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/sqlite.svg?color=%23003B57"
   },
   "stripe": {
     "set": "svgl",
@@ -445,11 +429,11 @@
   },
   "vagrant": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/vagrant.svg"
+    "url": "https://api.iconify.design/logos/vagrant-icon.svg"
   },
   "vault": {
     "set": "iconify logos",
-    "url": "https://api.iconify.design/logos/vault.svg"
+    "url": "https://api.iconify.design/logos/vault-icon.svg"
   },
   "vercel": {
     "set": "svgl",
@@ -460,12 +444,12 @@
     "url": "https://svgl.app/library/vim.svg"
   },
   "vite": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/vite.svg"
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vitejs.svg"
   },
   "vitest": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/vitest.svg"
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vitest.svg"
   },
   "webpack": {
     "set": "iconify logos",
@@ -480,7 +464,7 @@
     "url": "https://svgl.app/library/yarn.svg"
   },
   "zig": {
-    "set": "svgl",
-    "url": "https://svgl.app/library/zig.svg"
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/zig.svg?color=%23F7A41D"
   }
 }

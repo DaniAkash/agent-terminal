@@ -26,6 +26,11 @@ export const PROGRAM_GLYPHS: Record<string, ProgramGlyph> = {
   grep: 'search',
   find: 'search',
   fd: 'search',
+  aws: 'cloud',
+  sam: 'cloud',
+  cdk: 'cloud',
+  ngrok: 'globe',
+  openssl: 'lock',
 }
 
 /** How many of a tab's other programs its row shows before a "+N". */

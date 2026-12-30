@@ -1,10 +1,14 @@
 import {
+  logoMarkup,
   markInk,
   type ProgramArt,
   type ProgramGlyph,
 } from '@agent-terminal/core-ui'
 import Activity from 'lucide-react-native/icons/activity'
+import Cloud from 'lucide-react-native/icons/cloud'
 import FileText from 'lucide-react-native/icons/file-text'
+import Globe from 'lucide-react-native/icons/globe'
+import Lock from 'lucide-react-native/icons/lock'
 import Search from 'lucide-react-native/icons/search'
 import Server from 'lucide-react-native/icons/server'
 import Timer from 'lucide-react-native/icons/timer'
@@ -19,6 +23,9 @@ const GLYPHS = {
   timer: Timer,
   'file-text': FileText,
   search: Search,
+  cloud: Cloud,
+  globe: Globe,
+  lock: Lock,
 } as const
 
 /**
@@ -54,7 +61,7 @@ export function ProgramTile({
       lightInDark={art.kind === 'logo' && art.lightTileInDark === true}
     >
       {art.kind === 'logo' ? (
-        <Logo light={art.light} dark={art.dark} size={inner} />
+        <Logo art={art} size={inner} />
       ) : (
         <Glyph glyph={art.glyph} size={inner} />
       )}
@@ -96,16 +103,13 @@ function Tile({
 }
 
 function Logo({
-  light,
-  dark,
+  art,
   size,
 }: {
-  light: string
-  dark: string | undefined
+  art: Extract<ProgramArt, { kind: 'logo' }>
   size: number
 }) {
-  const scheme = useScheme()
-  const ast = astOf(scheme === 'dark' && dark ? dark : light)
+  const ast = astOf(logoMarkup(art, useScheme()))
   return ast ? (
     <SvgAst ast={ast} override={{ width: size, height: size }} />
   ) : null

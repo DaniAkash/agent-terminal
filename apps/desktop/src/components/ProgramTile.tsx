@@ -1,7 +1,10 @@
 import type { ProgramArt, ProgramGlyph } from '@agent-terminal/core-ui'
 import {
   Activity,
+  Cloud,
   FileText,
+  Globe,
+  Lock,
   type LucideIcon,
   Search,
   Server,
@@ -17,6 +20,9 @@ const GLYPHS: Record<ProgramGlyph, LucideIcon> = {
   timer: Timer,
   'file-text': FileText,
   search: Search,
+  cloud: Cloud,
+  globe: Globe,
+  lock: Lock,
 }
 
 /**
@@ -62,7 +68,7 @@ export function ProgramTile({
       style={{ width: size, height: size }}
     >
       {Glyph ? (
-        <Glyph size={inner} strokeWidth={2} className="text-fg-2" />
+        <Glyph size={inner} className="text-fg-2" />
       ) : art.kind === 'logo' ? (
         <>
           <img
@@ -71,9 +77,9 @@ export function ProgramTile({
             draggable={false}
             width={inner}
             height={inner}
-            className={cn(art.dark && 'dark:hidden')}
+            className={cn(art.dark && !art.lightTileInDark && 'dark:hidden')}
           />
-          {art.dark && (
+          {art.dark && !art.lightTileInDark && (
             <img
               src={dataUrl(art.dark)}
               alt=""

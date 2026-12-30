@@ -30,6 +30,7 @@ export {
 export { DARK_TILE } from './program/program.contrast'
 export {
   alsoRunning,
+  logoMarkup,
   normaliseProgramKey,
   programArt,
   resolveTabIcons,

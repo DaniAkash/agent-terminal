@@ -160,7 +160,13 @@ export const INITIAL_ALIASES: Record<string, string[]> = {
   cloudflare: ['wrangler', 'cloudflared'],
   vercel: ['vercel'],
   make: ['make', 'gmake'],
+  ruby: ['rails'],
 }
 
-/** Logos whose source files are skipped: nothing can reach them. */
-export const SKIP = new Set(['gnubash'])
+/**
+ * Logos whose source files are skipped: nothing can reach them (gnubash),
+ * or the brand has only a wordmark that does not read at tab size (aws,
+ * ngrok and openssl, which get a generic glyph instead) or a parent brand to use
+ * (rails, shown as Ruby).
+ */
+export const SKIP = new Set(['gnubash', 'aws', 'ngrok', 'openssl', 'rails'])

@@ -156,6 +156,9 @@
     "packages/core-ui": {
       "name": "@agent-terminal/core-ui",
       "version": "0.0.0",
+      "devDependencies": {
+        "@resvg/resvg-js": "2.6.2",
+      },
     },
   },
   "packages": {

@@ -39,6 +39,11 @@ function inlineStyles(svg: string): string {
  * external references. Ids are prefixed with the icon id so two logos'
  * gradients can never collide.
  */
+/** An id reduced to characters every SVG renderer resolves (no `:`). */
+function safeId(value: string): string {
+  return value.replace(/[^\w-]/g, '_')
+}
+
 export function sanitise(id: string, raw: string): string {
   let svg = raw
     .replace(/<\?xml[\s\S]*?\?>/g, '')
@@ -55,11 +60,11 @@ export function sanitise(id: string, raw: string): string {
     .replace(/\s(?:xlink:)?href="(?!#)[^"]*"/g, '')
   svg = inlineStyles(svg)
   svg = svg
-    .replace(/\sid="([^"]+)"/g, (_, v: string) => ` id="${id}-${v}"`)
-    .replace(/url\(#([^)]+)\)/g, (_, v: string) => `url(#${id}-${v})`)
+    .replace(/\sid="([^"]+)"/g, (_, v: string) => ` id="${id}-${safeId(v)}"`)
+    .replace(/url\(#([^)]+)\)/g, (_, v: string) => `url(#${id}-${safeId(v)})`)
     .replace(
       /((?:xlink:)?href)="#([^"]+)"/g,
-      (_, a: string, v: string) => `${a}="#${id}-${v}"`,
+      (_, a: string, v: string) => `${a}="#${id}-${safeId(v)}"`,
     )
   const root = svg.match(/<svg\b[^>]*>/)?.[0] ?? fail(`${id}: no <svg> element`)
   const viewBox =

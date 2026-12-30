@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   alsoRunning,
+  logoMarkup,
   normaliseProgramKey,
   programArt,
   resolveTabIcons,
@@ -164,5 +165,17 @@ describe('programs that report their own status', () => {
       NOW,
     )
     expect(icons.visual.kind === 'agent' && icons.visual.program).toBeFalsy()
+  })
+})
+
+describe('logoMarkup', () => {
+  test('the dark variant draws in the dark theme, unless the logo sits on the light tile', () => {
+    const turbo = programArt('turbo')
+    const tmux = programArt('tmux')
+    if (turbo?.kind !== 'logo' || tmux?.kind !== 'logo')
+      throw new Error('expected logos')
+    expect(logoMarkup(turbo, 'dark')).toBe(turbo.dark ?? '')
+    expect(logoMarkup(turbo, 'light')).toBe(turbo.light)
+    expect(logoMarkup(tmux, 'dark')).toBe(tmux.light)
   })
 })

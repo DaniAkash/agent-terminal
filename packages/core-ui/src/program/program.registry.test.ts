@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import {
+  MIN_VISIBLE_SHARE,
+  needsLightTile,
+  visibleShare,
+} from '../../scripts/program-icons.visibility'
 import { AGENT_BRANDS } from '../agent/agent.registry'
-import { logoNeedsLightTile } from './program.contrast'
+import { DARK_TILE } from './program.contrast'
 import {
   PROGRAM_ALIASES,
   PROGRAM_GLYPHS,
@@ -10,7 +15,10 @@ import {
 const logos = Object.entries(PROGRAM_LOGOS)
 
 /** The whole catalogue ships in both apps, so it has a ceiling. */
-const BUDGET_BYTES = 290_000
+const BUDGET_BYTES = 260_000
+
+/** Wider than this and a logo is a wordmark, a smudge at 14px. */
+const MAX_ASPECT = 1.6
 
 describe('program catalogue', () => {
   test('every key names a logo that exists', () => {
@@ -57,15 +65,43 @@ describe('program catalogue', () => {
     }
   })
 
-  test('a logo with no dark variant sits on a light tile exactly when it needs one', () => {
+  test('a logo sits on the light tile in the dark theme exactly when it needs one', () => {
     for (const [id, logo] of logos) {
-      if (logo.dark) {
-        expect(logo.lightTileInDark, id).toBeUndefined()
-        continue
-      }
       expect(logo.lightTileInDark === true, id).toBe(
-        logoNeedsLightTile(logo.light),
+        needsLightTile(logo.dark ?? logo.light, DARK_TILE),
       )
+    }
+  })
+
+  test('every logo stands out from the tile it is drawn on, in both themes', () => {
+    for (const [id, logo] of logos) {
+      const dark = logo.lightTileInDark
+        ? visibleShare(logo.light, '#ffffff')
+        : visibleShare(logo.dark ?? logo.light, DARK_TILE)
+      expect(dark, `${id} in the dark theme`).toBeGreaterThanOrEqual(
+        MIN_VISIBLE_SHARE,
+      )
+    }
+  })
+
+  test('no logo is a wordmark too wide to read at tab size', () => {
+    for (const [id, logo] of logos) {
+      const [, , w = 0, h = 1] = (
+        logo.light.match(/viewBox="([^"]+)"/)?.[1] ?? ''
+      )
+        .split(/[\s,]+/)
+        .map(Number)
+      expect(w / h, id).toBeLessThanOrEqual(MAX_ASPECT)
+    }
+  })
+
+  test('no logo needs masks, filters or wide-gamut colours to draw', () => {
+    for (const [id, logo] of logos) {
+      for (const svg of [logo.light, logo.dark].filter(
+        (x) => x !== undefined,
+      )) {
+        expect(svg, id).not.toMatch(/<mask|<filter|mask-type|color\(/)
+      }
     }
   })
 

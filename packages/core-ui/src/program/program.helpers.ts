@@ -216,3 +216,15 @@ export function alsoRunning(
   if (!others || others.length === 0) return undefined
   return `also running ${others.map((a) => a.name).join(', ')}`
 }
+
+/**
+ * The markup to draw a logo with in a theme: its dark variant in the dark
+ * theme, unless it sits on the light tile there, which keeps the light one.
+ */
+export function logoMarkup(
+  art: Extract<ProgramArt, { kind: 'logo' }>,
+  scheme: 'light' | 'dark',
+): string {
+  if (scheme === 'light' || art.lightTileInDark) return art.light
+  return art.dark ?? art.light
+}
