@@ -586,6 +586,13 @@ fn build_shell_command(
     // once we make it a login shell + ZDOTDIR-shim its rc files.
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    // A Linux desktop launcher can hand the app a NO_COLOR it never meant
+    // for terminals, and agents like Codex and Claude Code then print in
+    // monochrome. Only the tab's own startup files can set it back: bash
+    // tabs read ~/.bashrc (not ~/.profile or ~/.bash_profile), zsh tabs
+    // read ~/.zshenv, ~/.zprofile and ~/.zshrc, fish reads its config.
+    #[cfg(target_os = "linux")]
+    cmd.env_remove("NO_COLOR");
     if let Ok(lang) = std::env::var("LANG") {
         cmd.env("LANG", lang);
     } else {
@@ -678,6 +685,42 @@ pub fn resolved_shell(shell: Option<&str>) -> String {
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_else(default_shell)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_environment_tests {
+    use super::build_shell_command;
+
+    #[test]
+    fn clears_launcher_no_color_for_the_pty() {
+        // Start the test in a fresh process to avoid mutating the environment
+        // that other test threads share.
+        if std::env::var_os("AGENT_TERMINAL_TEST_NO_COLOR").is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "pty_manager::linux_environment_tests::clears_launcher_no_color_for_the_pty",
+                    "--nocapture",
+                ])
+                .env("AGENT_TERMINAL_TEST_NO_COLOR", "1")
+                .env("NO_COLOR", "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        assert_eq!(std::env::var("NO_COLOR").as_deref(), Ok("1"));
+        let cmd = build_shell_command("/bin/sh", None, "regression-test", None, None);
+        assert_eq!(cmd.get_env("NO_COLOR"), None);
+        assert_eq!(
+            cmd.get_env("TERM").and_then(|value| value.to_str()),
+            Some("xterm-256color"),
+        );
+        assert_eq!(
+            cmd.get_env("COLORTERM").and_then(|value| value.to_str()),
+            Some("truecolor"),
+        );
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]
