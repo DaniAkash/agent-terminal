@@ -93,7 +93,9 @@ jobs:
           image=$(find apps/desktop/target/release/bundle/appimage -name '*.AppImage' -print -quit)
           test -n "$deb" && test -n "$image"
           cp "$deb" "linux-assets/agent-terminal_${version}_amd64.deb"
-          cp "$image" linux-assets/
+          # The updater feed points at this versioned name, so it has to be
+          # one we choose rather than the product name with a space in it.
+          cp "$image" "linux-assets/agent-terminal_${version}_amd64.AppImage"
           cp apps/desktop/target/release/bundle/rpm/*.rpm linux-assets/
           # Version-less copies so `releases/latest/download/<name>` keeps
           # resolving after the next version bump, which is what the README
@@ -110,6 +112,19 @@ jobs:
           (cd packaging/snap && "$image" --appimage-extract > /dev/null && mv squashfs-root app)
           cp apps/desktop/src-tauri/icons/128x128.png packaging/snap/snap/gui/agent-terminal.png
           sed -i "s/^version: '0.0.0'$/version: '$version'/" packaging/snap/snapcraft.yaml
+      # Signed in its own step, after the build, so the private key is never
+      # in the environment of the frontend build and its npm dependencies.
+      # Only the AppImage is signed: it is the one Linux file the updater
+      # installs. --app-version binds the signature to this release.
+      - name: Sign the AppImage for the updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          image="linux-assets/agent-terminal_${GITHUB_REF_NAME#v}_amd64.AppImage"
+          bunx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$image"
+          test -s "$image.sig"
       - name: Build Snap
         id: snap
         uses: snapcore/action-build@v1.3.0
@@ -400,6 +415,10 @@ jobs:
           X64_BASENAME=$(basename "${X64_TAR}")
           AARCH64_SIG=$(cat "${AARCH64_TAR}.sig")
           X64_SIG=$(cat "${X64_TAR}.sig")
+          APPIMAGE=$(find artifacts -type f -name "agent-terminal_${VERSION}_amd64.AppImage" | head -n 1)
+          test -n "${APPIMAGE}" && test -s "${APPIMAGE}.sig"
+          APPIMAGE_BASENAME=$(basename "${APPIMAGE}")
+          APPIMAGE_SIG=$(cat "${APPIMAGE}.sig")
           PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
           jq -n \
@@ -410,13 +429,18 @@ jobs:
             --arg aarch64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${AARCH64_BASENAME}" \
             --arg x64_sig "${X64_SIG}" \
             --arg x64_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${X64_BASENAME}" \
+            --arg appimage_sig "${APPIMAGE_SIG}" \
+            --arg appimage_url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${APPIMAGE_BASENAME}" \
             '{
               version: $version,
               notes: $notes,
               pub_date: $pub_date,
               platforms: {
                 "darwin-aarch64": { signature: $aarch64_sig, url: $aarch64_url },
-                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     }
+                "darwin-x86_64":  { signature: $x64_sig,     url: $x64_url     },
+                # Only a writable AppImage installs from this entry; other
+                # Linux installs read its version and open a download.
+                "linux-x86_64-appimage": { signature: $appimage_sig, url: $appimage_url }
               }
             }' > manifest/latest.json
 
@@ -450,6 +474,7 @@ jobs:
             artifacts/**/*.app.tar.gz.sig
             manifest/latest.json
             artifacts/**/*.AppImage
+            artifacts/**/*.AppImage.sig
             artifacts/**/*.deb
             artifacts/**/*.rpm
             artifacts/**/*.snap
@@ -509,7 +534,7 @@ jobs:
             --arg prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/" '
               .version == $version and
               (.platforms as $platforms |
-                ["darwin-aarch64", "darwin-x86_64"] |
+                ["darwin-aarch64", "darwin-x86_64", "linux-x86_64-appimage"] |
                 all($platforms[.] | (.url | startswith($prefix)) and (.signature | length > 0)))
             ' manifest/latest.json > /dev/null \
             || fail "latest.json on $RELEASE_TAG is missing a platform, a signature, or points outside this release."
