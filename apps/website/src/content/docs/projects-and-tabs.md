@@ -12,7 +12,19 @@ Choose **New project** at the bottom of the sidebar. A new project starts with o
 
 ⌘T opens a tab in the active project and ⌘W closes the active tab. If a program is still running in it, Agent Terminal asks before closing. ⌘⇧T reopens the last closed tab in its original project.
 
-Each tab's row shows a status icon for its agent, and its menu can rename the tab or close it. A tab you have not named shows the last folder of its working directory, such as `/my-app`; a name you type is always kept.
+Each tab's row shows an icon for what it is running, and its menu can rename the tab or close it. A tab you have not named shows the last folder of its working directory, such as `/my-app`; a name you type is always kept.
+
+## Program icons
+
+A tab's icon shows what it is running:
+
+- **An agent** keeps its mark and its status whatever it starts. See [Agents](agents.md).
+- **A program** shows its own logo in place of the dot when no agent is running: Vim, a dev server, Docker, tmux and more than a hundred others. When a tab runs several, the one you started first is the icon.
+- **A shell at its prompt** keeps the dot, which lights green for a few seconds after a command succeeds and red after one fails.
+
+Hover a row, or reach it with the keyboard, to see the other programs the tab is running. Those are the tools an agent is using or whatever a dev server started. The row shows up to three of them and a count, and the hover card names up to five.
+
+A command has to run for a couple of seconds before it gets an icon, so quick ones like `git status` never flash in the sidebar. A program without an icon in the catalogue keeps the running dot. Programs show no status of their own unless they report one: see [Program status](program-status.md).
 
 ## Move tabs and projects
 

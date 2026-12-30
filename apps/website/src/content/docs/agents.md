@@ -12,7 +12,9 @@ Agent Terminal tells a shell from an agent. When a tab is running a coding agent
 | Failed | The agent reported an error |
 | Idle | The agent is at its prompt with no turn in progress |
 
-Hover a tab to preview what its session is doing: the agent's status line, why a turn is blocked, and any subagents the turn started. A tab started with a flag that skips the agent's permission prompts, such as `--dangerously-skip-permissions` or `--yolo`, carries a badge so you can see it at a glance.
+An agent keeps the tab's icon and its status whatever it runs. The tools it starts, including another agent, appear when you hover the row, and they never take the agent's place.
+
+Hover a tab to preview what its session is doing: the session's name, the agent's status line, why a turn is blocked, any subagents the turn started, the programs it is running and, when [usage limits](agent-usage.md) are on, how much of that agent's limit is left. A tab started with a flag that skips the agent's permission prompts, such as `--dangerously-skip-permissions` or `--yolo`, carries a 🤘 at the end of its row so you can see it at a glance.
 
 When an agent needs you and you are not looking at its tab, the desktop shows a notification. A paired phone can pick up the ones you miss: see [Phone notifications](push-notifications.md).
 
@@ -36,7 +38,7 @@ Kilo Code and Mastra do not emit the protocol yet, so Agent Terminal registers a
 
 ## Any program can report
 
-The list is not the gate. Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal knows its name. Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today.
+The list is not the gate. Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal knows its name. [Program status](program-status.md) explains what to send. Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today.
 
 Being on the list adds polish rather than capability: the agent's real name, recognition of its full-permissions flag, whether Escape ends its turn, and a way to bring it back after a restart. Crush, Pi and Mistral Vibe come back too, through the restart command they report themselves; see [Terminal resume](terminal-resume.md#programs-that-say-how-to-restart-them).
 

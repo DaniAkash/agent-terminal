@@ -57,6 +57,10 @@ Agent Terminal is a terminal that knows the difference between a shell and an ag
 ### Projects and tabs that survive
 Group tabs under projects (`my-app`, `notes`, `infra`). Switch projects without losing your place — every tab remembers its working directory and reopens there.
 
+### Every tab shows what it is running
+
+A tab running an agent shows the agent's mark and what it is doing. Any other tab shows the logo of the program it is running, from more than a hundred tools in their own colours: Vim, Docker, a Vite dev server, tmux. Hover a row to see the other programs in that tab, the tools an agent is using included. See [Program icons](https://agent-terminal.org/docs/projects-and-tabs#program-icons).
+
 ### Tabs come back to what they were running
 
 Close the app, lose power, or kill it outright, and the next launch is not a row of empty shells. A tab that was running an agent comes back running that agent, in the directory it was in, with the conversation it was in reloaded. Tabs come back when you first open them, and any other program you trust in `resume-rules.json` can come back too, after asking you first.
@@ -105,7 +109,7 @@ Most agents now tell the terminal what they are doing. They emit the **OSC 7501 
 
 **The list is not the gate.** Any program that implements OSC 7501 gets a live badge, a sidebar preview and notifications, whether or not Agent Terminal has heard of it. That already covers a good deal of what is shipping: Crush, Qwen Code, goose, Pi, Antigravity CLI, Docker Agent, Factory Droid, Mistral Vibe, OpenClaw, MiniMax Code and Qoder CLI all report status today. It is not limited to agents either, Hugo and Composer report their own progress the same way.
 
-What being on the list adds is polish, not capability: the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. A brand mark is not on that list, because artwork is matched on the name a program reports and needs no entry here at all; several of the programs above already wear their own. Anything with no artwork falls back to a generic sparkle, which costs it nothing else.
+What being on the list adds is polish, not capability: the name the agent is actually called rather than a tidied-up version of whatever token it reported, recognition of its full-permissions flag, and knowing whether pressing Escape ends its turn. A brand mark is not on that list, because artwork is matched on the name a program reports and needs no entry here at all; several of the programs above already wear their own. A reporting program with no artwork falls back to a generic sparkle, which costs it nothing else. See [Program status](https://agent-terminal.org/docs/program-status) for what to send.
 
 Want your agent on the list, or found one the badge gets wrong? [Open an issue](https://github.com/DaniAkash/agent-terminal/issues/new) or [tell me on X](https://x.com/dani_akash_).
 
