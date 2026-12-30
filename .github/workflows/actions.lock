@@ -27,8 +27,6 @@ workflows:
         - 'orhun/git-cliff-action@v4.9.1'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'ruby/setup-ruby@v1.338.0'
-    '.github/workflows/linux-publish.yml':
-        - 'actions/checkout@v4.4.0'
     '.github/workflows/release.yml':
         - 'actions/cache@v4.3.0'
         - 'actions/checkout@v4.4.0'
