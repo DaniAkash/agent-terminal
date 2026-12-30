@@ -56,6 +56,7 @@ keystore.properties
 # so CI writes it from a secret rather than it living in the tree.
 apps/companion/google-services.json
 apps/desktop/src-tauri/sidecar/sidecar-bin
+apps/desktop/src-tauri/sidecar/sidecar-bin-*
 /packaging/__pycache__/
 /packaging/snap/app/
 /packaging/snap/squashfs-root/

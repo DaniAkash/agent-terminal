@@ -134,6 +134,17 @@ bun run test            # run tests
 bun run tauri:build     # production build → apps/desktop/target/release/bundle/
 ```
 
+`bun run tauri:build` leaves out the history sidecar, the process that sends a tab's history to a phone or a reattached window. `tauri dev` runs it from source. To build a macOS app that ships it, the way releases do:
+
+```sh
+bun build apps/desktop/src-tauri/sidecar/index.js --compile --target=bun-darwin-arm64 \
+  --outfile apps/desktop/src-tauri/sidecar/sidecar-bin-aarch64-apple-darwin
+cd apps/desktop
+bunx tauri build --target aarch64-apple-darwin --config src-tauri/tauri.macos-bundle.conf.json
+```
+
+Use `bun-darwin-x64` and `x86_64-apple-darwin` for an Intel build.
+
 ---
 
 ## Project structure
