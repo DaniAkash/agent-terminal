@@ -1,13 +1,15 @@
-import type { TabVisual } from '@agent-terminal/core-ui'
+import type { ProgramArt, TabVisual } from '@agent-terminal/core-ui'
 import type { ProjectSummary, TabSummary } from '@/modules/wss/protocol.gen'
 import { splitTabId } from './tab.helpers'
 import { sessionLabel } from './tab-label.helpers'
-import { tabVisualFor } from './tab-status.helpers'
+import { tabIconsFor } from './tab-status.helpers'
 
 export interface ActiveTabInfo {
   label: string
   projectName: string
   visual: TabVisual
+  /** The program drawn in place of the shell's dot, if any. */
+  program: ProgramArt | null
 }
 
 /**
@@ -33,7 +35,7 @@ export function activeTabInfo(
     projectName: project?.name ?? '',
     // active: this is the session on screen, so an idle agent mark shows
     // at full strength rather than dimmed the way a background row does.
-    visual: tabVisualFor(tab, now, true),
+    ...tabIconsFor(tab, now, true),
   }
 }
 

@@ -183,6 +183,14 @@ export interface TabSummary {
    * wire instead of the command it was read from.
    */
   will_resume?: boolean
+  /**
+   * The program shown as this tab's icon when no agent owns the tab: a
+   * program key with the same charset as OSC 7501 `app`
+   * (`[a-z0-9_.+-]`, at most 32), never a path or an argument. Absent
+   * at a prompt, under an agent, and from desktops that predate it.
+   * Each side draws it from its own icon catalogue, as with `agent_id`.
+   */
+  program?: string
 }
 
 export interface ProjectSummary {

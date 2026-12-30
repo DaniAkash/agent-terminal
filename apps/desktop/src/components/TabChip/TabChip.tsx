@@ -1,4 +1,4 @@
-import { deriveTabVisual } from '@agent-terminal/core-ui'
+import { resolveTabIcons } from '@agent-terminal/core-ui'
 import { useStore } from '@nanostores/react'
 import { tabVisualInput } from '@/components/agent.helpers'
 import { TabStatusIcon } from '@/components/TabStatusIcon'
@@ -33,14 +33,18 @@ type Props = {
  */
 export function TabChip({ tabId, density = 'compact', active = false }: Props) {
   const allMeta = useStore($tabMeta)
-  const visual = deriveTabVisual(
+  const { visual, program } = resolveTabIcons(
     tabVisualInput(allMeta[tabId], active),
     Date.now(),
   )
 
   return (
     <span className="inline-flex items-center">
-      <TabStatusIcon visual={visual} size={SIZE_BY_DENSITY[density]} />
+      <TabStatusIcon
+        visual={visual}
+        program={program}
+        size={SIZE_BY_DENSITY[density]}
+      />
     </span>
   )
 }

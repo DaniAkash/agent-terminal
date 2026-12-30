@@ -143,7 +143,7 @@ function RowBody({
   return (
     <>
       <View className="h-4 w-4 items-center justify-center">
-        <SessionGlyph visual={node.visual} size={14} />
+        <SessionGlyph visual={node.visual} program={node.program} size={14} />
       </View>
       <View className="flex-1">
         <Text

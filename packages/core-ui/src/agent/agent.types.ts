@@ -1,3 +1,5 @@
+import type { ProgramArt } from '../program/program.types'
+
 /**
  * The one state vocabulary both apps speak.
  *
@@ -122,6 +124,11 @@ export interface AgentVisual {
   agentId: string
   /** Null for an agent this build has no artwork for. */
   art: AgentArt | null
+  /**
+   * For a program that reports its own status but is not a known agent,
+   * its program icon, drawn with the badges in place of the generic mark.
+   */
+  program?: ProgramArt | null | undefined
   state: AgentGlyphState
   pulses: boolean
   /** True when the mark should render dim, which idle marks do unless selected. */

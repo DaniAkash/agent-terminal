@@ -1,0 +1,224 @@
+/**
+ * Builds the program icon catalogue from a folder of fetched logos.
+ *
+ *   bun packages/core-ui/scripts/import-program-icons.ts <icons-dir>
+ *
+ * `<icons-dir>` holds one sub-folder per source (`svgl`, `fallback`,
+ * `expanded`, `slim`), each with a `manifest.json` naming its files. The
+ * logos are official artwork in official colours: svgl first, then
+ * Iconify's `logos` and devicon sets, then a simple-icons glyph in the
+ * brand's own hex. `slim` replaces a few gradient-heavy logos with their
+ * simple-icons glyph so the generated file stays inside its size budget.
+ *
+ * Writes `src/program/program.icons.gen.ts` and
+ * `src/program/program.sources.json`. Run it by hand when icons change and
+ * commit the output; nothing runs it at build time.
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DARK_TILE } from '../src/program/program.contrast'
+import { INITIAL_ALIASES, NAMES, SKIP } from './program-icons.catalogue'
+import { fail, sanitise } from './program-icons.svg'
+import { needsLightTile } from './program-icons.visibility'
+
+interface ManifestFile {
+  file: string
+  source?: string
+}
+interface ManifestIcon {
+  icon: string
+  svgl_title?: string
+  aliases?: string[]
+  from?: string
+  set?: string
+  source?: string
+  files?: Record<string, ManifestFile>
+}
+interface Manifest {
+  icons: ManifestIcon[]
+  parent_brand?: Record<string, string>
+}
+
+const FOLDERS = ['svgl', 'fallback', 'expanded', 'slim', 'marks']
+
+/** Generated output is budgeted so it stays cheap in both app bundles. */
+const BUDGET_BYTES = 260_000
+
+function readManifest(dir: string, name: string): Manifest {
+  return JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8'))
+}
+
+interface Built {
+  name: string
+  light: string
+  dark?: string
+  source: { set: string; url: string }
+}
+
+function readLogo(
+  iconsDir: string,
+  folder: string,
+  icon: ManifestIcon,
+  set: string,
+): Built {
+  const files = icon.files ?? {
+    default: { file: `${icon.icon}.svg`, source: icon.source },
+  }
+  const read = (f: ManifestFile | undefined) =>
+    f
+      ? sanitise(
+          icon.icon,
+          readFileSync(join(iconsDir, folder, f.file), 'utf8'),
+        )
+      : undefined
+  const main = files.light ?? files.default
+  const light = read(main) ?? fail(`${icon.icon}: no light logo`)
+  const dark = read(files.dark)
+  return {
+    name:
+      NAMES[icon.icon] ??
+      icon.svgl_title ??
+      fail(`${icon.icon}: no display name`),
+    light,
+    ...(dark && dark !== light ? { dark } : {}),
+    source: { set, url: main?.source ?? icon.source ?? '' },
+  }
+}
+
+function readLogos(
+  iconsDir: string,
+  manifests: Record<string, Manifest>,
+): Map<string, Built> {
+  // `slim` and `marks` replace a logo from an earlier folder: a lighter
+  // glyph, or the brand's icon-only mark in place of a wordmark.
+  const replacing = new Set(['slim', 'marks'])
+  const replaced = new Set(
+    [...replacing].flatMap((f) =>
+      (manifests[f]?.icons ?? []).map((i) => i.icon),
+    ),
+  )
+  const logos = new Map<string, Built>()
+  for (const folder of FOLDERS) {
+    for (const icon of manifests[folder]?.icons ?? []) {
+      if (SKIP.has(icon.icon)) continue
+      if (!replacing.has(folder) && replaced.has(icon.icon)) continue
+      const set =
+        folder === 'slim' ? 'simple-icons' : (icon.from ?? icon.set ?? folder)
+      logos.set(icon.icon, readLogo(iconsDir, folder, icon, set))
+    }
+  }
+  return logos
+}
+
+/**
+ * Program keys to logo ids. Later sources win a contested key: the
+ * expanded catalogue names tools (helm, tofu, jupyter-lab) that the first
+ * set only had a parent brand for.
+ */
+function buildAliases(
+  logos: Map<string, Built>,
+  manifests: Record<string, Manifest>,
+): Map<string, string> {
+  const pairs: [string, string][] = [
+    ...[...logos.keys()].map((id): [string, string] => [id, id]),
+    ...Object.entries(INITIAL_ALIASES).flatMap(([id, keys]) =>
+      keys.map((k): [string, string] => [k, id]),
+    ),
+    ...Object.entries(manifests.fallback?.parent_brand ?? {}),
+    ...(manifests.expanded?.icons ?? []).flatMap((icon) =>
+      (icon.aliases ?? []).map((k): [string, string] => [k, icon.icon]),
+    ),
+  ]
+  const aliases = new Map<string, string>()
+  for (const [key, id] of pairs)
+    if (logos.has(id)) aliases.set(key.toLowerCase(), id)
+  return aliases
+}
+
+function build(iconsDir: string) {
+  const manifests = Object.fromEntries(
+    FOLDERS.map((name) => [name, readManifest(iconsDir, name)]),
+  )
+  const logos = readLogos(iconsDir, manifests)
+  return { logos, aliases: buildAliases(logos, manifests) }
+}
+
+function quote(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+function key(name: string): string {
+  return /^[a-z_][a-z0-9_]*$/.test(name) ? name : quote(name)
+}
+
+function render(
+  logos: Map<string, Built>,
+  aliases: Map<string, string>,
+): string {
+  const ids = [...logos.keys()].sort()
+  const lines: string[] = [
+    '// Generated by packages/core-ui/scripts/import-program-icons.ts. Do not edit.',
+    "import type { ProgramLogo } from './program.types'",
+    '',
+    `export type ProgramLogoId =\n${ids.map((id) => `  | ${quote(id)}`).join('\n')}`,
+    '',
+    'export const PROGRAM_LOGOS: Record<ProgramLogoId, ProgramLogo> = {',
+  ]
+  for (const id of ids) {
+    const logo = logos.get(id) ?? fail(id)
+    lines.push(
+      `  ${key(id)}: {`,
+      `    name: ${quote(logo.name)},`,
+      `    light: ${quote(logo.light)},`,
+    )
+    if (logo.dark) lines.push(`    dark: ${quote(logo.dark)},`)
+    if (needsLightTile(logo.dark ?? logo.light, DARK_TILE))
+      lines.push('    lightTileInDark: true,')
+    lines.push('  },')
+  }
+  lines.push(
+    '}',
+    '',
+    'export const PROGRAM_ALIASES: Record<string, ProgramLogoId> = {',
+  )
+  for (const name of [...aliases.keys()].sort()) {
+    lines.push(`  ${key(name)}: ${quote(aliases.get(name) ?? fail(name))},`)
+  }
+  lines.push('}', '')
+  return lines.join('\n')
+}
+
+function main() {
+  const iconsDir =
+    process.argv[2] ?? fail('usage: import-program-icons.ts <icons-dir>')
+  const { logos, aliases } = build(iconsDir)
+  const svgBytes = [...logos.values()].reduce(
+    (n, l) => n + l.light.length + (l.dark?.length ?? 0),
+    0,
+  )
+  if (svgBytes > BUDGET_BYTES)
+    fail(`logos are ${svgBytes} bytes, over the ${BUDGET_BYTES} budget`)
+  const here = new URL('../src/program/', import.meta.url).pathname
+  const generated = join(here, 'program.icons.gen.ts')
+  writeFileSync(generated, render(logos, aliases))
+  const sources = Object.fromEntries(
+    [...logos.keys()].sort().map((id) => [id, logos.get(id)?.source]),
+  )
+  writeFileSync(
+    join(here, 'program.sources.json'),
+    `${JSON.stringify(sources, null, 2)}\n`,
+  )
+  Bun.spawnSync([
+    'bunx',
+    'biome',
+    'format',
+    '--write',
+    generated,
+    join(here, 'program.sources.json'),
+  ])
+  process.stdout.write(
+    `${logos.size} logos, ${aliases.size} keys, ${svgBytes} bytes of SVG\n`,
+  )
+}
+
+main()

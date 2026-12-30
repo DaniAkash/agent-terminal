@@ -1,7 +1,7 @@
 import {
   type AgentReport,
-  deriveTabVisual,
   hasDangerFlag,
+  resolveTabIcons,
   resolveTabLabel,
   type SessionNode,
 } from '@agent-terminal/core-ui'
@@ -9,6 +9,19 @@ import { tabVisualInput, tabWireState } from '@/components/agent.helpers'
 import type { TabMeta } from '@/modules/stores/$tabMeta'
 import { makeTabKey, runtimeKeyOf } from '@/screens/workspace/workspace.helpers'
 import type { Project, Tab } from '@/screens/workspace/workspace.types'
+
+/** A tab's icon decision, in the node's own fields. */
+function tabIcons(
+  meta: TabMeta | undefined,
+  isCurrent: boolean,
+  now: number,
+): Pick<SessionNode, 'visual' | 'program' | 'others' | 'programReport'> {
+  const { visual, program, others, programReport } = resolveTabIcons(
+    tabVisualInput(meta, isCurrent),
+    now,
+  )
+  return { visual, program, others, programReport }
+}
 
 /** The project fields a session node reads, which is not the whole tree. */
 export type SessionProject = Pick<Project, 'id' | 'name' | 'isExpanded'>
@@ -105,7 +118,7 @@ export function sessionNode(args: {
     label: resolveTabLabel(tab, meta?.cwd),
     lastActiveAt: args.lastActiveAt,
     isCurrent,
-    visual: deriveTabVisual(tabVisualInput(meta, isCurrent), args.now),
+    ...tabIcons(meta, isCurrent, args.now),
     cwd: meta?.cwd,
     report: agentReport(meta),
   }

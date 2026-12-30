@@ -186,6 +186,12 @@ export type TabMeta = {
    * for a tab sitting at a prompt.
    */
   processes?: ProcessInfo[]
+  /**
+   * Keys of the programs the tab is running, oldest first, for their icons.
+   * The tab's agent and what it runs for itself are left out; another agent
+   * appears under its registry id. Absent at a prompt.
+   */
+  programs?: string[]
   /** A nested interactive shell is open with no tracked commands. */
   nestedShellIdle?: boolean
   /**

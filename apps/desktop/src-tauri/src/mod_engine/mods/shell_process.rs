@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use super::foreground::{self, AgentTransition, ProcNode, ProgramDebounce, PsRow, TabAgent};
 use crate::mod_engine::{AsyncAgentSignaler, Mod, ModContext};
 use tokio::sync::watch;
 
@@ -29,9 +30,13 @@ struct InspectorTabState {
 /// Uses `sysinfo` for CPU/memory metrics (fast, no subprocess).
 /// Uses `lsof -iTCP` for listening port detection.
 ///
-/// Agent detection is registry-driven via `diff_agent_pids` + `identify_agent`
-/// (see `crate::agents`), emitting the agent's stable id so `AgentIdentityMod`
-/// and the state engine resolve it without hardcoded names.
+/// It also emits `programs_changed` with the keys of the programs the tab is
+/// running (see `foreground::select_programs`), for their icons.
+///
+/// Agent detection is registry-driven via `identify_agent` (see
+/// `crate::agents`), and a tab has at most one agent, chosen by
+/// `foreground::select_tab_agent`. The agent's stable id is emitted so
+/// `AgentIdentityMod` and the state engine resolve it without hardcoded names.
 ///
 /// Scan interval: every 2 seconds while the tab is open.
 pub struct ShellProcessMod {
@@ -56,7 +61,9 @@ impl Mod for ShellProcessMod {
         let signaler = ctx.async_agent_signaler();
 
         let handle = tokio::spawn(async move {
-            let mut prev_pids: HashMap<String, u32> = HashMap::new();
+            let mut agent: Option<TabAgent> = None;
+            let mut debounce = ProgramDebounce::default();
+            let mut programs: Vec<String> = Vec::new();
             let mut prev_foreground: Option<String> = None;
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(2));
             let cwd_rx = cwd_rx;
@@ -65,15 +72,26 @@ impl Mod for ShellProcessMod {
                 interval.tick().await;
 
                 let cwd = cwd_rx.borrow().clone();
-                let (processes, agent_processes, nested_shell_idle) = scan_processes(shell_pid).await;
+                let scan = scan_processes(shell_pid).await;
+                let processes = scan.processes;
 
                 emitter.emit(
                     "shell_process",
                     "process_info",
-                    serde_json::json!({ "processes": processes, "nestedShellIdle": nested_shell_idle }),
+                    serde_json::json!({ "processes": processes, "nestedShellIdle": scan.nested_shell }),
                 );
 
-                diff_agent_pids(&agent_processes, &mut prev_pids, cwd.as_deref().unwrap_or(""), &signaler);
+                let next = foreground::select_tab_agent(&scan.tree, scan.fg_pgid, agent.as_ref(), identify_agent);
+                announce_agent(agent.as_ref(), next.as_ref(), cwd.as_deref().unwrap_or(""), &signaler);
+                agent = next;
+
+                let (next_programs, next_debounce) =
+                    foreground::select_programs(&scan.tree, agent.as_ref(), identify_agent, &debounce);
+                debounce = next_debounce;
+                if next_programs != programs {
+                    emitter.emit("shell_process", "programs_changed", serde_json::json!({ "programs": next_programs }));
+                    programs = next_programs;
+                }
 
                 let foreground = unrecognised_foreground(&processes);
                 if foreground != prev_foreground {
@@ -99,39 +117,13 @@ impl Mod for ShellProcessMod {
     }
 }
 
-fn diff_agent_pids(
-    processes: &[serde_json::Value],
-    prev_pids: &mut HashMap<String, u32>,
-    cwd: &str,
-    signaler: &AsyncAgentSignaler,
-) {
-    let mut current_pids: HashMap<String, (u32, String)> = HashMap::new();
-    for proc in processes {
-        let name = proc.get("name").and_then(|n| n.as_str()).unwrap_or("");
-        let cmd = proc.get("command").and_then(|c| c.as_str()).unwrap_or("");
-        if let Some(agent_id) = identify_agent(name, cmd) {
-            if let Some(pid) = proc.get("pid").and_then(|p| p.as_u64()) {
-                current_pids.entry(agent_id.to_string()).or_insert((pid as u32, cmd.to_string()));
-            }
+fn announce_agent(prev: Option<&TabAgent>, next: Option<&TabAgent>, cwd: &str, signaler: &AsyncAgentSignaler) {
+    for transition in foreground::agent_transitions(prev, next) {
+        match transition {
+            AgentTransition::Cleared(agent) => signaler.agent_cleared(agent),
+            AgentTransition::Detected(a) => signaler.agent_detected(a.agent, cwd, &a.cmd, a.pid),
         }
     }
-
-    for (agent, prev_pid) in prev_pids.iter() {
-        match current_pids.get(agent) {
-            None => signaler.agent_cleared(agent),
-            Some((curr_pid, _)) if curr_pid != prev_pid => { signaler.agent_cleared(agent); }
-            _ => {}
-        }
-    }
-    for (agent, (curr_pid, cmd)) in &current_pids {
-        match prev_pids.get(agent) {
-            None => signaler.agent_detected(agent, cwd, cmd, *curr_pid),
-            Some(prev_pid) if prev_pid != curr_pid => { signaler.agent_detected(agent, cwd, cmd, *curr_pid); }
-            _ => {}
-        }
-    }
-
-    *prev_pids = current_pids.into_iter().map(|(k, (pid, _))| (k, pid)).collect();
 }
 
 /// The one program running in the tab that the registry does not recognise.
@@ -455,14 +447,24 @@ fn resume_trust(
     (true, kept)
 }
 
+/// One scan of a tab: what the status bar shows, and the tree the tab's
+/// agent is chosen from.
+#[derive(Default)]
+struct Scan {
+    processes: Vec<serde_json::Value>,
+    tree: Vec<ProcNode>,
+    fg_pgid: Option<i32>,
+    nested_shell: bool,
+}
+
 /// Scan the processes a tab is running that have been up for at least 2
 /// seconds, collecting aggregated metrics across the process subtree.
 ///
 /// Those are the direct children of `shell_pid`, or `shell_pid` itself where
 /// it is no longer a shell (see `pty_runs_the_program`).
-async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_json::Value>, bool) {
+async fn scan_processes(shell_pid: u32) -> Scan {
     if shell_pid == 0 {
-        return (Vec::new(), Vec::new(), false);
+        return Scan::default();
     }
 
     // Step 1: find the processes this tab is running, which are the direct
@@ -489,7 +491,7 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
         if !expanded { break; }
     }
     if pids.is_empty() {
-        return (Vec::new(), Vec::new(), nested_shell);
+        return Scan { nested_shell, ..Scan::default() };
     }
 
     // Step 2: get full cmd args via ps (sysinfo can't read cmd on macOS)
@@ -505,9 +507,14 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
     //   shell → tmux → shell → task-runner → server                     (depth 4+)
     // Without descendant attribution, memory shows only the top launcher's
     // footprint and port scanning misses the server's bound port entirely.
-    let descendants = find_descendants(&pids).await;
+    let rows = ps_snapshot().await;
+    let fg_pgid = foreground::foreground_pgid(&rows, shell_pid);
+    let descendants = descendants_from(&pids, &rows);
     let descendant_pids: Vec<u32> = descendants.iter().map(|(pid, _)| *pid).collect();
     let descendant_args = get_process_args(&descendant_pids).await;
+    let all_args: HashMap<u32, String> =
+        args_map.iter().chain(descendant_args.iter()).map(|(pid, cmd)| (*pid, cmd.clone())).collect();
+    let tree = foreground::build_tree(&pids, &rows, &all_args, MAX_DESCENDANT_DEPTH as u8);
     let mut attribution: HashMap<u32, u32> = pids.iter().map(|&p| (p, p)).collect();
     for (descendant, root) in &descendants {
         attribution.insert(*descendant, *root);
@@ -526,7 +533,7 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
     .unwrap_or_default();
 
     if raw.is_empty() {
-        return (Vec::new(), Vec::new(), false);
+        return Scan { tree, fg_pgid, ..Scan::default() };
     }
 
     // Step 5: listening ports via lsof TCP, using the pre-built attribution map.
@@ -546,17 +553,7 @@ async fn scan_processes(shell_pid: u32) -> (Vec<serde_json::Value>, Vec<serde_js
             .unwrap_or(serde_json::json!(null))
         })
         .collect();
-    let mut agents = processes.clone();
-    let mut descendants: Vec<_> = descendant_args.into_iter().collect();
-    descendants.sort_by_key(|(pid, _)| *pid);
-    for (pid, command) in descendants {
-        let executable = command.split_whitespace().next().unwrap_or("");
-        let name = executable.rsplit('/').next().unwrap_or(executable);
-        if identify_agent(name, &command).is_some() {
-            agents.push(serde_json::json!({"pid": pid, "name": name, "command": command}));
-        }
-    }
-    (processes, agents, false)
+    Scan { processes, tree, fg_pgid, nested_shell: false }
 }
 
 /// Whether the tab's pty process is the program to report rather than a shell
@@ -652,53 +649,50 @@ async fn find_children_of_shell(shell_pid: u32) -> Vec<u32> {
 /// `ps` stream from turning into a runaway walk.
 const MAX_DESCENDANT_DEPTH: usize = 8;
 
-/// Return (descendant_pid, root_direct_child_pid) pairs for every descendant
-/// of `pids` up to `MAX_DESCENDANT_DEPTH` levels deep.
+/// Every process on the machine with its parent, process group, terminal
+/// foreground group, age and name, from one `ps` call.
 ///
-/// A single `ps -ax -o pid=,ppid=` scan captures every parent → child edge in
-/// the system; BFS from each root walks the subtree without further process-
-/// list queries. Attribution collapses each descendant to the top-level
-/// ancestor in `pids` (the direct child of the shell), so downstream callers
-/// (memory aggregation, port scanning) can group by that root.
-///
-/// Replaces the pre-2026-07 `find_grandchildren` which only expanded one
-/// level. That was fine for the shell → launcher → server pattern but missed
-/// servers spawned inside a Claude Code, Codex, or OpenCode subtree, where
-/// the actual listener sits at depth 3+ (shell → agent → subshell → server).
-async fn find_descendants(pids: &[u32]) -> Vec<(u32, u32)> {
-    if pids.is_empty() {
-        return Vec::new();
-    }
+/// The one system-wide query a scan makes: descendant attribution, the
+/// tab's tree and its foreground job all read from it. `pgid`, `tpgid` and
+/// `etime` mean the same on macOS and Linux.
+async fn ps_snapshot() -> HashMap<u32, PsRow> {
     let output = tokio::time::timeout(
         tokio::time::Duration::from_secs(2),
         tokio::process::Command::from(crate::host_env::command("ps"))
-            .args(["-ax", "-o", "pid=,ppid="])
+            .args(["-ax", "-o", "pid=,ppid=,pgid=,tpgid=,etime=,comm="])
             .output(),
     )
     .await
     .ok()
     .and_then(|r| r.ok());
+    let Some(output) = output else { return HashMap::new() };
+    foreground::parse_ps_snapshot(&String::from_utf8_lossy(&output.stdout))
+}
 
-    let Some(output) = output else { return Vec::new() };
-    let text = String::from_utf8_lossy(&output.stdout);
-
-    let mut children_by_parent: HashMap<u32, Vec<u32>> = HashMap::new();
-    for line in text.lines() {
-        let mut parts = line.split_whitespace();
-        let Some(child) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
-            continue;
-        };
-        let Some(ppid) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
-            continue;
-        };
-        children_by_parent.entry(ppid).or_default().push(child);
+/// Return (descendant_pid, root_direct_child_pid) pairs for every descendant
+/// of `pids` up to `MAX_DESCENDANT_DEPTH` levels deep.
+///
+/// Attribution collapses each descendant to the top-level ancestor in `pids`
+/// (the direct child of the shell), so downstream callers (memory
+/// aggregation, port scanning) can group by that root. Servers spawned inside
+/// an agent's subtree sit at depth 3 or more (shell, agent, subshell, server),
+/// which is why this walks the whole subtree.
+fn descendants_from(pids: &[u32], rows: &HashMap<u32, PsRow>) -> Vec<(u32, u32)> {
+    if pids.is_empty() {
+        return Vec::new();
     }
-
+    let mut children_by_parent: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (&pid, row) in rows {
+        children_by_parent.entry(row.ppid).or_default().push(pid);
+    }
+    for kids in children_by_parent.values_mut() {
+        kids.sort_unstable();
+    }
     walk_descendants(pids, &children_by_parent, MAX_DESCENDANT_DEPTH)
 }
 
 /// Pure BFS core, extracted so tests can drive it with synthetic edge sets
-/// without going through `ps`. See `find_descendants` for callsite semantics.
+/// without going through `ps`. See `descendants_from` for callsite semantics.
 fn walk_descendants(
     roots: &[u32],
     children_by_parent: &HashMap<u32, Vec<u32>>,

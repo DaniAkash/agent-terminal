@@ -12,9 +12,10 @@ use super::{is_braille, AgentProfile, FlagPolicy, OscState, OscView, ResumeRecip
 /// - OSC 9 progress `4;0;` is Claude's explicit idle marker → Idle,
 /// - anything else → no opinion.
 ///
-/// Both positive signals are absent from Claude 2.x, which paints one static
-/// title for the life of the session and emits no OSC 9 at all. A settled title
-/// therefore carries no liveness information, so this returns None rather than
+/// Both positive signals are absent from Claude 2.x, which emits no OSC 9 and
+/// whose title carries the session's name behind a status glyph (`✳` when
+/// settled, geometric spinner frames like `◐` while working, not Braille). A
+/// title therefore carries no reliable liveness information, so this returns None rather than
 /// inferring Idle from it. Inferring Idle made the fused state machine stale
 /// every hook-reported Working back to Idle after OSC_STALE, which suppressed
 /// the in-progress badge for every Claude tab. The two positive branches stay
@@ -183,9 +184,9 @@ mod tests {
 
     #[test]
     fn settled_title_yields_no_opinion() {
-        // "✳ Claude Code" (U+2733, not Braille) is the only title Claude 2.x
-        // ever sets, and it never changes. Reading Idle out of it vetoed the
-        // hook channel's Working state and hid the in-progress badge outright.
+        // A settled Claude 2.x title (U+2733, not Braille) says nothing about
+        // liveness. Reading Idle out of it vetoed the hook channel's Working
+        // state and hid the in-progress badge outright.
         assert_eq!(state_from_osc(&view("\u{2733} Claude Code", "")), None);
         assert_eq!(state_from_osc(&view("~/project", "")), None);
     }

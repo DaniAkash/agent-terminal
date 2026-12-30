@@ -1,9 +1,11 @@
+import { alsoRunning } from '@agent-terminal/core-ui'
 import { useSortable } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { DangerBadge } from '@/components/DangerBadge'
 import { MobileSessionIndicator } from '@/components/MobileSessionIndicator'
 import { InsertionLine } from '@/components/Sidebar/InsertionLine'
+import { ProgramStack } from '@/components/Sidebar/ProgramStack'
 import { SessionPreviewCard } from '@/components/Sidebar/SessionPreviewCard'
 import { SidebarTabClose } from '@/components/Sidebar/SidebarTabClose'
 import {
@@ -173,6 +175,7 @@ export function SidebarTabItem({
                   )}
                   onClick={() => navigateToTab(projectId, tab.id)}
                   onDoubleClick={() => setRenaming(true)}
+                  aria-description={alsoRunning(node.others)}
                 >
                   {icon}
                   <span
@@ -183,6 +186,7 @@ export function SidebarTabItem({
                   >
                     {resolveTabLabel(tab, tabMeta?.cwd)}
                   </span>
+                  <ProgramStack others={node.others} />
                   {node.visual.showDanger && <DangerBadge />}
                   <MobileSessionIndicator devices={phones} />
                 </button>

@@ -1,6 +1,6 @@
 # Companion app
 
-The companion app for iOS and Android follows your desktop's projects and tabs. Open a tab on the phone to watch its terminal live and type into it, see which agents are running or waiting, and get a notification when one needs you and you are away from your desk. It is in testing now and coming to the App Store and Google Play.
+The companion app for iOS and Android follows your desktop's projects and tabs. Open a tab on the phone to watch its terminal live and type into it, see which agents are running or waiting, and get a notification when one needs you and you are away from your desk. Each session carries the same icon as on the desktop: the agent's mark, or the logo of the program the tab is running. It is in testing now and coming to the App Store and Google Play.
 
 The phone talks to your desktop directly. There is no Agent Terminal server in between. Terminal output travels only between your phone and your desktop, over your local network or your own Tailscale network.
 

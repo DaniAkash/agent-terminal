@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::agents;
 use crate::mod_engine::{Mod, ModContext};
 
@@ -8,14 +10,17 @@ use crate::mod_engine::{Mod, ModContext};
 ///
 /// Emits:
 /// - `tab_type_changed` `{ type: "agent", agent_id, display_name, cmd }` on detect
-/// - `tab_type_changed` `{ type: "shell" }` on clear (agent process gone)
+/// - `tab_type_changed` `{ type: "shell", agent_id }` on clear (agent process gone)
 ///
-/// Replaces the former per-agent `ClaudeCodeMod` / `CodexMod`.
-pub struct AgentIdentityMod;
+/// A clear for an agent that is not the tab's is dropped, so it can never
+/// turn a live agent's tab back into a shell.
+pub struct AgentIdentityMod {
+    agents: HashMap<String, String>,
+}
 
 impl AgentIdentityMod {
     pub fn new() -> Self {
-        Self
+        Self { agents: HashMap::new() }
     }
 }
 
@@ -31,6 +36,7 @@ impl Mod for AgentIdentityMod {
         // Only the names the agent's recipe keeps are read, and only from the
         // agent's own start-time environment. An environment that cannot be
         // read keeps nothing rather than borrowing this app's values.
+        self.agents.insert(ctx.tab_id.to_string(), profile.id.to_string());
         let kept = profile.resume.as_ref().map_or(&[][..], |recipe| recipe.env_keep);
         let env = crate::process_env::initial_env(pid, kept).unwrap_or_default();
         ctx.emit(
@@ -48,9 +54,18 @@ impl Mod for AgentIdentityMod {
     }
 
     fn on_agent_cleared(&mut self, agent: &str, ctx: &ModContext) {
-        if agents::by_id(agent).is_none() {
+        if agents::by_id(agent).is_none() || self.agents.get(ctx.tab_id).is_some_and(|a| a != agent) {
             return;
         }
-        ctx.emit("agent_identity", "tab_type_changed", serde_json::json!({ "type": "shell" }));
+        self.agents.remove(ctx.tab_id);
+        ctx.emit(
+            "agent_identity",
+            "tab_type_changed",
+            serde_json::json!({ "type": "shell", "agent_id": agent }),
+        );
+    }
+
+    fn on_close(&mut self, ctx: &ModContext) {
+        self.agents.remove(ctx.tab_id);
     }
 }

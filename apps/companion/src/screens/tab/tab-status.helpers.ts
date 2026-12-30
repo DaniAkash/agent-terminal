@@ -1,8 +1,9 @@
 import {
-  deriveTabVisual,
+  type ProgramArt,
+  resolveTabIcons,
   doneExpiresAt as sharedDoneExpiresAt,
+  type TabIconsInput,
   type TabVisual,
-  type TabVisualInput,
   type WireTabState,
 } from '@agent-terminal/core-ui'
 import type { TabSummary } from '@/modules/wss/protocol.gen'
@@ -17,27 +18,35 @@ import type { TabSummary } from '@/modules/wss/protocol.gen'
  * laptop and another on the phone.
  */
 export function tabVisualFor(
-  tab:
-    | Pick<
-        TabSummary,
-        'agent_state' | 'agent_state_at' | 'agent_id' | 'full_permissions'
-      >
-    | undefined,
+  tab: IconFields | undefined,
   now: number,
   active = false,
 ): TabVisual {
-  return deriveTabVisual(visualInput(tab, active), now)
+  return tabIconsFor(tab, now, active).visual
+}
+
+type IconFields = Pick<
+  TabSummary,
+  'agent_state' | 'agent_state_at' | 'agent_id' | 'full_permissions' | 'program'
+>
+
+/**
+ * The visual plus the program drawn in its place, when the desktop names
+ * one: the tab has no agent and is running a program with an icon.
+ */
+export function tabIconsFor(
+  tab: IconFields | undefined,
+  now: number,
+  active = false,
+): { visual: TabVisual; program: ProgramArt | null } {
+  const { visual, program } = resolveTabIcons(visualInput(tab, active), now)
+  return { visual, program }
 }
 
 function visualInput(
-  tab:
-    | Pick<
-        TabSummary,
-        'agent_state' | 'agent_state_at' | 'agent_id' | 'full_permissions'
-      >
-    | undefined,
+  tab: IconFields | undefined,
   active: boolean,
-): TabVisualInput {
+): TabIconsInput {
   return {
     // The desktop only ever sends the five words `WireTabState` lists,
     // but it is a plain string on the wire and an older desktop could
@@ -48,6 +57,7 @@ function visualInput(
     agentId: tab?.agent_id,
     fullPermissions: tab?.full_permissions,
     active,
+    programs: tab?.program ? [tab.program] : undefined,
   }
 }
 

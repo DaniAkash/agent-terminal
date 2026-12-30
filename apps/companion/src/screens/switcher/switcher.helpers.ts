@@ -18,7 +18,7 @@ import type {
   TabSummary,
 } from '@/modules/wss/protocol.gen'
 import { sessionLabel } from '@/screens/tab/tab-label.helpers'
-import { tabVisualFor } from '@/screens/tab/tab-status.helpers'
+import { tabIconsFor } from '@/screens/tab/tab-status.helpers'
 
 /**
  * The phone's adapter onto the shared session model.
@@ -48,7 +48,7 @@ export function toSessionNodes(
         label: sessionLabel(tab),
         lastActiveAt: tab.last_active_at,
         isCurrent,
-        visual: tabVisualFor(tab, now, isCurrent),
+        ...tabIconsFor(tab, now, isCurrent),
         cwd: tab.cwd ?? tab.last_cwd,
         report: agentReport(tab),
       })

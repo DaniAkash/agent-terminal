@@ -343,6 +343,10 @@ pub(crate) struct StoredTab {
     agent_progress: Option<u8>,
     #[serde(default, rename = "agentChildren", skip_serializing_if = "Vec::is_empty")]
     agent_children: Vec<AgentChild>,
+    /// Renderer-only: the program key the tab shows as its icon when no
+    /// agent owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program: Option<String>,
     /// What this tab was running, for as long as it is worth coming back to.
     /// Absent on a tab that has only ever been a shell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -427,6 +431,7 @@ fn tab_summary_from_stored(project_id: &str, t: StoredTab) -> TabSummary {
         agent_progress: t.agent_progress,
         agent_children: t.agent_children,
         will_resume: t.resume.as_ref().map(crate::agents::restore::may_restart),
+        program: t.program,
         runtime_key: t.runtime_key,
     }
 }

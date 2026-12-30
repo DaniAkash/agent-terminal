@@ -1,0 +1,470 @@
+{
+  "anaconda": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/anaconda.svg?color=%2344A833"
+  },
+  "angular": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/angular-icon.svg"
+  },
+  "ansible": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/ansible.svg?color=%23EE0000"
+  },
+  "argocd": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/argo.svg?color=%23EF7B4D"
+  },
+  "astro": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/astro-icon-light.svg"
+  },
+  "azure": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/azure.svg"
+  },
+  "biome": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/biomejs-icon.svg"
+  },
+  "bitwarden": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/bitwarden.svg"
+  },
+  "bun": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/bun.svg"
+  },
+  "caddy": {
+    "set": "simple-icons #1F88C0",
+    "url": "https://api.iconify.design/simple-icons/caddy.svg?color=%231F88C0"
+  },
+  "clickhouse": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/clickhouse-icon.svg"
+  },
+  "clojure": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/clojure.svg"
+  },
+  "cloudflare": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/cloudflare.svg?color=%23F38020"
+  },
+  "consul": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/consul.svg"
+  },
+  "curl": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/curl.svg?color=%23073551"
+  },
+  "cypress": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/cypress-icon.svg"
+  },
+  "dart": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/dart.svg"
+  },
+  "deno": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/deno.svg"
+  },
+  "docker": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/docker.svg"
+  },
+  "dotnet": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/dotnet.svg"
+  },
+  "drizzle": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/drizzle-orm_light.svg"
+  },
+  "duckdb": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/duckdb-icon.svg"
+  },
+  "elasticsearch": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/elasticsearch.svg"
+  },
+  "electron": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/electron.svg"
+  },
+  "elixir": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/elixir-icon.svg"
+  },
+  "erlang": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/erlang.svg?color=%23A90533"
+  },
+  "esbuild": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/esbuild.svg"
+  },
+  "eslint": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/eslint-icon-light.svg"
+  },
+  "expo": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/expo.svg"
+  },
+  "ffmpeg": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/ffmpeg-icon.svg"
+  },
+  "firebase": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/firebase.svg"
+  },
+  "flutter": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/flutter.svg"
+  },
+  "flydotio": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/fly.svg"
+  },
+  "git": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/git.svg"
+  },
+  "github": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/github_light.svg"
+  },
+  "gitlab": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/gitlab.svg"
+  },
+  "gnupg": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/gnupg-icon.svg"
+  },
+  "go": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/go.svg?color=%2300ADD8"
+  },
+  "googlecloud": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/google-cloud.svg"
+  },
+  "gradle": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/gradle.svg"
+  },
+  "grafana": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/grafana.svg"
+  },
+  "haskell": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/haskell.svg"
+  },
+  "helix": {
+    "set": "devicon (colour)",
+    "url": "https://api.iconify.design/devicon/helix.svg"
+  },
+  "helm": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/helm.svg"
+  },
+  "heroku": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/heroku.svg"
+  },
+  "homebrew": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/homebrew.svg"
+  },
+  "httpie": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/httpie-icon.svg"
+  },
+  "huggingface": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/huggingface.svg?color=%23FFD21E"
+  },
+  "java": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/java.svg"
+  },
+  "jest": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/jest.svg"
+  },
+  "julia": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/julia.svg?color=%239558B2"
+  },
+  "jupyter": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/jupyter.svg"
+  },
+  "kafka": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/apache-kafka-light.svg"
+  },
+  "kotlin": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/kotlin.svg"
+  },
+  "kubernetes": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/kubernetes.svg"
+  },
+  "lua": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/lua.svg"
+  },
+  "make": {
+    "set": "simple-icons, official hex #6D00CC",
+    "url": "https://api.iconify.design/simple-icons/make.svg?color=%236D00CC"
+  },
+  "maven": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/apachemaven.svg?color=%23C71A36"
+  },
+  "mercurial": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/mercurial.svg?color=%23999999"
+  },
+  "mongodb": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/mongodb-icon-light.svg"
+  },
+  "mysql": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/mysql-icon-light.svg"
+  },
+  "neon": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/neon.svg"
+  },
+  "neovim": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/neovim.svg"
+  },
+  "netlify": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/netlify_light.svg"
+  },
+  "nextjs": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/nextdotjs.svg?color=%23000000"
+  },
+  "nginx": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/nginx.svg"
+  },
+  "nix": {
+    "set": "iconify devicon",
+    "url": "https://api.iconify.design/devicon/nixos.svg"
+  },
+  "nodedotjs": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/nodejs-icon.svg"
+  },
+  "npm": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/npm.svg"
+  },
+  "nuxt": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/nuxt.svg"
+  },
+  "ocaml": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/ocaml.svg?color=%23EC6813"
+  },
+  "ollama": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/ollama_light.svg"
+  },
+  "onepassword": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/1password-light.svg"
+  },
+  "opentofu": {
+    "set": "iconify devicon",
+    "url": "https://api.iconify.design/devicon/opentofu.svg"
+  },
+  "packer": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/packer.svg"
+  },
+  "perl": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/perl.svg?color=%230073A1"
+  },
+  "php": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/php.svg?color=%23777BB4"
+  },
+  "planetscale": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/planetscale.svg"
+  },
+  "playwright": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/playwright.svg"
+  },
+  "pnpm": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/pnpm.svg"
+  },
+  "podman": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/podman.svg?color=%23892CA0"
+  },
+  "poetry": {
+    "set": "iconify devicon",
+    "url": "https://api.iconify.design/devicon/poetry.svg"
+  },
+  "postgresql": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/postgresql.svg"
+  },
+  "prettier": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/prettier-icon-light.svg"
+  },
+  "prisma": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/prisma.svg"
+  },
+  "prometheus": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/prometheus.svg"
+  },
+  "pulumi": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/pulumi.svg"
+  },
+  "python": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/python.svg"
+  },
+  "qemu": {
+    "set": "simple-icons #FF6600",
+    "url": "https://api.iconify.design/simple-icons/qemu.svg?color=%23FF6600"
+  },
+  "r": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/r.svg"
+  },
+  "rabbitmq": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/rabbitmq-icon.svg"
+  },
+  "railway": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/railway.svg"
+  },
+  "redis": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/redis.svg"
+  },
+  "ruby": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/ruby.svg"
+  },
+  "rust": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/rust.svg"
+  },
+  "scala": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/scala.svg"
+  },
+  "sentry": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/sentry.svg"
+  },
+  "sqlite": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/sqlite.svg?color=%23003B57"
+  },
+  "stripe": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/stripe.svg"
+  },
+  "supabase": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/supabase.svg"
+  },
+  "swift": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/swift.svg"
+  },
+  "tailscale": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/tailscale.svg"
+  },
+  "tauri": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/tauri.svg"
+  },
+  "terraform": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/terraform.svg"
+  },
+  "tmux": {
+    "set": "devicon (colour)",
+    "url": "https://api.iconify.design/devicon/tmux.svg"
+  },
+  "turborepo": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/turborepo-icon-light.svg"
+  },
+  "uv": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/uv.svg"
+  },
+  "vagrant": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vagrant-icon.svg"
+  },
+  "vault": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vault-icon.svg"
+  },
+  "vercel": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/vercel.svg"
+  },
+  "vim": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/vim.svg"
+  },
+  "vite": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vitejs.svg"
+  },
+  "vitest": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/vitest.svg"
+  },
+  "webpack": {
+    "set": "iconify logos",
+    "url": "https://api.iconify.design/logos/webpack.svg"
+  },
+  "xcode": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/xcode.svg?color=%23147EFB"
+  },
+  "yarn": {
+    "set": "svgl",
+    "url": "https://svgl.app/library/yarn.svg"
+  },
+  "zig": {
+    "set": "simple-icons",
+    "url": "https://api.iconify.design/simple-icons/zig.svg?color=%23F7A41D"
+  }
+}

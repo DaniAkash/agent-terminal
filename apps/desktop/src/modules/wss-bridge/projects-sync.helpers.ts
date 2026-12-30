@@ -1,5 +1,9 @@
 import type { WireTabState } from '@agent-terminal/core-ui'
-import { tabAgentIdentity, tabWireState } from '@/components/agent.helpers'
+import {
+  tabAgentIdentity,
+  tabProgramKey,
+  tabWireState,
+} from '@/components/agent.helpers'
 import type {
   AgentBlockedKind,
   AgentChild,
@@ -35,6 +39,7 @@ export type SyncTab = Tab & {
   agentMsg?: string
   agentProgress?: number
   agentChildren?: AgentChild[]
+  program?: string
 }
 
 export type SyncProject = Omit<Project, 'tabs'> & { tabs: SyncTab[] }
@@ -149,6 +154,7 @@ export function buildSyncPayload(
         lastActiveAt: recencyTimes[makeTabKey(project.id, tab.id)],
         ...resolveSyncAgentIdentity(tabMeta),
         ...agentReportFor(tabMeta),
+        program: tabProgramKey(tabMeta),
       }
     }),
   }))

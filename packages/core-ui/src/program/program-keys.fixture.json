@@ -1,0 +1,51 @@
+[
+  { "name": "nvim", "argv": "/opt/homebrew/bin/nvim README.md", "key": "nvim" },
+  { "name": "vim", "argv": "vim", "key": "vim" },
+  { "name": "zsh", "argv": "-zsh", "key": "zsh" },
+  { "name": "git", "argv": "/usr/bin/git status --short", "key": "git" },
+  { "name": "node", "argv": "npm run dev", "key": "npm" },
+  {
+    "name": "node",
+    "argv": "node /srv/app/node_modules/.bin/vite --port 5173",
+    "key": "vite"
+  },
+  {
+    "name": "node",
+    "argv": "node /srv/app/node_modules/vite/bin/vite.js build --watch",
+    "key": "vite"
+  },
+  {
+    "name": "node",
+    "argv": "node /usr/local/lib/node_modules/@github/copilot/npm-loader.js",
+    "key": "copilot"
+  },
+  {
+    "name": "node",
+    "argv": "node /srv/tools/prettier/dist/cli.js --check .",
+    "key": "prettier"
+  },
+  { "name": "node22", "argv": "node22 server.js", "key": "server" },
+  { "name": "node", "argv": "node --inspect", "key": "node" },
+  { "name": "bun", "argv": "bun test src/routes", "key": "bun" },
+  { "name": "bun", "argv": "bun /srv/app/scripts/seed.ts", "key": "seed" },
+  { "name": "python3.12", "argv": "python3.12 -m pytest -q", "key": "pytest" },
+  {
+    "name": "python3.12",
+    "argv": "/usr/bin/python3.12 manage.py runserver",
+    "key": "manage"
+  },
+  { "name": "python3", "argv": "python3", "key": "python3" },
+  {
+    "name": "esbuild",
+    "argv": "/srv/app/node_modules/@esbuild/darwin-arm64/bin/esbuild --service=0.25.0 --ping",
+    "key": "esbuild"
+  },
+  { "name": "docker", "argv": "docker compose up", "key": "docker" },
+  { "name": "", "argv": "", "key": null },
+  { "name": "weird", "argv": "/tmp/Ünïcode-tool", "key": null },
+  {
+    "name": "long",
+    "argv": "an-executable-name-that-is-far-too-long-to-be-a-key",
+    "key": null
+  }
+]

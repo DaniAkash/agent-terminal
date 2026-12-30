@@ -101,3 +101,43 @@ export function usageColor(used: number) {
   if (used >= 75) return 'var(--status-warning-text)'
   return 'var(--status-running-text)'
 }
+
+/** One line about an agent's usage limits, for a surface that has room for it. */
+export interface UsageLine {
+  /** Percent left in the tightest current window, when one is known. */
+  percentLeft?: number
+  label: string
+}
+
+/**
+ * The usage line for one agent's tab, keyed by that agent rather than the
+ * active tab, or null when usage limits are off or the user has not turned
+ * this provider on.
+ *
+ * The same reading the status bar's usage button makes: the tightest
+ * hourly window as "% left", else the provider's status in the button's
+ * words.
+ */
+export function usageLine(
+  snapshot: UsageSnapshot | null,
+  providerId: string,
+  now = Date.now() / 1000,
+): UsageLine | null {
+  if (!snapshot?.preferences.enabled) return null
+  if (!snapshot.preferences.providers.includes(providerId)) return null
+  const provider = snapshot.providers.find((p) => p.id === providerId)
+  if (!provider) return null
+  const metric = mostConstrained(snapshot, now, providerId, 'hourly')
+  if (metric) {
+    const percentLeft = Math.round(100 - metric.window.usedPercent)
+    return {
+      percentLeft,
+      label: `${provider.name} usage · ${percentLeft}% left`,
+    }
+  }
+  const status =
+    provider.status === 'available' && !isCurrent(provider, now)
+      ? STATUS_LABEL.stale
+      : STATUS_LABEL[provider.status]
+  return { label: `${provider.name} usage · ${status}` }
+}

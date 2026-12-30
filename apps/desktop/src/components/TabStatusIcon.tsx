@@ -1,5 +1,6 @@
-import type { TabVisual } from '@agent-terminal/core-ui'
+import type { ProgramArt, TabVisual } from '@agent-terminal/core-ui'
 import { AgentGlyph } from '@/components/AgentGlyph'
+import { ProgramTile } from '@/components/ProgramTile'
 import { RunningDot } from '@/components/RunningDot'
 
 /**
@@ -26,9 +27,12 @@ import { RunningDot } from '@/components/RunningDot'
  */
 export function TabStatusIcon({
   visual,
+  program = null,
   size = 14,
 }: {
   visual: TabVisual
+  /** A program drawn in place of the shell's dot, from `resolveTabIcons`. */
+  program?: ProgramArt | null | undefined
   /**
    * Icon size in pixels for the AgentGlyph. Default 14 matches the
    * current uniform density across sidebar / title strip / command palette.
@@ -38,6 +42,8 @@ export function TabStatusIcon({
   if (visual.kind === 'agent') {
     return <AgentGlyph visual={visual} size={size} />
   }
+
+  if (program) return <ProgramTile art={program} size={size} />
 
   if (visual.dot === 'running') return <RunningDot />
 
