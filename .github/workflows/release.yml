@@ -288,6 +288,25 @@ jobs:
           tauriScript: bunx tauri
           args: --target ${{ matrix.target }} --config src-tauri/tauri.macos-bundle.conf.json
 
+      - name: Check the history sidecar shipped signed
+        # Every macOS release before this check shipped without the sidecar,
+        # so phones attaching to a Mac saw no history at all. Fail the build
+        # rather than publish another one like that.
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            aarch64-apple-darwin) ARCH=arm64 ;;
+            x86_64-apple-darwin)  ARCH=x86_64 ;;
+            *) echo "Unknown target ${{ matrix.target }}"; exit 1 ;;
+          esac
+          app=$(find "apps/desktop/target/${{ matrix.target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)
+          sidecar="$app/Contents/MacOS/sidecar-bin"
+          test -x "$sidecar" || { echo "::error::$sidecar is missing"; exit 1; }
+          lipo -archs "$sidecar" | grep -qx "$ARCH" || { echo "::error::$sidecar is not $ARCH"; exit 1; }
+          codesign --verify --strict --verbose=2 "$sidecar"
+          codesign -d --verbose=2 "$sidecar" 2>&1 | grep -q 'flags=.*runtime' || { echo "::error::$sidecar lacks the hardened runtime"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+
       - name: Add stable-named DMG copies
         # The README pins its download badges to:
         #   /releases/latest/download/agent-terminal-{aarch64,x64}.dmg
