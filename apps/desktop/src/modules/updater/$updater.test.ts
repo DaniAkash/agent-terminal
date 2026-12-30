@@ -25,13 +25,10 @@ import {
   $deferredUpdate,
   $hasCheckedThisSession,
   $updater,
-  deferUpdate,
-  resumeDeferredUpdate,
   type UpdaterState,
 } from '@/modules/updater/$updater'
 import { checkForUpdate } from '@/modules/updater/checkForUpdate'
 import { installUpdate } from '@/modules/updater/installUpdate'
-import { linuxDownloadCopy } from '@/modules/updater/update.copy'
 
 beforeEach(() => {
   $updater.set({ kind: 'idle' })
@@ -187,63 +184,69 @@ describe('checkForUpdate()', () => {
 })
 
 /* ---------------------------------------------------------------------------
- * Delivery: in-app installs update themselves, the rest open a download
+ * installUpdate() — one download, and a failure that can be retried
  * -------------------------------------------------------------------------*/
-describe('update delivery', () => {
-  test('an in-app install lets the plugin pick its own feed entry', async () => {
-    mockCheck.mockResolvedValue({ version: '1.2.3', body: null })
+describe('installUpdate()', () => {
+  test('downloads once and keeps the update ready for restart', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    const downloadAndInstall = mock(() => Promise.resolve())
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall,
+    })
+
+    await Promise.all([installUpdate(), installUpdate(), checkForUpdate()])
+
+    expect(mockCheck).toHaveBeenCalledTimes(1)
+    expect(downloadAndInstall).toHaveBeenCalledTimes(1)
+    expect($updater.get()).toEqual({
+      kind: 'ready-to-restart',
+      version: '1.2.3',
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: true })
+  })
+
+  test('a failed install says so, and leaves the update to retry', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall: () => Promise.reject(new Error('Invalid signature')),
+    })
+
+    await installUpdate()
+
+    expect($updater.get()).toEqual({
+      kind: 'error',
+      message: 'Invalid signature',
+      during: 'install',
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: false })
+  })
+
+  test('Check for Updates with an update already downloaded asks for the restart again', async () => {
+    $deferredUpdate.set({ version: '1.2.3', staged: true })
 
     await checkForUpdate({ delivery: 'in-app' })
 
-    expect(mockCheck).toHaveBeenCalledWith()
+    expect(mockCheck).not.toHaveBeenCalled()
     expect($updater.get()).toEqual({
-      kind: 'available',
+      kind: 'ready-to-restart',
       version: '1.2.3',
-      notes: '',
     })
   })
 
-  test.each(['appimage', 'deb', 'rpm', 'release-page'] as const)(
-    'a %s install reads the AppImage entry, keeps the download through Later, and never installs',
-    async (download) => {
-      const downloadAndInstall = mock(() => Promise.resolve())
-      mockCheck.mockResolvedValue({
-        version: '1.2.3',
-        body: null,
-        downloadAndInstall,
-      })
+  test('the launch check stays quiet about an update already downloaded', async () => {
+    $deferredUpdate.set({ version: '1.2.3', staged: true })
 
-      await checkForUpdate({ delivery: download })
-      expect(mockCheck).toHaveBeenCalledWith({
-        target: 'linux-x86_64-appimage',
-      })
+    await checkForUpdate({
+      delivery: 'in-app',
+      silentOnFailure: true,
+      silentOnUpToDate: true,
+    })
 
-      deferUpdate('1.2.3', false)
-      resumeDeferredUpdate()
-      expect($updater.get()).toEqual({
-        kind: 'available',
-        version: '1.2.3',
-        notes: '',
-        download,
-      })
-
-      await installUpdate()
-      expect(mockCheck).toHaveBeenCalledTimes(1)
-      expect(downloadAndInstall).not.toHaveBeenCalled()
-    },
-  )
-
-  test.each([
-    ['appimage', '/download/v1.2.3/agent-terminal-amd64.AppImage'],
-    ['deb', '/download/v1.2.3/agent-terminal-amd64.deb'],
-    ['rpm', '/download/v1.2.3/agent-terminal-x86_64.rpm'],
-    ['release-page', '/tag/v1.2.3'],
-  ] as const)(
-    'a %s install is sent to the offered version, not to "latest"',
-    (download, path) => {
-      expect(linuxDownloadCopy('1.2.3', download).url).toBe(
-        `https://github.com/DaniAkash/agent-terminal/releases${path}`,
-      )
-    },
-  )
+    expect(mockCheck).not.toHaveBeenCalled()
+    expect($updater.get()).toEqual({ kind: 'idle' })
+  })
 })

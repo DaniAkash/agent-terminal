@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { relaunch } from '@tauri-apps/plugin-process'
 import { Download, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
@@ -10,6 +9,7 @@ import { $projects } from '@/modules/stores/$projects'
 import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $updater, deferUpdate } from '@/modules/updater/$updater'
 import { installUpdate } from '@/modules/updater/installUpdate'
+import { restartForUpdate } from '@/modules/updater/restartForUpdate'
 import {
   linuxDownloadCopy,
   updateAvailableCopy,
@@ -27,6 +27,8 @@ import { collectActiveWork } from '@/modules/work/active-work'
  */
 export function UpdateDialog() {
   const [openError, setOpenError] = useState<string | null>(null)
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState<string | null>(null)
   const state = useStore($updater)
   const projects = useStore($projects)
   const tabMeta = useStore($tabMeta)
@@ -38,13 +40,21 @@ export function UpdateDialog() {
     return null
   }
 
-  function onRestart() {
+  async function onRestart() {
+    if (restarting) return
+    setRestartError(null)
     if (collectActiveWork(projects, tabMeta).length > 0) {
       $updater.set({ kind: 'idle' })
       requestInterrupt({ kind: 'restart' })
       return
     }
-    void relaunch()
+    setRestarting(true)
+    try {
+      await restartForUpdate()
+    } catch (cause) {
+      setRestartError(cause instanceof Error ? cause.message : String(cause))
+      setRestarting(false)
+    }
   }
 
   if (state.kind === 'available') {
@@ -104,9 +114,14 @@ export function UpdateDialog() {
       title={copy.title}
       description={copy.description}
       cancelLabel={copy.cancel}
-      onCancel={() => deferUpdate(version, true)}
+      onCancel={() => {
+        setRestartError(null)
+        deferUpdate(version, true)
+      }}
       confirmLabel={copy.confirm}
-      onConfirm={onRestart}
+      onConfirm={() => void onRestart()}
+      pending={restarting}
+      error={restartError}
     />
   )
 }

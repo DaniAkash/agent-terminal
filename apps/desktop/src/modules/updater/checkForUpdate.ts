@@ -1,6 +1,11 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { check } from '@tauri-apps/plugin-updater'
-import { $updater, type UpdateDelivery } from '@/modules/updater/$updater'
+import {
+  $deferredUpdate,
+  $updater,
+  resumeDeferredUpdate,
+  type UpdateDelivery,
+} from '@/modules/updater/$updater'
 
 /**
  * The feed entry a download-only Linux install reads. Only its version is
@@ -34,6 +39,7 @@ export async function checkForUpdate(opts?: {
   silentOnFailure?: boolean
   silentOnUpToDate?: boolean
 }): Promise<void> {
+  if (updateInHand(opts?.silentOnUpToDate ?? false)) return
   const delivery = opts?.delivery ?? 'in-app'
   $updater.set({ kind: 'checking' })
   try {
@@ -67,4 +73,18 @@ export async function checkForUpdate(opts?: {
     }
     $updater.set({ kind: 'error', message })
   }
+}
+
+/**
+ * Whether a check now would only get in the way of an update already in
+ * hand. A downloaded update needs its restart, not a second download, so a
+ * check the user asked for shows the restart dialog again. A check during a
+ * download would replace the progress the status bar shows.
+ */
+function updateInHand(silent: boolean): boolean {
+  if ($deferredUpdate.get()?.staged) {
+    if (!silent) resumeDeferredUpdate()
+    return true
+  }
+  return $updater.get().kind === 'downloading'
 }

@@ -16,24 +16,26 @@ import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
  * the React render that triggered the call.
  */
 export async function installUpdate(): Promise<void> {
-  // An install that takes updates by download never reaches the plugin:
-  // it would try to install the AppImage's bytes as this package.
+  // Only an offered in-app update installs, and only once: a second click,
+  // or a check that lands mid-download, finds the state already moved on.
+  // An install that takes updates by download never reaches the plugin: it
+  // would try to install the AppImage's bytes as this package.
   const offered = $updater.get()
-  if (offered.kind === 'available' && offered.download) return
+  if (offered.kind !== 'available' || offered.download) return
+  $updater.set({ kind: 'downloading', progress: 0 })
+
   let update: Update | null
   try {
     update = await check()
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    $updater.set({ kind: 'error', message })
+    failInstall(offered.version, err)
     return
   }
   if (!update) {
+    $deferredUpdate.set(null)
     $updater.set({ kind: 'idle' })
     return
   }
-
-  $updater.set({ kind: 'downloading', progress: 0 })
 
   let downloaded = 0
   let total = 0
@@ -58,7 +60,13 @@ export async function installUpdate(): Promise<void> {
     $updater.set({ kind: 'ready-to-restart', version: update.version })
     $deferredUpdate.set({ version: update.version, staged: true })
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    $updater.set({ kind: 'error', message })
+    failInstall(offered.version, err)
   }
+}
+
+/** Report the failure, and keep the update in the status bar to retry. */
+function failInstall(version: string, err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err)
+  $deferredUpdate.set({ version, staged: false })
+  $updater.set({ kind: 'error', message, during: 'install' })
 }

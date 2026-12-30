@@ -22,7 +22,8 @@ export type UpdaterState =
   | { kind: 'downloading'; progress: number }
   /** Downloaded and staged. The restart is the user's to make. */
   | { kind: 'ready-to-restart'; version: string }
-  | { kind: 'error'; message: string }
+  /** `during: 'install'` marks a failed download or install, not a check. */
+  | { kind: 'error'; message: string; during?: 'install' }
   | { kind: 'up-to-date'; currentVersion: string }
 
 export const $updater = atom<UpdaterState>({ kind: 'idle' })

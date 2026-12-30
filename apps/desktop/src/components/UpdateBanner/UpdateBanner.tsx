@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils'
 import { $updater } from '@/modules/updater/$updater'
 
 /**
- * The result of a manual "Check for Updates…": up to date, or the check
- * failed. The launch check is silent for both, so this card only answers a
- * question the user asked. Downloads and put-off updates live in the
- * status bar's update pill instead.
+ * The result of a manual "Check for Updates…" (up to date, or the check
+ * failed) or of a download that failed. The launch check is silent for
+ * both, so this card only answers something the user started. Downloads
+ * and put-off updates live in the status bar's update pill instead.
  */
 export function UpdateBanner() {
   const state = useStore($updater)
@@ -27,7 +27,9 @@ export function UpdateBanner() {
         ) : (
           <>
             <div className="text-status-error-text font-medium">
-              Couldn't check for updates
+              {state.during === 'install'
+                ? "Couldn't install the update"
+                : "Couldn't check for updates"}
             </div>
             <div className="text-fg-2 mt-0.5 line-clamp-3">{state.message}</div>
           </>
