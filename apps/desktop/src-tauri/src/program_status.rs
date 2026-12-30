@@ -39,7 +39,7 @@ const MAX_ID: usize = 128;
 const MAX_ID_SEGMENT: usize = 32;
 const MAX_ID_DEPTH: usize = 8;
 const MAX_APP: usize = 32;
-const MAX_TITLE: usize = 192;
+pub(crate) const MAX_TITLE: usize = 192;
 const MAX_MSG: usize = 2048;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

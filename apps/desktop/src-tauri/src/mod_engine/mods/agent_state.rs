@@ -386,6 +386,22 @@ impl TabState {
     /// The agent's own words win wherever it reports them. The hook fields are
     /// the fallback, for the agents that do not speak the protocol.
     fn detail_for(&self, state: AgentState) -> Detail {
+        let mut detail = self.reported_detail(state);
+        if detail.title.is_none() {
+            detail.title = self.session_title();
+        }
+        detail
+    }
+
+    /// The session's name, from the window title the agent sets for it, for
+    /// an agent whose own report names nothing. Claude Code renames its
+    /// window after the conversation once it has one.
+    fn session_title(&self) -> Option<String> {
+        let id = self.identity()?;
+        session_title_from_window_title(&self.osc_title, &id, &agents::display_name(&id))
+    }
+
+    fn reported_detail(&self, state: AgentState) -> Detail {
         if let Some(record) = self.ps_winner(state) {
             let message = match state {
                 // A blocked record's own words are the only ones that can name
@@ -560,6 +576,32 @@ fn is_interrupt_key(data: &[u8]) -> bool {
 /// has already been resolved into `detail`, and hashing it again would make an
 /// unchanged turn look different every time the agent revises a field the
 /// winner is not reading.
+/// A session name read off a window title, or `None` when the title names
+/// nothing beyond the program itself.
+///
+/// One leading status glyph is taken off (Claude Code's ✳ when idle and a
+/// spinner frame while working). A title that is only the agent's id or
+/// display name, or that looks like a path, is the program naming itself or
+/// the shell naming the directory, not a session.
+fn session_title_from_window_title(title: &str, agent_id: &str, display_name: &str) -> Option<String> {
+    let title = title.trim();
+    let mut chars = title.chars();
+    let name = match chars.next() {
+        Some(c) if is_status_glyph(c) => chars.as_str().trim_start(),
+        _ => title,
+    };
+    let names_itself = name.eq_ignore_ascii_case(agent_id) || name.eq_ignore_ascii_case(display_name);
+    let is_path = name.starts_with('/') || name.starts_with('~') || (name.contains('/') && !name.contains(' '));
+    if name.is_empty() || names_itself || is_path {
+        return None;
+    }
+    Some(name.chars().take(crate::program_status::MAX_TITLE).collect())
+}
+
+fn is_status_glyph(c: char) -> bool {
+    matches!(c, '✳' | '✻' | '✶' | '✽' | '✢' | '·' | '◐' | '◑' | '◒' | '◓') || ('\u{2800}'..='\u{28FF}').contains(&c)
+}
+
 fn detail_fingerprint(detail: &Detail, records: &HashMap<String, PsRecord>) -> u64 {
     let mut hasher = DefaultHasher::new();
     detail.message.hash(&mut hasher);
@@ -2157,6 +2199,32 @@ this line is not json at all
         let h = CtxHarness::new();
         m.on_agent_cleared("kilo", &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"], "must self-heal to idle");
+    }
+
+    #[test]
+    fn a_window_title_names_the_session_once_the_agent_renames_it() {
+        let name = |t: &str| session_title_from_window_title(t, "claude-code", "Claude Code");
+        assert_eq!(name("◐ Ok reply").as_deref(), Some("Ok reply"));
+        assert_eq!(name("✳ Fix the checkout skeleton").as_deref(), Some("Fix the checkout skeleton"));
+        assert_eq!(name("\u{2819} Reading files").as_deref(), Some("Reading files"));
+        assert_eq!(name("✳ Claude Code"), None, "the program naming itself");
+        assert_eq!(name("claude-code"), None);
+        assert_eq!(name("~/code/acme-web"), None, "the shell naming the directory");
+        assert_eq!(name("/srv/acme"), None);
+        assert_eq!(name(""), None);
+        assert_eq!(name("✳"), None);
+    }
+
+    #[test]
+    fn the_window_title_becomes_the_reported_title_when_the_agent_names_none() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
+        drain_payloads(&mut rx);
+        m.on_output(b"\x1b]0;\xe2\x97\x90 Ok reply\x07\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        let data = drain_payloads(&mut rx).pop().expect("one transition");
+        assert_eq!(data["title"], "Ok reply");
     }
 
     /// A codex process Claude ran exits. The tab is Claude's, so nothing

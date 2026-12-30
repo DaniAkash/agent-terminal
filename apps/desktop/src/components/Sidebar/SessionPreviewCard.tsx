@@ -67,6 +67,11 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
           <p className="text-popover-foreground text-mono-label truncate font-mono font-medium">
             {node.label}
           </p>
+          {agent !== null && node.report?.title && (
+            <p className="text-popover-foreground text-caption truncate">
+              {node.report.title}
+            </p>
+          )}
           {cwd !== undefined && (
             <p className="text-fg-3 text-mono-caption truncate font-mono">
               {cwd}
