@@ -86,7 +86,7 @@ let schema = $derived(
               downloadUrl: `${SITE_URL}/downloads`,
               softwareHelp: `${SITE_URL}/docs`,
               image,
-              screenshot: `${SITE_URL}/screenshots/desktop-dark.webp`,
+              screenshot: `${SITE_URL}/screenshots/hero-dark.webp`,
               sameAs: 'https://github.com/DaniAkash/agent-terminal',
               license:
                 'https://github.com/DaniAkash/agent-terminal/blob/main/LICENSE',
