@@ -5,7 +5,7 @@
 # GitHub Release for that tag, and attaches both .dmgs.
 #
 # The release stays in DRAFT state. Review it in the GitHub UI and click
-# Publish when ready — never auto-published. Publishing a stable release
+# Publish when ready; it is never auto-published. Publishing a stable release
 # runs this workflow again (`release: published`), and only then does the
 # `publish-manifest` job point installed apps at it, so the update feed
 # never names assets that are still in a draft.

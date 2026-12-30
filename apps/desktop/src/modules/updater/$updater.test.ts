@@ -184,7 +184,7 @@ describe('checkForUpdate()', () => {
 })
 
 /* ---------------------------------------------------------------------------
- * installUpdate() — one download, and a failure that can be retried
+ * installUpdate(): one download, and a failure that can be retried
  * -------------------------------------------------------------------------*/
 describe('installUpdate()', () => {
   test('downloads once and keeps the update ready for restart', async () => {
