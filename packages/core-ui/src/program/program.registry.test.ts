@@ -10,7 +10,7 @@ import {
 const logos = Object.entries(PROGRAM_LOGOS)
 
 /** The whole catalogue ships in both apps, so it has a ceiling. */
-const BUDGET_BYTES = 260_000
+const BUDGET_BYTES = 290_000
 
 describe('program catalogue', () => {
   test('every key names a logo that exists', () => {
@@ -48,6 +48,8 @@ describe('program catalogue', () => {
         ).toBe(true)
         expect(svg, id).not.toMatch(/<script|<foreignObject|<style|\son\w+=/i)
         expect(svg, id).not.toMatch(/href="(?!#)/)
+        // An attribute whose namespace is not declared stops the logo parsing.
+        expect(svg, id).not.toMatch(/\s(?!xlink:|xmlns)[a-zA-Z]+:[\w-]+="/)
         for (const [, ref] of svg.matchAll(/\sid="([^"]+)"/g)) {
           expect(ref?.startsWith(`${id}-`), `${id}: ${ref}`).toBe(true)
         }

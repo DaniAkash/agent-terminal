@@ -44,7 +44,11 @@ export function sanitise(id: string, raw: string): string {
     .replace(/<\?xml[\s\S]*?\?>/g, '')
     .replace(/<!DOCTYPE[\s\S]*?>/g, '')
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(title|desc|metadata)\b[\s\S]*?<\/\1>/g, '')
+    .replace(/<(title|desc|description|metadata)\b[\s\S]*?<\/\1>/g, '')
+    // Editor attributes (sketch:type and the like) lose their namespace
+    // declaration when the root is rewritten, which makes the whole logo
+    // fail to parse. Only xlink is kept, and it is declared below.
+    .replace(/\s(?!xlink:|xmlns)[a-zA-Z]+:[\w-]+="[^"]*"/g, '')
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
     .replace(/\son\w+="[^"]*"/gi, '')
@@ -77,15 +81,76 @@ export function sanitise(id: string, raw: string): string {
   return minify(svg.replace(root, rootOut))
 }
 
+const NUMBER = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi
+
+/**
+ * A number rounded to the decimals its logo's size needs, with no leading
+ * or trailing zeros. A 24 unit glyph keeps two decimals; a 600 unit logo
+ * keeps whole numbers, the same error relative to the drawing.
+ */
+function shortNumber(token: string, decimals: number): string {
+  const rounded = Number(Number(token).toFixed(decimals))
+  const text = String(Object.is(rounded, -0) ? 0 : rounded)
+  return text.replace(/^(-?)0\./, '$1.')
+}
+
+/**
+ * Path data with every number rounded to two decimals. Numbers are
+ * re-joined so none can run into its neighbour: `1` then `.5` needs a
+ * space, `1.5` then `.5` does not. A path with an arc command is left as
+ * it is, because arc flags may be packed without separators.
+ */
+function shortPath(d: string, decimals: number): string {
+  if (/[aA]/.test(d)) return d.trim()
+  let out = ''
+  let last = ''
+  for (const [token] of d.matchAll(
+    /[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi,
+  )) {
+    const t = /^[a-zA-Z]$/.test(token) ? token : shortNumber(token, decimals)
+    const isNumber = !/^[a-zA-Z]$/.test(t)
+    const glued =
+      !isNumber ||
+      /[a-zA-Z]$/.test(last) ||
+      last === '' ||
+      t.startsWith('-') ||
+      (t.startsWith('.') && last.includes('.') && !/[eE]/.test(last))
+    out += glued ? t : ` ${t}`
+    last = isNumber ? t : t
+  }
+  return out
+}
+
+function shortPoints(points: string, decimals: number): string {
+  return (points.match(NUMBER) ?? [])
+    .map((n) => shortNumber(n, decimals))
+    .join(' ')
+}
+
+function decimalsFor(svg: string): number {
+  const box =
+    svg
+      .match(/viewBox="([^"]+)"/)?.[1]
+      ?.split(/[\s,]+/)
+      .map(Number) ?? []
+  const size = Math.max(box[2] ?? 0, box[3] ?? 0)
+  if (size >= 500) return 0
+  return size >= 50 ? 1 : 2
+}
+
 function minify(svg: string): string {
+  const decimals = decimalsFor(svg)
   return svg
     .replace(/>\s+</g, '><')
     .replace(/\s+/g, ' ')
-    .replace(/(\d+\.\d)\d+/g, '$1')
-    .replace(/(?<![\d.])0\.(\d)/g, '.$1')
-    .replace(/(\d)\.0(?!\d)/g, '$1')
-    .replace(/\s*,\s*/g, ',')
-    .replace(/(?<=[\d.])\s+(?=-)/g, '')
+    .replace(
+      /\sd="([^"]*)"/g,
+      (_, d: string) => ` d="${shortPath(d, decimals)}"`,
+    )
+    .replace(
+      /\spoints="([^"]*)"/g,
+      (_, p: string) => ` points="${shortPoints(p, decimals)}"`,
+    )
     .replace(/\s\/>/g, '/>')
     .trim()
 }

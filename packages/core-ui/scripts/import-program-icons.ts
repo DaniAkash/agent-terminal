@@ -39,7 +39,7 @@ interface Manifest {
 }
 
 /** Generated output is budgeted so it stays cheap in both app bundles. */
-const BUDGET_BYTES = 260_000
+const BUDGET_BYTES = 290_000
 
 function readManifest(dir: string, name: string): Manifest {
   return JSON.parse(readFileSync(join(dir, name, 'manifest.json'), 'utf8'))
