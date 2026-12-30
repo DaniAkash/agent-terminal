@@ -5,6 +5,7 @@ import {
   REPO_URL,
   renderMarkdown,
 } from '#lib/markdown/markdown.ts'
+import { addRetinaImageSizes, readStaticFile } from '#lib/server/image-size.ts'
 
 export type Doc = DocLink & {
   html: string
@@ -36,7 +37,7 @@ export function getDocs(): Doc[] {
       slug,
       title: rendered.title ?? titleFromSlug(slug),
       description: rendered.description,
-      html: rendered.html,
+      html: addRetinaImageSizes(rendered.html, readStaticFile),
       headings: rendered.headings,
       text: rendered.text,
       editUrl: `${REPO_URL}/edit/main/${DOCS_PATH}/${file}`,

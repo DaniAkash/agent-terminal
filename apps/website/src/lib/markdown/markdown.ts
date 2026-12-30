@@ -98,6 +98,30 @@ function normalisePath(path: string): string | null {
  * docs become `/docs/<slug>`, files under the website's `static/` folder are
  * served by the site, and any other repository file points at GitHub.
  */
+// GitHub's convention for theme-specific images, so a doc reads the same on
+// github.com and on the site.
+const THEME_FRAGMENTS = {
+  '#gh-dark-mode-only': 'dark',
+  '#gh-light-mode-only': 'light',
+} as const
+
+const THEME_IMAGE_CLASS = {
+  dark: 'hidden dark:block',
+  light: 'dark:hidden',
+} as const
+
+export function splitThemeFragment(href: string): {
+  src: string
+  theme?: 'dark' | 'light'
+} {
+  for (const [fragment, theme] of Object.entries(THEME_FRAGMENTS)) {
+    if (href.endsWith(fragment)) {
+      return { src: href.slice(0, -fragment.length), theme }
+    }
+  }
+  return { src: href }
+}
+
 export function rewriteDocHref(href: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) return href
   if (href.startsWith('#') || href === '') return href
@@ -193,9 +217,12 @@ export function renderMarkdown(
         return `<a href="${escapeHtml(target)}"${titleAttr}${rel}>${inner}</a>`
       },
       image({ href, title, text }) {
-        const src = isDoc ? rewriteDocHref(href) : href
+        const { src, theme } = splitThemeFragment(
+          isDoc ? rewriteDocHref(href) : href,
+        )
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
-        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(text)}"${titleAttr} loading="lazy">`
+        const themeAttr = theme ? ` class="${THEME_IMAGE_CLASS[theme]}"` : ''
+        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(text)}"${titleAttr}${themeAttr} loading="lazy" decoding="async">`
       },
       code({ text, lang }) {
         const language = (lang ?? '').split(/\s/)[0]
