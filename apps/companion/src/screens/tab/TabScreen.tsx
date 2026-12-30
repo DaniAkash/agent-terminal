@@ -129,6 +129,7 @@ export function TabScreen({ projectId, tabId }: TabScreenProps) {
           label={active.label}
           projectName={active.projectName}
           visual={active.visual}
+          program={active.program}
           connected={connected}
           insetTop={insets.top}
           onPress={openSwitcher}

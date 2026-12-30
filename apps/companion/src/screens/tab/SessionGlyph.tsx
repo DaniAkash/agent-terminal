@@ -3,12 +3,14 @@ import {
   LAYOUT,
   MOTION,
   markInk,
+  type ProgramArt,
   type TabVisual,
 } from '@agent-terminal/core-ui'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import Animated, { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
+import { ProgramTile } from '@/components/ProgramTile'
 import { Icon } from '@/components/ui/Icon'
 import { usePalette, useScheme } from '@/modules/theme/theme.hooks'
 import { dotClass } from './tab-status.helpers'
@@ -29,10 +31,13 @@ import { dotClass } from './tab-status.helpers'
  */
 export function SessionGlyph({
   visual,
+  program = null,
   size = 14,
   connected = true,
 }: {
   visual: TabVisual
+  /** A program drawn in place of the shell's dot, as the desktop does. */
+  program?: ProgramArt | null | undefined
   size?: number
   /**
    * False while the socket is down, which outranks whatever the agent
@@ -45,13 +50,44 @@ export function SessionGlyph({
   if (!connected) {
     return <View className="bg-status-error h-1.5 w-1.5 rounded-full" />
   }
-  if (visual.kind === 'shell') return <ShellDot visual={visual} />
+  if (visual.kind === 'shell') {
+    return <ShellGlyph visual={visual} program={program} size={size} />
+  }
   // An agent this build has no artwork for: a newer desktop naming an
-  // agent this one has never heard of. The desktop draws the same mark
-  // for the same case, so the two still agree about what they do not
-  // know.
-  if (!visual.art) return <UnknownAgentMark size={size} />
+  // agent this one has never heard of, or a program reporting its own
+  // status. The desktop draws the same thing for the same case.
+  if (!visual.art) return <ArtlessAgent visual={visual} size={size} />
   return <AgentMark visual={visual} art={visual.art} size={size} />
+}
+
+/** A shell tab: the program it is running, or its dot. */
+function ShellGlyph({
+  visual,
+  program,
+  size,
+}: {
+  visual: TabVisual
+  program: ProgramArt | null
+  size: number
+}) {
+  if (program) return <ProgramTile art={program} size={size} />
+  return <ShellDot visual={visual} />
+}
+
+/** A reporting program's own icon, or the stand-in for an unknown agent. */
+function ArtlessAgent({
+  visual,
+  size,
+}: {
+  visual: Extract<TabVisual, { kind: 'agent' }>
+  size: number
+}) {
+  if (visual.program) {
+    return (
+      <ReportingProgram visual={visual} program={visual.program} size={size} />
+    )
+  }
+  return <UnknownAgentMark size={size} />
 }
 
 /** The brand mark, with whatever badge the turn state calls for. */
@@ -116,6 +152,35 @@ function StateBadge({
   if (state === 'awaiting') return <AwaitingBadge size={size} />
   if (state === 'error') return <ErrorBadge size={size} />
   return null
+}
+
+/**
+ * A program that reports its own status without being a known agent: its
+ * own icon, with the badge its state calls for, as on the desktop.
+ */
+function ReportingProgram({
+  visual,
+  program,
+  size,
+}: {
+  visual: Extract<TabVisual, { kind: 'agent' }>
+  program: ProgramArt
+  size: number
+}) {
+  const palette = usePalette()
+  const badge = Math.max(LAYOUT.cornerBadgeMin, Math.round(size * 0.46))
+  return (
+    <View
+      style={{ width: size, height: size }}
+      className="items-center justify-center"
+    >
+      {visual.pulses && <PulseRing color={palette.fg2} />}
+      <View style={{ opacity: visual.dimmed ? 0.45 : 1 }}>
+        <ProgramTile art={program} size={markSizeFor(visual.state, size)} />
+      </View>
+      <StateBadge state={visual.state} size={badge} />
+    </View>
+  )
 }
 
 /** Stand-in for an agent whose brand this build does not carry. */

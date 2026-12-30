@@ -1,4 +1,4 @@
-import type { TabVisual } from '@agent-terminal/core-ui'
+import type { ProgramArt, TabVisual } from '@agent-terminal/core-ui'
 import { Pressable, Text, View } from 'react-native'
 import { Icon } from '@/components/ui/Icon'
 import { agentName } from '@/screens/switcher/switcher.helpers'
@@ -9,6 +9,8 @@ interface ActiveTabBarProps {
   label: string
   projectName: string
   visual: TabVisual
+  /** The program drawn in place of the shell's dot, if any. */
+  program: ProgramArt | null
   /** False while the socket is down, which outranks whatever the agent was
    *  last seen doing: a lit green dot over a dead connection is a lie. */
   connected: boolean
@@ -31,6 +33,7 @@ export function ActiveTabBar({
   label,
   projectName,
   visual,
+  program,
   connected,
   insetTop,
   onPress,
@@ -56,7 +59,12 @@ export function ActiveTabBar({
     >
       <View className="h-7 flex-row items-center gap-2 px-4">
         <View className="h-4 w-4 items-center justify-center">
-          <SessionGlyph visual={visual} size={14} connected={connected} />
+          <SessionGlyph
+            visual={visual}
+            program={program}
+            size={14}
+            connected={connected}
+          />
         </View>
         <Text
           numberOfLines={1}
