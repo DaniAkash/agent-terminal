@@ -4,6 +4,7 @@ import {
   mostConstrained,
   quotaRings,
   resetLabel,
+  usageLine,
 } from './helpers'
 import type { ProviderUsage, UsageSnapshot } from './types'
 
@@ -114,5 +115,35 @@ describe('Usage limits summaries', () => {
     expect(capturedLabel(null, 1000)).toBe('Not refreshed yet')
     expect(capturedLabel(950, 1000)).toBe('Captured just now')
     expect(capturedLabel(100, 1000)).toBe('Captured 15m ago')
+  })
+})
+
+describe('usageLine', () => {
+  test("reads the tightest window of the row's own agent", () => {
+    const snap = snapshot([provider('claude-code', 62), provider('codex', 10)])
+    expect(usageLine(snap, 'claude-code', 500)).toEqual({
+      percentLeft: 38,
+      label: 'claude-code usage · 38% left',
+    })
+  })
+
+  test('falls back to the provider status when there is no current window', () => {
+    const snap = snapshot([
+      { ...provider('codex', 0), status: 'not_configured' },
+    ])
+    expect(usageLine(snap, 'codex', 500)).toEqual({
+      label: 'codex usage · Needs sign-in',
+    })
+  })
+
+  test('is hidden when usage limits are off or the provider is not turned on', () => {
+    const snap = snapshot([provider('claude-code', 50)])
+    expect(
+      usageLine(
+        { ...snap, preferences: { ...snap.preferences, enabled: false } },
+        'claude-code',
+      ),
+    ).toBeNull()
+    expect(usageLine(snap, 'codex')).toBeNull()
   })
 })
