@@ -130,10 +130,16 @@ jobs:
         uses: snapcore/action-build@v1.3.0
         with:
           path: packaging/snap
+      # The versioned file keeps snapcraft's name; the version-less copy is
+      # what the README, the website and the in-app download link point at.
       - name: Collect Snap
         env:
           SNAP_FILE: ${{ steps.snap.outputs.snap }}
-        run: cp "$SNAP_FILE" linux-assets/
+        run: |
+          set -euo pipefail
+          test -s "$SNAP_FILE"
+          cp "$SNAP_FILE" linux-assets/
+          cp "$SNAP_FILE" linux-assets/agent-terminal-amd64.snap
       - uses: actions/upload-artifact@v4.6.2
         with:
           name: bundles-linux-x86_64

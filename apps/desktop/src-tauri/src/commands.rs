@@ -32,8 +32,9 @@ pub async fn quit_app(app: AppHandle) {
 ///
 /// Linux ships only as files attached to the GitHub release. The one Linux
 /// install the updater can replace in place is an AppImage in a folder the
-/// user can write to; every other Linux install is pointed at the file it
-/// came from, or at the release page when there is no single file to name.
+/// user can write to; every other Linux install, the snap included, is pointed
+/// at the file it came from, or at the release page when there is no single
+/// file to name.
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum UpdateDelivery {
@@ -45,6 +46,8 @@ pub enum UpdateDelivery {
     Deb,
     #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
     Rpm,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Snap,
     #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
     ReleasePage,
 }
@@ -66,17 +69,18 @@ pub async fn update_delivery(app: AppHandle) -> Option<UpdateDelivery> {
             Some(BundleType::AppImage) => {
                 // A snap carries the AppImage unpacked, and an extracted
                 // AppImage runs without its launcher. Neither has an
-                // APPIMAGE file mounted under APPDIR to replace, so both
-                // get the release page.
+                // APPIMAGE file mounted under APPDIR to replace: the snap
+                // is pointed at its own file, anything else at the release
+                // page.
                 let env = app.env();
                 let launched = std::env::current_exe().ok().zip(
                     env.appimage.as_deref().zip(env.appdir.as_deref()),
                 );
                 let Some((exe, (image, mount))) = launched else {
-                    return Some(UpdateDelivery::ReleasePage);
+                    return Some(unpacked_appimage_delivery());
                 };
                 if !exe.starts_with(Path::new(mount)) {
-                    return Some(UpdateDelivery::ReleasePage);
+                    return Some(unpacked_appimage_delivery());
                 }
                 Some(if writable_appimage(Path::new(image)) {
                     UpdateDelivery::InApp
@@ -96,6 +100,20 @@ pub async fn update_delivery(app: AppHandle) -> Option<UpdateDelivery> {
     #[cfg(any(feature = "dev-instance", not(any(target_os = "linux", target_os = "macos"))))]
     {
         None
+    }
+}
+
+/// Where an AppImage running without its mount gets the update.
+///
+/// snapd sets `SNAP_NAME` for every process of a snap, so it identifies this
+/// app's own snap. A process merely started from another snap's terminal
+/// carries that snap's name instead, and still gets the release page.
+#[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+fn unpacked_appimage_delivery() -> UpdateDelivery {
+    if std::env::var_os("SNAP_NAME").is_some_and(|name| name == "agent-terminal") {
+        UpdateDelivery::Snap
+    } else {
+        UpdateDelivery::ReleasePage
     }
 }
 

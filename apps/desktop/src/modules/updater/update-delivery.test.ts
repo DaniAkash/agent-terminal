@@ -49,7 +49,7 @@ describe('update delivery', () => {
     })
   })
 
-  test.each(['appimage', 'deb', 'rpm', 'release-page'] as const)(
+  test.each(['appimage', 'deb', 'rpm', 'snap', 'release-page'] as const)(
     'a %s install reads the AppImage entry, keeps the download through Later, and never installs',
     async (download) => {
       const downloadAndInstall = mock(() => Promise.resolve())
@@ -83,6 +83,7 @@ describe('update delivery', () => {
     ['appimage', '/download/v1.2.3/agent-terminal-amd64.AppImage'],
     ['deb', '/download/v1.2.3/agent-terminal-amd64.deb'],
     ['rpm', '/download/v1.2.3/agent-terminal-x86_64.rpm'],
+    ['snap', '/download/v1.2.3/agent-terminal-amd64.snap'],
     ['release-page', '/tag/v1.2.3'],
   ] as const)(
     'a %s install is sent to the offered version, not to "latest"',

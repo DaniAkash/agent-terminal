@@ -6,7 +6,7 @@ import { atom, computed } from 'nanostores'
  * when there is no single file to name. Mirrors `UpdateDelivery` in
  * `commands.rs`.
  */
-export type LinuxDownload = 'appimage' | 'deb' | 'rpm' | 'release-page'
+export type LinuxDownload = 'appimage' | 'deb' | 'rpm' | 'snap' | 'release-page'
 export type UpdateDelivery = 'in-app' | LinuxDownload
 
 export type UpdaterState =

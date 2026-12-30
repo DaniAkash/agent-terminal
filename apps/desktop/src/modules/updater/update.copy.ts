@@ -56,6 +56,12 @@ const DOWNLOADS = {
     description:
       'Download the new .rpm and install it the way you installed this one.',
   },
+  snap: {
+    file: 'agent-terminal-amd64.snap',
+    confirm: 'Download .snap',
+    description:
+      'Download the new .snap and install it with snap install, the way you installed this one.',
+  },
 } satisfies Record<Exclude<LinuxDownload, 'release-page'>, object>
 
 /** What to open, and say, for an install that takes the update by download. */

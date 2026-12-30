@@ -487,7 +487,7 @@ Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the 
    - 2× `Agent.Terminal_<version>_{aarch64,x64}.dmg` (versioned)
    - 2× `agent-terminal-{aarch64,x64}.dmg` (stable filenames for the README's `/releases/latest/download/` badges)
    - 2× `Agent.Terminal_{aarch64,x64}.app.tar.gz` + `.sig` (updater payloads)
-   - `agent-terminal_<version>_amd64.AppImage` + `.sig` (the Linux updater payload), and `agent-terminal-amd64.AppImage`, `agent-terminal-amd64.deb`, `agent-terminal-x86_64.rpm` (stable filenames), plus versioned `.deb` and `.rpm` and a `.snap`
+   - `agent-terminal_<version>_amd64.AppImage` + `.sig` (the Linux updater payload), and `agent-terminal-amd64.AppImage`, `agent-terminal-amd64.deb`, `agent-terminal-x86_64.rpm`, `agent-terminal-amd64.snap` (stable filenames), plus versioned `.deb`, `.rpm` and `.snap`
    - 1× `latest.json` (the manifest the feed is updated from once you publish)
 
 4. **Write the release notes** following the v0.1.x style: headline emoji, "Still pre-release" banner, **What's new** with feature blurbs, **Install** with both badge links, **Still on the heads-up list**, optional **Thanks**, **Feedback**.
