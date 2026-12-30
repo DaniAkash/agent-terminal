@@ -5,7 +5,10 @@
 # GitHub Release for that tag, and attaches both .dmgs.
 #
 # The release stays in DRAFT state. Review it in the GitHub UI and click
-# Publish when ready — never auto-published.
+# Publish when ready — never auto-published. Publishing a stable release
+# runs this workflow again (`release: published`), and only then does the
+# `publish-manifest` job point installed apps at it, so the update feed
+# never names assets that are still in a draft.
 #
 # How to cut a release:
 #   1. Bump version in apps/desktop/package.json + apps/desktop/src-tauri/tauri.conf.json + apps/desktop/src-tauri/Cargo.toml
@@ -38,15 +41,21 @@ on:
       # etc. Loose patterns like `v*` would also match `vnext`, `vendor-fix`,
       # or typo'd tags and silently kick off a notarized build.
       - 'v[0-9]*'
+  # Publishing the draft advances the update feed (`publish-manifest`).
+  # Every other job is gated to the tag push.
+  release:
+    types: [published]
 
-# Read-only by default. The one job that writes (`release`) raises its own
-# scope, so a build or changelog job compromised through a dependency cannot
-# push a commit or publish a release.
+# Read-only by default. The two jobs that write raise their own scope:
+# `release` creates the draft, and `publish-manifest` advances the update
+# feed once the release is public. A build or changelog job compromised
+# through a dependency cannot push a commit or publish a release.
 permissions:
   contents: read
 
 jobs:
   linux:
+    if: github.event_name == 'push'
     name: Build Linux release assets
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -121,6 +130,7 @@ jobs:
   # outputs. Doing it in each matrix entry would duplicate the work and
   # risk cliff drift between them.
   changelog:
+    if: github.event_name == 'push'
     name: Compute changelog
     runs-on: ubuntu-latest
     outputs:
@@ -176,6 +186,7 @@ jobs:
   # the other; the `release` job's `needs:` will simply not be
   # satisfied and no draft is created — re-run the failing entry.
   build:
+    if: github.event_name == 'push'
     name: Build ${{ matrix.target }}
     needs: [changelog]
     runs-on: macos-latest
@@ -350,9 +361,9 @@ jobs:
     name: Create draft release
     needs: [changelog, build, linux]
     runs-on: ubuntu-latest
-    # Writes twice: softprops/action-gh-release creates the draft release, and
-    # peaceiris/actions-gh-pages pushes latest.json to the release-manifest
-    # branch. No other job in this workflow writes to the repository.
+    # Writes once: softprops/action-gh-release creates the draft release.
+    # The latest.json it attaches is what `publish-manifest` copies to the
+    # release-manifest branch after the release is published.
     permissions:
       contents: write
     steps:
@@ -426,8 +437,9 @@ jobs:
           body: ${{ needs.changelog.outputs.content }}
           # Attach .dmg (installs), .app.tar.gz (updater payload),
           # .app.tar.gz.sig (minisign signature), and latest.json (the
-          # manifest — duplicated here as an audit copy of what was
-          # published to the release-manifest branch).
+          # manifest `publish-manifest` copies to the release-manifest
+          # branch once the release is public; it stays here as an audit
+          # copy of what was published).
           #
           # `artifacts/**/*` because upload-artifact@v4 preserves the
           # per-arch `dmg/` and `macos/` subdirectories (longest common
@@ -443,8 +455,73 @@ jobs:
             artifacts/**/*.snap
           fail_on_unmatched_files: true
 
-      - name: Publish manifest to release-manifest branch
-        if: ${{ !contains(github.ref_name, '-') }}
+  # Job 4: advance the update feed, once a stable desktop release is public.
+  # Runs on `release: published`, so the feed never names draft assets that
+  # 404 for installed apps. Companion releases (`companion-v*`) and
+  # prereleases are skipped by the job condition; anything else that does
+  # not check out fails the job instead of passing quietly, because a green
+  # run that did not advance the feed leaves every installed app, macOS
+  # included, on the old version with nobody noticing.
+  publish-manifest:
+    name: Publish updater manifest
+    if: >-
+      github.event_name == 'release'
+      && startsWith(github.event.release.tag_name, 'v')
+      && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: updater-manifest
+      cancel-in-progress: false
+    steps:
+      - name: Verify the release and its public assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_DRAFT: ${{ github.event.release.draft }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || fail "$RELEASE_TAG is not a stable vX.Y.Z tag, so it cannot go to the update feed. Mark it as a prerelease, or retag it."
+          [[ "$RELEASE_DRAFT" == "false" ]] || fail "$RELEASE_TAG is still a draft."
+          [[ "$RELEASE_PRERELEASE" == "false" ]] || fail "$RELEASE_TAG is a prerelease."
+          version="${RELEASE_TAG#v}"
+
+          # The feed only moves forward. Read it through the API rather than
+          # raw.githubusercontent.com, whose ~5 minute cache could hide the
+          # version that is live right now.
+          live=$(gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=release-manifest" --jq .content | base64 --decode | jq -r .version) \
+            || fail "Could not read latest.json from the release-manifest branch."
+          [[ -n "$live" && "$live" != "null" ]] || fail "latest.json on release-manifest has no version."
+          if [[ "$live" == "$version" ]] \
+            || [[ "$(printf '%s\n%s\n' "$live" "$version" | sort -V | tail -n 1)" != "$version" ]]; then
+            fail "The feed already serves $live; $version is not newer, so the feed was left alone."
+          fi
+
+          mkdir -p manifest
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir manifest \
+            || fail "$RELEASE_TAG has no latest.json asset."
+          jq -e --arg version "$version" \
+            --arg prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/" '
+              .version == $version and
+              (.platforms as $platforms |
+                ["darwin-aarch64", "darwin-x86_64"] |
+                all($platforms[.] | (.url | startswith($prefix)) and (.signature | length > 0)))
+            ' manifest/latest.json > /dev/null \
+            || fail "latest.json on $RELEASE_TAG is missing a platform, a signature, or points outside this release."
+          jq -r '.platforms[].url' manifest/latest.json | while IFS= read -r url; do
+            curl --fail --silent --show-error --location --head --max-time 30 \
+              --retry 3 --retry-all-errors "$url" > /dev/null \
+              || fail "$url is not downloadable."
+          done
+          echo "Publishing $version over $live:"
+          cat manifest/latest.json
+
+      - name: Advance the updater feed
         # Sidesteps GitHub's /releases/latest/download/ redirect (which
         # excludes pre-releases). The manifest is served at:
         #
@@ -461,4 +538,4 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: release-manifest
           publish_dir: ./manifest
-          commit_message: "release: ${{ github.ref_name }} manifest"
+          commit_message: "release: ${{ github.event.release.tag_name }} manifest"
