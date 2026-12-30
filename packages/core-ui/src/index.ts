@@ -27,6 +27,29 @@ export {
   type TabVisualInput,
   type WireTabState,
 } from './agent/agent.types'
+export { DARK_TILE } from './program/program.contrast'
+export {
+  alsoRunning,
+  normaliseProgramKey,
+  programArt,
+  resolveTabIcons,
+  type TabIconsInput,
+  takeWithOverflow,
+} from './program/program.helpers'
+export type { ProgramLogoId } from './program/program.icons.gen'
+export {
+  CARD_PROGRAMS,
+  PROGRAM_ALIASES,
+  PROGRAM_GLYPHS,
+  PROGRAM_LOGOS,
+  ROW_PROGRAMS,
+} from './program/program.registry'
+export type {
+  ProgramArt,
+  ProgramGlyph,
+  ProgramLogo,
+  TabIcons,
+} from './program/program.types'
 export {
   abbreviatePath,
   cwdBasename,

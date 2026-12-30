@@ -95,6 +95,16 @@
       }
     },
     {
+      "includes": ["packages/core-ui/src/program/program.icons.gen.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/desktop/src/components/ui/**"],
       "linter": {
         "rules": {
