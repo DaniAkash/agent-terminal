@@ -200,6 +200,166 @@ pub fn select_tab_agent(
         .map(|(n, agent)| TabAgent { agent, pid: n.pid, cmd: n.argv.clone() })
 }
 
+/// The longest program key, matching the OSC 7501 `app` limit.
+const MAX_KEY_LEN: usize = 32;
+
+/// How many programs a tab reports. The row shows at most four and the
+/// hover card five, so this only stops a runaway tree from growing the event.
+const MAX_PROGRAMS: usize = 8;
+
+/// Interpreters whose script, not the interpreter, names the program.
+const INTERPRETERS: &[&str] = &["python3", "python", "node", "bun", "deno", "ruby", "perl"];
+
+/// Extensions that make an interpreter argument a script rather than a
+/// subcommand (`bun test` is bun, `bun seed.ts` is seed).
+const SCRIPT_EXTENSIONS: &[&str] = &[".js", ".mjs", ".cjs", ".ts", ".mts", ".py", ".rb", ".pl"];
+
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ksh"];
+
+/// The name a process is known by, for its icon: lowercase, at most 32
+/// characters of `[a-z0-9_.+-]`, never a path or an argument.
+///
+/// The executable's basename, with a login shell's `-` and an interpreter's
+/// version (`python3.12`) taken off. For an interpreter the script names the
+/// program: a package under `node_modules/` gives the package, a
+/// `<pkg>/dist/` path gives `<pkg>`, anything else the script's stem.
+///
+/// Mirrored in `packages/core-ui/src/program/program.helpers.ts`; both read
+/// the same fixture file in their tests.
+pub fn program_key(name: &str, argv: &str) -> Option<String> {
+    let mut tokens = argv.split_whitespace();
+    let exe = tokens.next().unwrap_or(name);
+    let base = exe.rsplit('/').next().unwrap_or(exe).trim_start_matches('-').to_lowercase();
+    let base = strip_interpreter_version(&base);
+    let key = if INTERPRETERS.contains(&base.as_str()) {
+        script_key(tokens).unwrap_or(base)
+    } else {
+        base
+    };
+    valid_key(&key).then_some(key)
+}
+
+fn strip_interpreter_version(base: &str) -> String {
+    for stem in INTERPRETERS {
+        if let Some(rest) = base.strip_prefix(stem) {
+            if rest.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                return (*stem).to_string();
+            }
+        }
+    }
+    base.to_string()
+}
+
+fn script_key<'a>(mut args: impl Iterator<Item = &'a str>) -> Option<String> {
+    while let Some(arg) = args.next() {
+        if arg == "-m" {
+            return args.next().and_then(|module| module.split('.').next()).map(str::to_lowercase);
+        }
+        if arg.starts_with('-') {
+            continue;
+        }
+        let is_script = arg.contains('/') || SCRIPT_EXTENSIONS.iter().any(|ext| arg.ends_with(ext));
+        return is_script.then(|| package_of(arg));
+    }
+    None
+}
+
+fn package_of(script: &str) -> String {
+    if let Some((_, after)) = script.rsplit_once("node_modules/") {
+        let mut parts = after.split('/');
+        let first = parts.next().unwrap_or("");
+        let pkg = if first == ".bin" || first.starts_with('@') { parts.next().unwrap_or(first) } else { first };
+        return pkg.to_lowercase();
+    }
+    if let Some((before, _)) = script.split_once("/dist/") {
+        return before.rsplit('/').next().unwrap_or(before).to_lowercase();
+    }
+    let file = script.rsplit('/').next().unwrap_or(script);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    stem.to_lowercase()
+}
+
+fn valid_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= MAX_KEY_LEN
+        && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.+-".contains(&b))
+}
+
+fn is_shell(node: &ProcNode) -> bool {
+    let exe = node.argv.split_whitespace().next().unwrap_or(&node.name);
+    let base = exe.rsplit('/').next().unwrap_or(exe).trim_start_matches('-');
+    SHELLS.contains(&base) || SHELLS.contains(&node.name.as_str())
+}
+
+/// The keys seen on the last scan, which is what the debounce compares with.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProgramDebounce {
+    seen: Vec<String>,
+}
+
+/// The programs a tab is running, oldest first, as program keys.
+///
+/// - The tab's agent is not one of its programs, and neither is anything it
+///   runs for itself (its runtime, its MCP servers): under an agent only a
+///   process with a shell between it and the agent counts, which is how an
+///   agent's shell tool runs commands.
+/// - Shells are never programs.
+/// - Another agent counts, under its registry id, so the row can show it.
+/// - A key must be seen on two scans in a row before it is reported, so a
+///   command that exits within a scan never flashes an icon. It leaves on
+///   the first scan without it.
+pub fn select_programs(
+    tree: &[ProcNode],
+    agent: Option<&TabAgent>,
+    identify: impl Fn(&str, &str) -> Option<&'static str>,
+    prev: &ProgramDebounce,
+) -> (Vec<String>, ProgramDebounce) {
+    let by_pid: HashMap<u32, &ProcNode> = tree.iter().map(|n| (n.pid, n)).collect();
+    let mut ordered: Vec<&ProcNode> = tree.iter().collect();
+    ordered.sort_by_key(|n| (Reverse(n.elapsed_s), n.pid));
+
+    let mut seen: Vec<String> = Vec::new();
+    for node in ordered {
+        if agent.is_some_and(|a| a.pid == node.pid) || is_shell(node) {
+            continue;
+        }
+        if let Some(a) = agent {
+            if ran_for_the_agent(node, a.pid, &by_pid) {
+                continue;
+            }
+        }
+        let key = match identify(&node.name, &node.argv) {
+            Some(id) => Some(id.to_string()),
+            None => program_key(&node.name, &node.argv),
+        };
+        if let Some(key) = key {
+            if !seen.contains(&key) {
+                seen.push(key);
+            }
+        }
+    }
+
+    let mut shown: Vec<String> = seen.iter().filter(|k| prev.seen.contains(k)).cloned().collect();
+    shown.truncate(MAX_PROGRAMS);
+    (shown, ProgramDebounce { seen })
+}
+
+/// Whether `node` is the agent's own business: under the agent with no
+/// shell on the way up. A process outside the agent's tree is not.
+fn ran_for_the_agent(node: &ProcNode, agent_pid: u32, by_pid: &HashMap<u32, &ProcNode>) -> bool {
+    let mut through_shell = false;
+    let mut cursor = node.ppid;
+    for _ in 0..u8::MAX {
+        if cursor == agent_pid {
+            return !through_shell;
+        }
+        let Some(parent) = by_pid.get(&cursor) else { return false };
+        through_shell |= is_shell(parent);
+        cursor = parent.ppid;
+    }
+    false
+}
+
 /// The signals that move a tab from one pick to the next.
 pub fn agent_transitions(prev: Option<&TabAgent>, next: Option<&TabAgent>) -> Vec<AgentTransition> {
     match (prev, next) {
@@ -312,6 +472,88 @@ mod tests {
             vec![AgentTransition::Cleared("codex"), AgentTransition::Detected(new.clone())]
         );
         assert_eq!(agent_transitions(Some(&new), Some(&new)), vec![]);
+    }
+
+    fn run(pid: u32, ppid: u32, argv: &str, depth: u8, elapsed_s: u64) -> ProcNode {
+        let exe = argv.split_whitespace().next().unwrap_or("");
+        let name = exe.rsplit('/').next().unwrap_or(exe).to_string();
+        ProcNode { pid, ppid, pgid: pid as i32, name, argv: argv.into(), depth, elapsed_s }
+    }
+
+    fn programs_after_two_scans(tree: &[ProcNode], agent: Option<&TabAgent>) -> Vec<String> {
+        let (_, first) = select_programs(tree, agent, identify, &ProgramDebounce::default());
+        select_programs(tree, agent, identify, &first).0
+    }
+
+    #[test]
+    fn keys_match_the_shared_fixture() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            name: String,
+            argv: String,
+            key: Option<String>,
+        }
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../../../../../../packages/core-ui/src/program/program-keys.fixture.json"))
+                .unwrap();
+        for case in cases {
+            assert_eq!(program_key(&case.name, &case.argv), case.key, "{}", case.argv);
+        }
+    }
+
+    #[test]
+    fn a_command_claude_runs_through_its_shell_is_listed() {
+        let claude = TabAgent { agent: "claude-code", pid: 200, cmd: "claude".into() };
+        let tree = [
+            run(200, 100, "claude", 0, 600),
+            run(300, 200, "/bin/zsh -c bun test", 1, 20),
+            run(301, 300, "bun test src/routes", 2, 20),
+        ];
+        assert_eq!(programs_after_two_scans(&tree, Some(&claude)), vec!["bun"]);
+    }
+
+    #[test]
+    fn an_agents_mcp_servers_and_runtime_are_not_listed() {
+        let claude = TabAgent { agent: "claude-code", pid: 200, cmd: "claude".into() };
+        let tree = [
+            run(200, 100, "claude", 0, 600),
+            run(210, 200, "node /x/node_modules/@acme/figma-mcp/dist/index.js", 1, 590),
+            run(211, 210, "esbuild --service", 2, 590),
+        ];
+        assert!(programs_after_two_scans(&tree, Some(&claude)).is_empty());
+    }
+
+    #[test]
+    fn an_agent_claude_runs_is_listed_under_its_own_id() {
+        let claude = TabAgent { agent: "claude-code", pid: 200, cmd: "claude".into() };
+        let tree = [
+            run(200, 100, "claude", 0, 600),
+            run(300, 200, "/bin/zsh -c codex exec fix-it", 1, 30),
+            run(301, 300, "codex exec fix-it", 2, 30),
+        ];
+        assert_eq!(programs_after_two_scans(&tree, Some(&claude)), vec!["codex"]);
+    }
+
+    #[test]
+    fn programs_are_listed_oldest_first() {
+        let tree = [
+            run(200, 100, "npm run dev", 0, 300),
+            run(300, 200, "sh -c vite", 1, 299),
+            run(301, 300, "node /app/node_modules/.bin/vite", 2, 298),
+            run(302, 301, "/app/node_modules/@esbuild/darwin-arm64/bin/esbuild --service", 3, 297),
+        ];
+        assert_eq!(programs_after_two_scans(&tree, None), vec!["npm", "vite", "esbuild"]);
+    }
+
+    #[test]
+    fn a_program_shows_after_two_scans_and_leaves_after_one() {
+        let tree = [run(200, 100, "vim", 0, 5)];
+        let (first, d1) = select_programs(&tree, None, identify, &ProgramDebounce::default());
+        assert!(first.is_empty(), "seen once");
+        let (second, d2) = select_programs(&tree, None, identify, &d1);
+        assert_eq!(second, vec!["vim"]);
+        let (third, _) = select_programs(&[], None, identify, &d2);
+        assert!(third.is_empty(), "gone on the first scan without it");
     }
 
     #[test]

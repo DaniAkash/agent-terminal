@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::foreground::{self, AgentTransition, ProcNode, PsRow, TabAgent};
+use super::foreground::{self, AgentTransition, ProcNode, ProgramDebounce, PsRow, TabAgent};
 use crate::mod_engine::{AsyncAgentSignaler, Mod, ModContext};
 use tokio::sync::watch;
 
@@ -29,6 +29,9 @@ struct InspectorTabState {
 /// Uses `ps -o args=` for command line args (sysinfo can't read cmd on macOS).
 /// Uses `sysinfo` for CPU/memory metrics (fast, no subprocess).
 /// Uses `lsof -iTCP` for listening port detection.
+///
+/// It also emits `programs_changed` with the keys of the programs the tab is
+/// running (see `foreground::select_programs`), for their icons.
 ///
 /// Agent detection is registry-driven via `identify_agent` (see
 /// `crate::agents`), and a tab has at most one agent, chosen by
@@ -59,6 +62,8 @@ impl Mod for ShellProcessMod {
 
         let handle = tokio::spawn(async move {
             let mut agent: Option<TabAgent> = None;
+            let mut debounce = ProgramDebounce::default();
+            let mut programs: Vec<String> = Vec::new();
             let mut prev_foreground: Option<String> = None;
             let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(2));
             let cwd_rx = cwd_rx;
@@ -79,6 +84,14 @@ impl Mod for ShellProcessMod {
                 let next = foreground::select_tab_agent(&scan.tree, scan.fg_pgid, agent.as_ref(), identify_agent);
                 announce_agent(agent.as_ref(), next.as_ref(), cwd.as_deref().unwrap_or(""), &signaler);
                 agent = next;
+
+                let (next_programs, next_debounce) =
+                    foreground::select_programs(&scan.tree, agent.as_ref(), identify_agent, &debounce);
+                debounce = next_debounce;
+                if next_programs != programs {
+                    emitter.emit("shell_process", "programs_changed", serde_json::json!({ "programs": next_programs }));
+                    programs = next_programs;
+                }
 
                 let foreground = unrecognised_foreground(&processes);
                 if foreground != prev_foreground {

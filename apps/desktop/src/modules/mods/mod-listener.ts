@@ -193,6 +193,13 @@ function dispatch({
       })
       break
     }
+    case 'programs_changed': {
+      const { programs } = data as { programs: string[] }
+      updateTabMeta(tabId, {
+        programs: programs.length > 0 ? programs : undefined,
+      })
+      break
+    }
     case 'listening_ports': {
       const { ports } = data as { ports: number[] }
       updateTabMeta(tabId, { listeningPorts: ports })
