@@ -132,6 +132,8 @@ Want your agent on the list, or found one the badge gets wrong? [Open an issue](
 | Linux (x86-64) | 🚧 Experimental — AppImage, Debian and RPM builds |
 | Windows | 🚧 Untested — contributors wanted |
 
+On Linux, an AppImage kept in a folder you can write to updates itself from inside the app. A read-only AppImage, a `.deb` or an `.rpm` gets a link to the new file when an update is out.
+
 ## 🙏 Looking for contributors
 
 The most useful thing you can do right now is **help bring Agent Terminal to Windows and Linux**. The Tauri + portable-pty stack underneath supports both, but I don't run those platforms day-to-day, so the integration work isn't happening on its own.

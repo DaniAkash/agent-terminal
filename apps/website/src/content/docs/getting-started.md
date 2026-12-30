@@ -12,7 +12,7 @@ brew install --cask daniakash/tap/agent-terminal
 
 Or download a DMG from the [latest release](https://github.com/DaniAkash/agent-terminal/releases/latest): `agent-terminal-aarch64.dmg` for Apple Silicon, `agent-terminal-x64.dmg` for Intel. Both are signed and notarized, and the app updates itself when a new release is out.
 
-Linux x86-64 builds are experimental: an AppImage, a `.deb` for Debian and Ubuntu, and an `.rpm` for Fedora and RHEL, all on the same release page.
+Linux x86-64 builds are experimental: an AppImage, a `.deb` for Debian and Ubuntu, and an `.rpm` for Fedora and RHEL, all on the same release page. An AppImage kept in a folder you can write to updates itself. For a read-only AppImage, a `.deb` or an `.rpm`, the app opens the new file's download when an update is out.
 
 ## First launch
 
