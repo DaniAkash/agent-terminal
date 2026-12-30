@@ -2,7 +2,8 @@ import {
   type AgentVisual,
   agentArt,
   hasDangerFlag,
-  type TabVisualInput,
+  resolveTabIcons,
+  type TabIconsInput,
   type WireTabState,
 } from '@agent-terminal/core-ui'
 import type { AgentTurnState, TabMeta } from '@/modules/stores/$tabMeta'
@@ -99,14 +100,25 @@ export function tabAgentIdentity(meta: TabMeta | undefined): {
 export function tabVisualInput(
   meta: TabMeta | undefined,
   active = false,
-): TabVisualInput {
+): TabIconsInput {
   const identity = tabAgentIdentity(meta)
   return {
     state: tabWireState(meta) ?? 'idle',
     stateAt: meta?.doneAt,
     active,
+    programs: meta?.programs,
     ...identity,
   }
+}
+
+/**
+ * The program a tab shows as its icon, by key, when no agent owns it.
+ *
+ * The phone draws its sessions from this rather than from the program
+ * list, so the two apps put the same icon on the same tab.
+ */
+export function tabProgramKey(meta: TabMeta | undefined): string | undefined {
+  return resolveTabIcons(tabVisualInput(meta), 0).program?.id
 }
 
 /**

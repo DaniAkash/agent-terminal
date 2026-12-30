@@ -613,6 +613,13 @@ pub struct TabSummary {
     /// wire instead of the command it was read from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub will_resume: Option<bool>,
+    /// The program shown as this tab's icon when no agent owns the tab: a
+    /// program key with the same charset as OSC 7501 `app`
+    /// (`[a-z0-9_.+-]`, at most 32), never a path or an argument. Absent
+    /// at a prompt, under an agent, and from desktops that predate it.
+    /// Each side draws it from its own icon catalogue, as with `agent_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     /// The key this tab's terminal runs under, when it is not `tab_id`.
     ///
     /// A terminal keeps the key it started with for as long as it lives: the
@@ -1129,6 +1136,19 @@ mod tests {
         assert!(!t.pinned);
         assert!(!t.user_renamed);
         assert!(!t.is_spawned);
+        assert!(t.program.is_none(), "an older desktop sends no program");
+    }
+
+    #[test]
+    fn a_tabs_program_crosses_the_wire_only_when_set() {
+        let with = TabSummary { tab_id: "t1".into(), program: Some("vite".into()), ..Default::default() };
+        let json = serde_json::to_value(&with).unwrap();
+        assert_eq!(json["program"], "vite");
+        let back: TabSummary = serde_json::from_value(json).unwrap();
+        assert_eq!(back.program.as_deref(), Some("vite"));
+
+        let without = TabSummary { tab_id: "t1".into(), ..Default::default() };
+        assert!(serde_json::to_value(&without).unwrap().get("program").is_none());
     }
 
     #[test]
