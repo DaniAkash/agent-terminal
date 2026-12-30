@@ -1,6 +1,8 @@
 import { useStore } from '@nanostores/react'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { Download, RotateCw } from 'lucide-react'
+import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog'
 import { SELECTABLE_TEXT } from '@/lib/selectable'
 import { cn } from '@/lib/utils'
@@ -9,6 +11,7 @@ import { $tabMeta } from '@/modules/stores/$tabMeta'
 import { $updater, deferUpdate } from '@/modules/updater/$updater'
 import { installUpdate } from '@/modules/updater/installUpdate'
 import {
+  linuxDownloadCopy,
   updateAvailableCopy,
   updateReadyCopy,
 } from '@/modules/updater/update.copy'
@@ -23,6 +26,7 @@ import { collectActiveWork } from '@/modules/work/active-work'
  * here, and the restart goes through the same guard as quitting.
  */
 export function UpdateDialog() {
+  const [openError, setOpenError] = useState<string | null>(null)
   const state = useStore($updater)
   const projects = useStore($projects)
   const tabMeta = useStore($tabMeta)
@@ -44,18 +48,38 @@ export function UpdateDialog() {
   }
 
   if (state.kind === 'available') {
-    const { version, notes } = state
+    const { version, notes, download } = state
     const copy = updateAvailableCopy(version)
+    // A Linux install the updater cannot replace gets its download opened
+    // instead. The update stays deferred, so the status bar keeps offering
+    // it until the new version is the one running.
+    const handoff = download && linuxDownloadCopy(version, download)
+
+    async function onConfirm() {
+      if (!handoff) return installUpdate()
+      setOpenError(null)
+      try {
+        await openUrl(handoff.url)
+        deferUpdate(version, false)
+      } catch (cause) {
+        setOpenError(cause instanceof Error ? cause.message : String(cause))
+      }
+    }
+
     return (
       <ConfirmDialog
         width="wide"
         tile={{ icon: Download, tone: 'primary' }}
         title={copy.title}
-        description={copy.description}
+        description={handoff ? handoff.description : copy.description}
         cancelLabel={copy.cancel}
-        onCancel={() => deferUpdate(version, false)}
-        confirmLabel={copy.confirm}
-        onConfirm={() => void installUpdate()}
+        onCancel={() => {
+          setOpenError(null)
+          deferUpdate(version, false)
+        }}
+        confirmLabel={handoff ? handoff.confirm : copy.confirm}
+        onConfirm={() => void onConfirm()}
+        error={openError}
       >
         {notes && (
           <p

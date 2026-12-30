@@ -16,6 +16,10 @@ import { $deferredUpdate, $updater } from '@/modules/updater/$updater'
  * the React render that triggered the call.
  */
 export async function installUpdate(): Promise<void> {
+  // An install that takes updates by download never reaches the plugin:
+  // it would try to install the AppImage's bytes as this package.
+  const offered = $updater.get()
+  if (offered.kind === 'available' && offered.download) return
   let update: Update | null
   try {
     update = await check()

@@ -1,9 +1,24 @@
 import { atom, computed } from 'nanostores'
 
+/**
+ * A Linux install the updater cannot replace, so the update opens a
+ * download instead: the file it was installed from, or the release page
+ * when there is no single file to name. Mirrors `UpdateDelivery` in
+ * `commands.rs`.
+ */
+export type LinuxDownload = 'appimage' | 'deb' | 'rpm' | 'release-page'
+export type UpdateDelivery = 'in-app' | LinuxDownload
+
 export type UpdaterState =
   | { kind: 'idle' }
   | { kind: 'checking' }
-  | { kind: 'available'; version: string; notes: string }
+  | {
+      kind: 'available'
+      version: string
+      notes: string
+      /** Set when this install takes the update by download, not in-app. */
+      download?: LinuxDownload
+    }
   | { kind: 'downloading'; progress: number }
   /** Downloaded and staged. The restart is the user's to make. */
   | { kind: 'ready-to-restart'; version: string }
@@ -26,10 +41,16 @@ export const $hasCheckedThisSession = atom<boolean>(false)
  */
 export const $deferredUpdate = atom<DeferredUpdate | null>(null)
 
-export type DeferredUpdate = { version: string; staged: boolean }
+export type DeferredUpdate = {
+  version: string
+  staged: boolean
+  download?: LinuxDownload
+}
 
 export function deferUpdate(version: string, staged: boolean): void {
-  $deferredUpdate.set({ version, staged })
+  const state = $updater.get()
+  const download = state.kind === 'available' ? state.download : undefined
+  $deferredUpdate.set({ version, staged, ...(download && { download }) })
   $updater.set({ kind: 'idle' })
 }
 
@@ -40,7 +61,12 @@ export function resumeDeferredUpdate(): void {
   $updater.set(
     deferred.staged
       ? { kind: 'ready-to-restart', version: deferred.version }
-      : { kind: 'available', version: deferred.version, notes: '' },
+      : {
+          kind: 'available',
+          version: deferred.version,
+          notes: '',
+          ...(deferred.download && { download: deferred.download }),
+        },
   )
 }
 

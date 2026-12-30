@@ -1,6 +1,13 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { check } from '@tauri-apps/plugin-updater'
-import { $updater } from '@/modules/updater/$updater'
+import { $updater, type UpdateDelivery } from '@/modules/updater/$updater'
+
+/**
+ * The feed entry a download-only Linux install reads. Only its version is
+ * used: the AppImage is the one Linux file in the feed, and installing its
+ * bytes over a .deb or .rpm install is exactly what must never happen.
+ */
+const DOWNLOAD_TARGET = 'linux-x86_64-appimage'
 
 /**
  * Hit the updater endpoint and feed the result into `$updater`.
@@ -17,14 +24,22 @@ import { $updater } from '@/modules/updater/$updater'
  *
  * Both flags default to `false` so explicit/manual callers get loud
  * behaviour for both outcomes.
+ *
+ * `delivery` comes from the `update_delivery` command. An in-app install
+ * lets the plugin pick its own feed entry; any other install reads the
+ * AppImage entry for the version and is offered a download.
  */
 export async function checkForUpdate(opts?: {
+  delivery?: UpdateDelivery
   silentOnFailure?: boolean
   silentOnUpToDate?: boolean
 }): Promise<void> {
+  const delivery = opts?.delivery ?? 'in-app'
   $updater.set({ kind: 'checking' })
   try {
-    const update = await check()
+    const update = await (delivery === 'in-app'
+      ? check()
+      : check({ target: DOWNLOAD_TARGET }))
     if (!update) {
       if (opts?.silentOnUpToDate) {
         $updater.set({ kind: 'idle' })
@@ -40,6 +55,7 @@ export async function checkForUpdate(opts?: {
       kind: 'available',
       version: update.version,
       notes: update.body ?? '',
+      ...(delivery !== 'in-app' && { download: delivery }),
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

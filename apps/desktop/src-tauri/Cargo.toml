@@ -143,6 +143,11 @@ regex = "1"
 # cannot, so the migration serialises cooperating writers around it.
 fs4 = "1.1"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# `access(2)`, to tell whether an AppImage's folder can take an in-place
+# update. Already in the tree through the GTK and WebKit crates.
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # Read Claude sessions silently; explicit user actions may authorize access.
 security-framework = "3.7"
