@@ -153,7 +153,17 @@ const DESKTOP_DOWNLOADS: Omit<DownloadOption, 'url' | 'size'>[] = [
     detail: 'x86-64, .rpm',
     file: 'agent-terminal-x86_64.rpm',
   },
+  {
+    os: 'Linux',
+    label: 'Snap',
+    detail: 'x86-64, .snap, installed from the file',
+    file: 'agent-terminal-amd64.snap',
+  },
 ]
+
+/** The snap is not in the Snap Store, so it installs from the downloaded file. */
+export const SNAP_INSTALL_COMMAND =
+  'sudo snap install --dangerous --classic ./agent-terminal-amd64.snap'
 
 /**
  * One row per supported build. A release missing an asset, or no release

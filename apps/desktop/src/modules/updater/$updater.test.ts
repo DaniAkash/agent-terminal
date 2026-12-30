@@ -3,8 +3,13 @@ import { mock } from 'bun:test'
 // Mock the @tauri-apps modules before importing checkForUpdate — the
 // real plugins invoke Tauri commands that don't exist in the test
 // runtime. We control what `check()` resolves to per test.
+type MockUpdate = {
+  version: string
+  body: string | null
+  downloadAndInstall?: () => Promise<void>
+}
 const mockCheck = mock<
-  () => Promise<{ version: string; body: string | null } | null>
+  (options?: { target: string }) => Promise<MockUpdate | null>
 >(() => Promise.resolve(null))
 
 mock.module('@tauri-apps/plugin-updater', () => ({
@@ -17,14 +22,17 @@ mock.module('@tauri-apps/api/app', () => ({
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import {
+  $deferredUpdate,
   $hasCheckedThisSession,
   $updater,
   type UpdaterState,
 } from '@/modules/updater/$updater'
 import { checkForUpdate } from '@/modules/updater/checkForUpdate'
+import { installUpdate } from '@/modules/updater/installUpdate'
 
 beforeEach(() => {
   $updater.set({ kind: 'idle' })
+  $deferredUpdate.set(null)
   $hasCheckedThisSession.set(false)
   mockCheck.mockReset()
 })
@@ -172,5 +180,73 @@ describe('checkForUpdate()', () => {
       kind: 'up-to-date',
       currentVersion: '0.1.3',
     })
+  })
+})
+
+/* ---------------------------------------------------------------------------
+ * installUpdate(): one download, and a failure that can be retried
+ * -------------------------------------------------------------------------*/
+describe('installUpdate()', () => {
+  test('downloads once and keeps the update ready for restart', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    const downloadAndInstall = mock(() => Promise.resolve())
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall,
+    })
+
+    await Promise.all([installUpdate(), installUpdate(), checkForUpdate()])
+
+    expect(mockCheck).toHaveBeenCalledTimes(1)
+    expect(downloadAndInstall).toHaveBeenCalledTimes(1)
+    expect($updater.get()).toEqual({
+      kind: 'ready-to-restart',
+      version: '1.2.3',
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: true })
+  })
+
+  test('a failed install says so, and leaves the update to retry', async () => {
+    $updater.set({ kind: 'available', version: '1.2.3', notes: '' })
+    mockCheck.mockResolvedValue({
+      version: '1.2.3',
+      body: null,
+      downloadAndInstall: () => Promise.reject(new Error('Invalid signature')),
+    })
+
+    await installUpdate()
+
+    expect($updater.get()).toEqual({
+      kind: 'error',
+      message: 'Invalid signature',
+      during: 'install',
+    })
+    expect($deferredUpdate.get()).toEqual({ version: '1.2.3', staged: false })
+  })
+
+  test('Check for Updates with an update already downloaded asks for the restart again', async () => {
+    $deferredUpdate.set({ version: '1.2.3', staged: true })
+
+    await checkForUpdate({ delivery: 'in-app' })
+
+    expect(mockCheck).not.toHaveBeenCalled()
+    expect($updater.get()).toEqual({
+      kind: 'ready-to-restart',
+      version: '1.2.3',
+    })
+  })
+
+  test('the launch check stays quiet about an update already downloaded', async () => {
+    $deferredUpdate.set({ version: '1.2.3', staged: true })
+
+    await checkForUpdate({
+      delivery: 'in-app',
+      silentOnFailure: true,
+      silentOnUpToDate: true,
+    })
+
+    expect(mockCheck).not.toHaveBeenCalled()
+    expect($updater.get()).toEqual({ kind: 'idle' })
   })
 })

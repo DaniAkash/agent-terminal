@@ -102,6 +102,6 @@ describe('downloads', () => {
   })
 
   test('still list every build with no release data', () => {
-    assert.equal(downloadOptions(null).length, 5)
+    assert.equal(downloadOptions(null).length, 6)
   })
 })

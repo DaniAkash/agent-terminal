@@ -101,8 +101,9 @@ bunx tauri build --config src-tauri/tauri.linux-bundle.conf.json
 Artifacts are written under `apps/desktop/target/release/bundle/`. The
 AppImage requires a compatible Linux desktop and FUSE; where FUSE is not
 available, run it with `--appimage-extract` and launch the extracted `AppRun`.
-The Linux bundle includes a standalone terminal sidecar; Linux packages are
-experimental and are not yet part of the signed updater manifest. Notification
+The Linux bundle includes a standalone terminal sidecar. Linux packages are
+experimental; stable releases sign the AppImage and add it to the updater
+manifest, while the `.deb` and `.rpm` are direct downloads only. Notification
 click routing is not available in the Linux notification backend.
 
 ---
@@ -474,7 +475,7 @@ Open an issue on GitHub with:
 
 ## Releasing
 
-Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the workflow, which builds, signs, and notarizes per-arch `.dmg`s in parallel, attaches them plus the updater bundles to a draft GitHub release, and publishes the updater manifest to the `release-manifest` branch.
+Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the workflow, which builds, signs, and notarizes per-arch `.dmg`s in parallel, builds the Linux packages, and attaches them plus the updater bundles to a draft GitHub release. Publishing a stable draft runs the workflow again, and only then does it write the updater manifest to the `release-manifest` branch, so installed apps are never offered assets that are still in a draft.
 
 ### Cutting a release
 
@@ -497,7 +498,8 @@ Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the 
    - 2× `Agent.Terminal_<version>_{aarch64,x64}.dmg` (versioned)
    - 2× `agent-terminal-{aarch64,x64}.dmg` (stable filenames for the README's `/releases/latest/download/` badges)
    - 2× `Agent.Terminal_{aarch64,x64}.app.tar.gz` + `.sig` (updater payloads)
-   - 1× `latest.json` (manifest copy)
+   - `agent-terminal_<version>_amd64.AppImage` + `.sig` (the Linux updater payload), and `agent-terminal-amd64.AppImage`, `agent-terminal-amd64.deb`, `agent-terminal-x86_64.rpm`, `agent-terminal-amd64.snap` (stable filenames), plus versioned `.deb`, `.rpm` and `.snap`
+   - 1× `latest.json` (the manifest the feed is updated from once you publish)
 
 4. **Write the release notes** following the v0.1.x style: headline emoji, "Still pre-release" banner, **What's new** with feature blurbs, **Install** with both badge links, **Still on the heads-up list**, optional **Thanks**, **Feedback**.
 
@@ -505,11 +507,13 @@ Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the 
    - **Tick "Set as the latest release"** even if you're also ticking "Set as pre-release". This is required for `/releases/latest/download/` to redirect to this release — GitHub treats "latest" and "prerelease" as independent flags, but the `/latest/` redirect is off by default for pre-releases unless you opt in.
    - Verify the README badges actually resolve: `curl -ILo /dev/null https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-aarch64.dmg` should redirect to the new asset.
 
-6. **Verify `latest.json`** at `https://raw.githubusercontent.com/DaniAkash/agent-terminal/release-manifest/latest.json` reflects the new version (cached ~5 min by raw.githubusercontent.com). Installed apps see the update on their next launch, or immediately via **Agent Terminal → Check for Updates…**.
+6. **Check the Publish updater manifest run** that publishing started. It fails if the tag is not `vX.Y.Z`, the version is not newer than the live feed, or a platform, signature or asset is missing, and a red run means the feed did not move.
+
+7. **Verify `latest.json`** at `https://raw.githubusercontent.com/DaniAkash/agent-terminal/release-manifest/latest.json` reflects the new version (cached ~5 min by raw.githubusercontent.com). Installed apps see the update on their next launch, or immediately via **Agent Terminal → Check for Updates…**.
 
 ### Test tags
 
-For dry-runs (e.g., verifying a workflow change), push a `vX.Y.Z-rc.N` tag on a throwaway branch. The workflow treats it the same as a real release — full build, signing, notarization, draft release, manifest publish. Just don't publish the draft and don't tick "Set as latest"; delete the tag and draft afterwards if you want a clean releases page.
+For dry-runs (e.g., verifying a workflow change), push a `vX.Y.Z-rc.N` tag on a throwaway branch. The workflow treats it the same as a real release up to the draft: full build, signing and notarization. It never reaches the update feed, which only moves when a stable release is published. Just don't publish the draft and don't tick "Set as latest"; delete the tag and draft afterwards if you want a clean releases page.
 
 ---
 

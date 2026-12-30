@@ -28,6 +28,117 @@ pub async fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// How this install takes an update.
+///
+/// Linux ships only as files attached to the GitHub release. The one Linux
+/// install the updater can replace in place is an AppImage in a folder the
+/// user can write to; every other Linux install, the snap included, is pointed
+/// at the file it came from, or at the release page when there is no single
+/// file to name.
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpdateDelivery {
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "dev-instance")))]
+    InApp,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Appimage,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Deb,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Rpm,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    Snap,
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    ReleasePage,
+}
+
+/// `None` where nothing should check for updates: dev-instance builds, which
+/// do not register the updater plugin, and platforms with no release.
+#[tauri::command]
+#[cfg_attr(
+    not(all(target_os = "linux", not(feature = "dev-instance"))),
+    allow(unused_variables)
+)]
+pub async fn update_delivery(app: AppHandle) -> Option<UpdateDelivery> {
+    #[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+    {
+        use std::path::Path;
+        use tauri::utils::{config::BundleType, platform::bundle_type};
+
+        match bundle_type() {
+            Some(BundleType::AppImage) => {
+                // A snap carries the AppImage unpacked, and an extracted
+                // AppImage runs without its launcher. Neither has an
+                // APPIMAGE file mounted under APPDIR to replace: the snap
+                // is pointed at its own file, anything else at the release
+                // page.
+                let env = app.env();
+                let launched = std::env::current_exe().ok().zip(
+                    env.appimage.as_deref().zip(env.appdir.as_deref()),
+                );
+                let Some((exe, (image, mount))) = launched else {
+                    return Some(unpacked_appimage_delivery());
+                };
+                if !exe.starts_with(Path::new(mount)) {
+                    return Some(unpacked_appimage_delivery());
+                }
+                Some(if writable_appimage(Path::new(image)) {
+                    UpdateDelivery::InApp
+                } else {
+                    UpdateDelivery::Appimage
+                })
+            }
+            Some(BundleType::Deb) => Some(UpdateDelivery::Deb),
+            Some(BundleType::Rpm) => Some(UpdateDelivery::Rpm),
+            _ => Some(UpdateDelivery::ReleasePage),
+        }
+    }
+    #[cfg(all(target_os = "macos", not(feature = "dev-instance")))]
+    {
+        Some(UpdateDelivery::InApp)
+    }
+    #[cfg(any(feature = "dev-instance", not(any(target_os = "linux", target_os = "macos"))))]
+    {
+        None
+    }
+}
+
+/// Where an AppImage running without its mount gets the update.
+///
+/// snapd sets `SNAP_NAME` for every process of a snap, so it identifies this
+/// app's own snap. A process merely started from another snap's terminal
+/// carries that snap's name instead, and still gets the release page.
+#[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+fn unpacked_appimage_delivery() -> UpdateDelivery {
+    if std::env::var_os("SNAP_NAME").is_some_and(|name| name == "agent-terminal") {
+        UpdateDelivery::Snap
+    } else {
+        UpdateDelivery::ReleasePage
+    }
+}
+
+/// Whether the updater can swap this AppImage for the new one.
+///
+/// The updater renames the file into a backup and writes the new one in its
+/// place, so the folder needs write and search access. access(2) also sees a
+/// read-only mount and ACLs, which the permission bits alone would miss.
+#[cfg(all(target_os = "linux", not(feature = "dev-instance")))]
+fn writable_appimage(image: &std::path::Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Some(parent) = image.parent() else {
+        return false;
+    };
+    let Ok(parent) = CString::new(parent.as_os_str().as_bytes()) else {
+        return false;
+    };
+    image.is_absolute()
+        && image.symlink_metadata().is_ok_and(|metadata| metadata.is_file())
+        // SAFETY: `parent` is a valid NUL-terminated path for the call.
+        && unsafe { libc::access(parent.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+}
+
 /// What opening a tab did.
 ///
 /// `resume_refused` is the stated reason a tab that had a record came back as

@@ -27,7 +27,8 @@
 </p>
 
 <p align="center">
-  <sub>Also available: <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-x64.dmg">Intel Mac</a>, and Linux <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-amd64.deb"><code>.deb</code></a> and <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-x86_64.rpm"><code>.rpm</code></a> packages.</sub>
+  <sub>Also available: <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-x64.dmg">Intel Mac</a>, and Linux <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-amd64.deb"><code>.deb</code></a>, <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-x86_64.rpm"><code>.rpm</code></a> and <a href="https://github.com/DaniAkash/agent-terminal/releases/latest/download/agent-terminal-amd64.snap"><code>.snap</code></a> packages.</sub><br/>
+  <sub>The snap is not in the Snap Store. Install the downloaded file with <code>sudo snap install --dangerous --classic ./agent-terminal-amd64.snap</code>, and download the new file to update.</sub>
 </p>
 
 <p align="center">
@@ -135,6 +136,8 @@ Want your agent on the list, or found one the badge gets wrong? [Open an issue](
 | Fish | ⚠️ Should work, lightly tested |
 | Linux (x86-64) | 🚧 Experimental — AppImage, Debian and RPM builds |
 | Windows | 🚧 Untested — contributors wanted |
+
+On Linux, an AppImage kept in a folder you can write to updates itself from inside the app. A read-only AppImage, a `.deb` or an `.rpm` gets a link to the new file when an update is out.
 
 ## 🙏 Looking for contributors
 

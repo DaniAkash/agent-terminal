@@ -7,6 +7,7 @@ import {
   formatSize,
   HOMEBREW_COMMAND,
   RELEASES_URL,
+  SNAP_INSTALL_COMMAND,
 } from '#lib/releases.ts'
 import type { PageProps } from './$types'
 
@@ -105,6 +106,12 @@ const platforms = [
           </li>
         {/each}
       </ul>
+      {#if platform.id === 'linux'}
+        <p class="text-fg-2 mt-4 text-sm">
+          The snap is not in the Snap Store. Install the downloaded file with:
+        </p>
+        <CopyCommand command={SNAP_INSTALL_COMMAND} class="mt-2 max-w-xl" />
+      {/if}
     </section>
   {/each}
 
