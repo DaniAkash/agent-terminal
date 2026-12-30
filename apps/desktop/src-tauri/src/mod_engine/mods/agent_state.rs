@@ -827,6 +827,10 @@ impl Mod for AgentStateMod {
         }
         let Some(handle) = self.tabs.get(ctx.tab_id) else { return };
         let mut st = handle.state.lock().unwrap();
+        // A live agent is never swapped for another: the scan clears it first.
+        if st.proc_alive && st.agent_id.as_deref().is_some_and(|id| id != agent) {
+            return;
+        }
         st.agent_id = Some(agent.to_string());
         st.proc_alive = true;
         st.prompt_returned = false;
@@ -872,6 +876,9 @@ impl Mod for AgentStateMod {
         }
         let Some(handle) = self.tabs.get(ctx.tab_id) else { return };
         let mut st = handle.state.lock().unwrap();
+        if st.agent_id.as_deref().is_some_and(|id| id != agent) {
+            return;
+        }
         // Floor: the agent process is gone → release to Idle immediately.
         st.proc_alive = false;
         st.expire_active_ps_records();
@@ -2150,6 +2157,25 @@ this line is not json at all
         let h = CtxHarness::new();
         m.on_agent_cleared("kilo", &h.ctx("proj:tab-1"));
         assert_eq!(drain_states(&mut rx), vec!["idle"], "must self-heal to idle");
+    }
+
+    /// A codex process Claude ran exits. The tab is Claude's, so nothing
+    /// about it changes: not its identity, not its turn.
+    #[test]
+    fn a_clear_for_another_agent_leaves_the_tab_alone() {
+        let mut m = AgentStateMod::new();
+        let mut rx = register_tab(&mut m, "proj:tab-1");
+        let h = CtxHarness::new();
+        m.on_agent_detected("claude-code", "/some/dir", "claude", 0, &h.ctx("proj:tab-1"));
+        m.on_output(b"\x1b]7501;state=working:app=claude-code\x07", &h.ctx("proj:tab-1"));
+        drain_states(&mut rx);
+
+        m.on_agent_detected("codex", "/some/dir", "codex", 0, &h.ctx("proj:tab-1"));
+        m.on_agent_cleared("codex", &h.ctx("proj:tab-1"));
+        assert!(drain_states(&mut rx).is_empty(), "the turn is untouched");
+        let st = m.tabs["proj:tab-1"].state.lock().unwrap();
+        assert_eq!(st.agent_id.as_deref(), Some("claude-code"));
+        assert!(st.proc_alive);
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub struct AgentSessionMod {
     /// The canonical directory each tab's agent is running in, so a tab can
     /// tell whether it is alone there.
     running: Arc<Mutex<HashMap<String, String>>>,
+    /// The agent each watch belongs to, so a clear for another agent in the
+    /// same tab leaves the watch alone.
+    agents: HashMap<String, String>,
 }
 
 /// Matches the process scan's own cadence. There is nothing to gain from
@@ -46,6 +49,7 @@ impl AgentSessionMod {
             tabs: HashMap::new(),
             claimed: Arc::new(Mutex::new(HashMap::new())),
             running: Arc::new(Mutex::new(HashMap::new())),
+            agents: HashMap::new(),
         }
     }
 
@@ -53,6 +57,7 @@ impl AgentSessionMod {
         if let Some(handle) = self.tabs.remove(tab_id) {
             handle.abort();
         }
+        self.agents.remove(tab_id);
         self.claimed.lock().expect("claimed sessions poisoned").remove(tab_id);
         self.running.lock().expect("running agents poisoned").remove(tab_id);
     }
@@ -107,9 +112,13 @@ impl Mod for AgentSessionMod {
         };
         let handle = tokio::spawn(watch_session(watch, claude_registry::process_started_secs));
         self.tabs.insert(ctx.tab_id.to_string(), handle);
+        self.agents.insert(ctx.tab_id.to_string(), agent.to_string());
     }
 
-    fn on_agent_cleared(&mut self, _agent: &str, ctx: &ModContext) {
+    fn on_agent_cleared(&mut self, agent: &str, ctx: &ModContext) {
+        if self.agents.get(ctx.tab_id).is_some_and(|a| a != agent) {
+            return;
+        }
         self.stop(ctx.tab_id);
     }
 

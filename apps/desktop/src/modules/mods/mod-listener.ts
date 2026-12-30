@@ -1,5 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
+import { isStaleAgentClear } from '@/modules/mods/mod-listener.helpers'
 import {
+  $tabMeta,
   type AgentBlockedKind,
   type AgentChild,
   type AgentTurnState,
@@ -85,6 +87,51 @@ function applyProgramResume(tabId: string, change: ProgramResumeChange): void {
   }
 }
 
+function applyTabType(tabId: string, data: unknown): void {
+  const {
+    type,
+    agent_id: agentId,
+    display_name: agentDisplayName,
+    cmd,
+    env: agentEnv,
+    pid: agentPid,
+  } = data as {
+    type: TabType
+    agent_id?: string
+    display_name?: string
+    cmd?: string
+    env?: Record<string, string>
+    pid?: number
+  }
+  if (type === 'shell') {
+    if (isStaleAgentClear($tabMeta.get()[tabId]?.agentId, agentId)) return
+    updateTabMeta(tabId, {
+      type,
+      agentId: undefined,
+      agentDisplayName: undefined,
+      agentCmd: undefined,
+      agentSessionId: undefined,
+      agentEnv: undefined,
+      agentPid: undefined,
+      // Clear hook-driven state when the agent process exits.
+      agentState: undefined,
+      agentMessage: undefined,
+    })
+  } else {
+    // agentDisplayName comes from the per-agent mod (which sources it
+    // from the agent registry). We never look it up consumer-side,
+    // adding a new agent must work with zero changes here.
+    updateTabMeta(tabId, {
+      type,
+      agentId,
+      agentDisplayName,
+      agentCmd: cmd,
+      agentEnv,
+      agentPid,
+    })
+  }
+}
+
 function dispatch({
   tabId,
   modId: _modId,
@@ -112,47 +159,7 @@ function dispatch({
       break
     }
     case 'tab_type_changed': {
-      const {
-        type,
-        agent_id: agentId,
-        display_name: agentDisplayName,
-        cmd,
-        env: agentEnv,
-        pid: agentPid,
-      } = data as {
-        type: TabType
-        agent_id?: string
-        display_name?: string
-        cmd?: string
-        env?: Record<string, string>
-        pid?: number
-      }
-      if (type === 'shell') {
-        updateTabMeta(tabId, {
-          type,
-          agentId: undefined,
-          agentDisplayName: undefined,
-          agentCmd: undefined,
-          agentSessionId: undefined,
-          agentEnv: undefined,
-          agentPid: undefined,
-          // Clear hook-driven state when the agent process exits.
-          agentState: undefined,
-          agentMessage: undefined,
-        })
-      } else {
-        // agentDisplayName comes from the per-agent mod (which sources it
-        // from the agent registry). We never look it up consumer-side,
-        // adding a new agent must work with zero changes here.
-        updateTabMeta(tabId, {
-          type,
-          agentId,
-          agentDisplayName,
-          agentCmd: cmd,
-          agentEnv,
-          agentPid,
-        })
-      }
+      applyTabType(tabId, data)
       break
     }
     case 'agent_session': {
