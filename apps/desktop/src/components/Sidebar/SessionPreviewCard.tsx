@@ -49,7 +49,11 @@ export function SessionPreviewCard({ node }: { node: SessionNode }) {
 
       <div className="flex items-start gap-2 px-1">
         <span className="mt-[3px] flex shrink-0 items-center">
-          <TabStatusIcon visual={node.visual} size={14} />
+          <TabStatusIcon
+            visual={node.visual}
+            program={node.program}
+            size={14}
+          />
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-popover-foreground text-mono-label truncate font-mono font-medium">
