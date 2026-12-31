@@ -49,7 +49,7 @@ If you live in a terminal alongside [Claude Code](https://claude.ai/code), [Code
 
 Agent Terminal is a terminal that knows the difference between a shell and an agent. It groups your tabs by project, recognises when an agent is running, and surfaces what's happening — the model in use, what's listening on which port, the git branch, your cwd — without you switching windows or running `ps`.
 
-![Agent Terminal screenshot](./assets/screenshot.png)
+![Agent Terminal in dark mode: a sidebar of projects where every tab shows its agent or program logo, with Claude Code wrapping up a checkout fix in the active tab](./assets/screenshot.png)
 
 ---
 
