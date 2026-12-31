@@ -1,10 +1,10 @@
 import { useEffect, useReducer } from 'react'
 import { Hint } from '@/components/Hint'
 import {
+  gaugeText,
   isCurrent,
   prioritizeProvider,
   quotaRings,
-  STATUS_LABEL,
 } from '@/modules/agent-usage/helpers'
 import type {
   ProviderUsage,
@@ -62,13 +62,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
   const readable =
     provider.status === 'available' || provider.status === 'stale'
   const ringColor = stale ? 'var(--muted-foreground)' : 'var(--foreground)'
-  const describe = (
-    window: UsageWindow | undefined,
-    value: number | null,
-    fallback: string,
-  ) =>
-    `${window?.label ?? fallback}: ${value === null ? 'unavailable' : `${Math.round(value)}% left`}`
-  const label = `${provider.name}. ${describe(weekly, week, 'Weekly')}. ${describe(hourly, hour, 'Hourly')}. ${stale ? 'Last known' : STATUS_LABEL[provider.status]}`
+  const { centre, caption, label } = gaugeText(provider)
   return (
     <Hint label={label}>
       <figure className="min-w-0 text-center">
@@ -130,7 +124,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
             fontFamily="var(--font-mono)"
             fontSize="15"
           >
-            {readable && hour !== null ? `${Math.round(hour)}%` : 'n/a'}
+            {centre}
           </text>
           <text
             x="50"
@@ -139,9 +133,7 @@ function ProviderGauge({ provider }: { provider: ProviderUsage }) {
             fill="var(--muted-foreground)"
             fontSize="8"
           >
-            {readable
-              ? `W ${week === null ? 'n/a' : `${Math.round(week)}%`}`
-              : STATUS_LABEL[provider.status]}
+            {caption}
           </text>
         </svg>
         <figcaption className="text-caption truncate font-medium">

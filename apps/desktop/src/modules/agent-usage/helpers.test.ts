@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import {
   capturedLabel,
+  gaugeText,
   mostConstrained,
+  primaryReading,
   quotaRings,
+  readingText,
   resetLabel,
   usageLine,
 } from './helpers'
-import type { ProviderUsage, UsageSnapshot } from './types'
+import type { ProviderUsage, UsageSnapshot, UsageWindow } from './types'
 
 const provider = (id: string, used: number): ProviderUsage => ({
   id,
@@ -123,7 +126,7 @@ describe('usageLine', () => {
     const snap = snapshot([provider('claude-code', 62), provider('codex', 10)])
     expect(usageLine(snap, 'claude-code', 500)).toEqual({
       percentLeft: 38,
-      label: 'claude-code usage · 38% left',
+      label: 'claude-code usage · 38% left this session',
     })
   })
 
@@ -145,5 +148,140 @@ describe('usageLine', () => {
       ),
     ).toBeNull()
     expect(usageLine(snap, 'codex')).toBeNull()
+  })
+})
+
+const win = (id: string, label: string, used: number): UsageWindow => ({
+  id,
+  label,
+  usedPercent: used,
+  resetsAt: null,
+})
+
+function claude(windows: UsageWindow[]): UsageSnapshot {
+  const data = provider('claude-code', 0)
+  data.name = 'Claude Code'
+  data.windows = windows
+  return snapshot([data])
+}
+
+describe('the window usage labels lead with', () => {
+  test('reads the 5-hour session window when it is reported', () => {
+    const snap = claude([
+      win('five_hour', '5 hours', 40),
+      win('seven_day', 'Weekly', 90),
+    ])
+    expect(usageLine(snap, 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · 60% left this session',
+    )
+  })
+
+  test('falls back to the weekly window when no session window is reported', () => {
+    const snap = claude([win('seven_day', 'Weekly', 11)])
+    expect(usageLine(snap, 'claude-code', 500)).toEqual({
+      percentLeft: 89,
+      label: 'Claude Code usage · 89% left this week',
+    })
+  })
+
+  test('treats a weekly-length window keyed as a session as weekly', () => {
+    const codex = provider('codex', 0)
+    codex.windows = [win('session', 'Weekly', 0)]
+    const reading = primaryReading(snapshot([codex]), 500, 'codex')
+    expect(reading && readingText(reading.window)).toBe('100% left this week')
+  })
+
+  test('then falls back to the next window from the shortest period to the longest', () => {
+    const snap = claude([
+      win('monthly', 'Monthly', 5),
+      win('seven_day_sonnet', 'Sonnet · Weekly', 50),
+    ])
+    expect(usageLine(snap, 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · 50% left this week for Sonnet',
+    )
+  })
+
+  test('prefers the account session window over a model session window', () => {
+    const codex = provider('codex', 0)
+    codex.windows = [
+      win('model-0-session', 'Spark · 5 hours', 95),
+      win('session', '5 hours', 10),
+    ]
+    expect(primaryReading(snapshot([codex]), 500)?.window.id).toBe('session')
+  })
+
+  test('says no limits were reported instead of a bare status', () => {
+    expect(usageLine(claude([]), 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · No limits reported',
+    )
+  })
+
+  test('says the numbers are out of date when the reading is stale', () => {
+    const stale = claude([win('seven_day', 'Weekly', 11)])
+    stale.providers[0].status = 'stale'
+    expect(usageLine(stale, 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · Out of date',
+    )
+    const expired = claude([
+      { ...win('seven_day', 'Weekly', 11), resetsAt: 400 },
+    ])
+    expect(usageLine(expired, 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · Out of date',
+    )
+  })
+
+  test('shows nothing when usage limits are off and asks for sign-in when needed', () => {
+    const off = claude([win('seven_day', 'Weekly', 11)])
+    off.preferences.enabled = false
+    expect(usageLine(off, 'claude-code', 500)).toBeNull()
+    expect(primaryReading(off, 500)).toBeNull()
+    const signedOut = claude([])
+    signedOut.providers[0].status = 'not_configured'
+    expect(usageLine(signedOut, 'claude-code', 500)?.label).toBe(
+      'Claude Code usage · Needs sign-in',
+    )
+  })
+})
+
+describe('gauge words follow the same reading order', () => {
+  const gauge = (windows: UsageWindow[]) => {
+    const data = provider('claude-code', 0)
+    data.name = 'Claude Code'
+    data.windows = windows
+    return gaugeText(data, 500)
+  }
+
+  test('leads with the session window and shows the week beside it', () => {
+    expect(
+      gauge([win('five_hour', '5 hours', 38), win('seven_day', 'Weekly', 11)]),
+    ).toMatchObject({ centre: '62%', caption: 'Week 89% left' })
+  })
+
+  test('leads with the weekly window when no session window is reported', () => {
+    expect(gauge([win('seven_day', 'Weekly', 11)])).toEqual({
+      centre: '89%',
+      caption: 'This week',
+      label: 'Claude Code. 89% left this week.',
+    })
+  })
+
+  test('then leads with the next shortest window', () => {
+    expect(gauge([win('monthly', 'Monthly', 20)])).toMatchObject({
+      centre: '80%',
+      caption: 'This month',
+    })
+  })
+
+  test('explains an empty gauge instead of showing a placeholder', () => {
+    expect(gauge([])).toMatchObject({
+      centre: '',
+      caption: 'No limits reported',
+    })
+    const signedOut = provider('claude-code', 0)
+    signedOut.status = 'not_configured'
+    expect(gaugeText(signedOut, 500)).toMatchObject({
+      centre: '',
+      caption: 'Needs sign-in',
+    })
   })
 })
