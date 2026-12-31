@@ -494,10 +494,10 @@ Releases are tag-triggered. Pushing a `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag fires the 
    git push origin vX.Y.Z
    ```
 
-3. **Wait for the workflow** (~10 min). When it finishes, a draft release appears on the [releases page](https://github.com/DaniAkash/agent-terminal/releases) with:
+3. **Wait for the workflow** (about 35 minutes; v0.9.0 took 34, most of it attaching assets to the draft release). When it finishes, a draft release appears on the [releases page](https://github.com/DaniAkash/agent-terminal/releases) with:
    - 2× `Agent.Terminal_<version>_{aarch64,x64}.dmg` (versioned)
    - 2× `agent-terminal-{aarch64,x64}.dmg` (stable filenames for the README's `/releases/latest/download/` badges)
-   - 2× `Agent.Terminal_{aarch64,x64}.app.tar.gz` + `.sig` (updater payloads)
+   - `Agent.Terminal_aarch64.app.tar.gz` and `Agent.Terminal_x64.app.tar.gz`, each with a `.sig` (updater payloads)
    - `agent-terminal_<version>_amd64.AppImage` + `.sig` (the Linux updater payload), and `agent-terminal-amd64.AppImage`, `agent-terminal-amd64.deb`, `agent-terminal-x86_64.rpm`, `agent-terminal-amd64.snap` (stable filenames), plus versioned `.deb`, `.rpm` and `.snap`
    - 1× `latest.json` (the manifest the feed is updated from once you publish)
 
