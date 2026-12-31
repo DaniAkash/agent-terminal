@@ -369,6 +369,10 @@ jobs:
         #   2. The manifest script can't tell the arches apart by filename.
         # Rename here so downstream steps (upload, release attach, manifest
         # generation) can all rely on a stable arch suffix.
+        # When the x86_64 build is cross-compiled on an arm64 runner, Tauri
+        # already names the archive `<ProductName>_x64.app.tar.gz`, so the
+        # suffix is only added when it is not there yet (v0.9.0 shipped
+        # `Agent.Terminal_x64_x64.app.tar.gz` before this check).
         run: |
           set -euo pipefail
           cd apps/desktop/target/${{ matrix.target }}/release/bundle/macos
@@ -388,8 +392,14 @@ jobs:
             # Normalize here so the on-disk filename, the uploaded asset,
             # and the manifest URL all agree on dotted form.
             base="${base// /.}"
-            mv -- "$f"     "${base}_${ARCH}.app.tar.gz"
-            mv -- "$f.sig" "${base}_${ARCH}.app.tar.gz.sig"
+            case "$base" in
+              *"_${ARCH}") target="${base}.app.tar.gz" ;;
+              *)           target="${base}_${ARCH}.app.tar.gz" ;;
+            esac
+            if [ "$f" != "$target" ]; then
+              mv -- "$f"     "$target"
+              mv -- "$f.sig" "${target}.sig"
+            fi
           done
           ls -la
 
