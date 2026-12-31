@@ -4,9 +4,9 @@ import { Gauge } from 'lucide-react'
 import { useState } from 'react'
 import { STATUS_BAR_BUTTON } from '@/components/StatusBar/status-bar.constants'
 import {
-  isCurrent,
-  mostConstrained,
-  STATUS_LABEL,
+  noReadingText,
+  primaryReading,
+  readingText,
 } from '@/modules/agent-usage/helpers'
 import { $agentUsage, openAgentUsage } from '@/modules/agent-usage/store'
 import { $activeUsageProviderId } from '@/modules/agent-usage/terminal-context'
@@ -17,24 +17,14 @@ export function AgentUsageButton() {
   const { snapshot, open } = useStore($agentUsage)
   const activeProviderId = useStore($activeUsageProviderId)
   const [hoverOpen, setHoverOpen] = useState(false)
-  const metric = mostConstrained(
-    snapshot,
-    undefined,
-    activeProviderId,
-    'hourly',
-  )
+  const reading = primaryReading(snapshot, undefined, activeProviderId)
   const activeProvider = snapshot?.providers.find(
     (provider) => provider.id === activeProviderId,
   )
-  const providerStatus = activeProvider
-    ? activeProvider.status === 'available' && !isCurrent(activeProvider)
-      ? STATUS_LABEL.stale
-      : STATUS_LABEL[activeProvider.status]
-    : 'Unavailable'
-  const label = metric
-    ? `${metric.provider.name} · ${Math.round(100 - metric.window.usedPercent)}% left`
+  const label = reading
+    ? `${reading.provider.name} · ${readingText(reading.window)}`
     : activeProviderId
-      ? `${activeProvider?.name ?? activeProviderId} · ${providerStatus}`
+      ? `${activeProvider?.name ?? activeProviderId} · ${activeProvider ? noReadingText(activeProvider) : 'Not reported'}`
       : 'Usage limits'
   return (
     <>
@@ -59,7 +49,7 @@ export function AgentUsageButton() {
             aria-hidden="true"
             className="shrink-0"
           />
-          <span className="max-w-40 truncate tabular-nums">{label}</span>
+          <span className="max-w-56 truncate tabular-nums">{label}</span>
         </PreviewCard.Trigger>
         <PreviewCard.Portal>
           <PreviewCard.Positioner
