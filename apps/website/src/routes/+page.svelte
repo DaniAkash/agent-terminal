@@ -108,9 +108,9 @@ const faqs = [
       <ThemedImage
         light="/screenshots/hero-light.webp"
         dark="/screenshots/hero-dark.webp"
-        alt="Agent Terminal with five projects in the sidebar, each tab marked with the logo of what it runs, and Claude Code adding a loading skeleton to a checkout page"
+        alt="Agent Terminal with five projects in the sidebar, each tab marked with the logo of what it runs, and Claude Code reporting the error handling and tests it added to a checkout page"
         width={2400}
-        height={1500}
+        height={1538}
         priority
       />
     </div>
@@ -170,9 +170,9 @@ const faqs = [
           <ThemedImage
             light="/screenshots/sidebar-light.webp"
             dark="/screenshots/sidebar-dark.webp"
-            alt="Sidebar rows for agent tabs, each with a running, waiting or done badge"
+            alt="The sidebar with Claude Code tabs that are working, waiting for an answer and done, next to tabs marked with program logos, and the waiting tab's question open"
             width={1200}
-            height={720}
+            height={677}
           />
         </div>
       </article>
@@ -252,7 +252,7 @@ const faqs = [
       </article>
 
       <article
-        class="border-line bg-surface-1 grid overflow-hidden rounded-lg border md:col-span-3 md:grid-cols-[1fr_auto]"
+        class="border-line bg-surface-1 grid overflow-hidden rounded-lg border md:col-span-3 md:grid-cols-[1fr_1.4fr]"
       >
         <div class="flex flex-col justify-center p-6 md:p-8">
           <Shapes size={24} class="text-fg-2" />
@@ -276,17 +276,15 @@ const faqs = [
           >
         </div>
         <div
-          class="border-line flex justify-center border-t px-6 pt-6 md:border-t-0 md:border-l md:px-12"
+          class="border-line flex items-center border-t md:border-t-0 md:border-l"
         >
-          <div class="w-[240px]">
-            <ThemedImage
-              light="/screenshots/program-icons-sidebar-light.webp"
-              dark="/screenshots/program-icons-sidebar-dark.webp"
-              alt="The sidebar with tabs marked by the Claude Code, npm, Neovim, Go, Vim, tmux, Git, Codex, FFmpeg and Python logos"
-              width={480}
-              height={860}
-            />
-          </div>
+          <ThemedImage
+            light="/screenshots/program-icons-hover-light.webp"
+            dark="/screenshots/program-icons-hover-dark.webp"
+            alt="A Claude Code tab on hover, showing the Vite, esbuild and Bun logos before its full-permissions badge, with its card open listing the session name, usage left this week and the programs it is running"
+            width={1220}
+            height={620}
+          />
         </div>
       </article>
     </div>
@@ -328,24 +326,24 @@ const faqs = [
       <div
         class="mx-auto flex w-full max-w-md items-end justify-center gap-4 sm:gap-8 md:max-w-none"
       >
-        <img
-          src="/screenshots/companion-ios-claude-dark.webp"
-          alt="The Agent Terminal companion on an iPhone, following a Claude Code tab as it adds error handling and tests to a checkout page"
-          width="1000"
-          height="2044"
-          loading="lazy"
-          decoding="async"
-          class="h-auto w-1/2 min-w-0 drop-shadow-xl"
-        >
-        <img
-          src="/screenshots/companion-android-sessions-dark.webp"
-          alt="The Agent Terminal companion on a Pixel, listing projects and tabs with the Claude Code, npm, Neovim, Go and Vim logos"
-          width="1000"
-          height="2112"
-          loading="lazy"
-          decoding="async"
-          class="h-auto w-[48.4%] min-w-0 drop-shadow-xl"
-        >
+        <div class="w-1/2 min-w-0 drop-shadow-xl">
+          <ThemedImage
+            light="/screenshots/companion-ios-claude-light.webp"
+            dark="/screenshots/companion-ios-claude-dark.webp"
+            alt="The Agent Terminal companion on an iPhone, following a Claude Code tab as it adds and runs a test for a checkout page"
+            width={1000}
+            height={2044}
+          />
+        </div>
+        <div class="w-[48.4%] min-w-0 drop-shadow-xl">
+          <ThemedImage
+            light="/screenshots/companion-android-sessions-light.webp"
+            dark="/screenshots/companion-android-sessions-dark.webp"
+            alt="The Agent Terminal companion on a Pixel, listing projects and tabs with the Claude Code, npm, Neovim, Go, Vim, tmux, Git, Codex, FFmpeg and Python logos"
+            width={1000}
+            height={2112}
+          />
+        </div>
       </div>
     </div>
   </section>

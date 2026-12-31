@@ -10,7 +10,7 @@ describe('addRetinaImageSizes', () => {
     )
     assert.equal(
       html,
-      '<img src="/screenshots/program-icons/hover-stack-dark@2x.webp" width="243" height="90" alt="Row">',
+      '<img src="/screenshots/program-icons/hover-stack-dark@2x.webp" width="243" height="70" alt="Row">',
     )
   })
 
@@ -25,7 +25,7 @@ describe('webpSize', () => {
   test('reads lossy and extended WebP headers', () => {
     const hero = readStaticFile('/screenshots/hero-dark.webp')
     assert.ok(hero)
-    assert.deepEqual(webpSize(hero), { width: 2400, height: 1500 })
+    assert.deepEqual(webpSize(hero), { width: 2400, height: 1538 })
     const phone = readStaticFile('/screenshots/companion-ios-claude-dark.webp')
     assert.ok(phone)
     assert.deepEqual(webpSize(phone), { width: 1000, height: 2044 })
