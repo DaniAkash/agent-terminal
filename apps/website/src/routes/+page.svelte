@@ -13,6 +13,7 @@ import {
   Gauge,
   Plug,
   Eye,
+  Shapes,
   ShieldCheck,
   SquaresFour,
 } from 'phosphor-svelte'
@@ -57,7 +58,7 @@ const faqs = [
   },
   {
     q: 'Which coding agents work with it?',
-    a: 'Claude Code, Codex CLI, opencode, Amp, Kimi Code, Kilo Code and Mastra all show live status. Any other agent can add support on its own.',
+    a: 'Claude Code, Codex CLI, opencode, Amp, Kimi Code, Kilo Code and Mastra all show live status. Any other agent can add support on its own, and other tabs show the logo of the program they run.',
     link: { href: '/agents', label: 'See all agents' },
   },
   {
@@ -66,7 +67,7 @@ const faqs = [
   },
   {
     q: 'Which platforms are supported?',
-    a: 'macOS 13 or later on Apple Silicon and Intel is stable. Linux x86-64 builds (AppImage, .deb and .rpm) are experimental. Windows is untested.',
+    a: 'macOS 13 or later on Apple Silicon and Intel is stable. Linux x86-64 builds (AppImage, .deb, .rpm and .snap) are experimental. Windows is untested.',
     link: { href: '/downloads', label: 'All downloads' },
   },
   {
@@ -105,11 +106,11 @@ const faqs = [
       class="border-line bg-surface-1 shadow-dialog mt-12 overflow-hidden rounded-lg border md:mt-16"
     >
       <ThemedImage
-        light="/screenshots/desktop-light.webp"
-        dark="/screenshots/desktop-dark.webp"
-        alt="Agent Terminal with three projects in the sidebar, agent tabs showing running, waiting and done states, and the status bar along the bottom"
+        light="/screenshots/hero-light.webp"
+        dark="/screenshots/hero-dark.webp"
+        alt="Agent Terminal with five projects in the sidebar, each tab marked with the logo of what it runs, and Claude Code reporting the error handling and tests it added to a checkout page"
         width={2400}
-        height={1500}
+        height={1538}
         priority
       />
     </div>
@@ -169,9 +170,9 @@ const faqs = [
           <ThemedImage
             light="/screenshots/sidebar-light.webp"
             dark="/screenshots/sidebar-dark.webp"
-            alt="Sidebar rows for agent tabs, each with a running, waiting or done badge"
+            alt="The sidebar with Claude Code tabs that are working, waiting for an answer and done, next to tabs marked with program logos, and the waiting tab's question open"
             width={1200}
-            height={720}
+            height={677}
           />
         </div>
       </article>
@@ -249,6 +250,43 @@ const faqs = [
           <ArrowRight size={14} aria-hidden="true" /></a
         >
       </article>
+
+      <article
+        class="border-line bg-surface-1 grid overflow-hidden rounded-lg border md:col-span-3 md:grid-cols-[1fr_1.4fr]"
+      >
+        <div class="flex flex-col justify-center p-6 md:p-8">
+          <Shapes size={24} class="text-fg-2" />
+          <h3 class="text-fg-1 mt-4 text-lg font-semibold">
+            See what every tab is running
+          </h3>
+          <p class="text-fg-2 mt-2 max-w-lg">
+            Every tab shows the logo of the program running in it, from Neovim
+            and tmux to your dev server, so you can pick out the right one at a
+            glance. More than a hundred programs have their own icon.
+          </p>
+          <p class="text-fg-2 mt-2 max-w-lg">
+            Hover a tab to see the other tools it is running, including the ones
+            your agent started.
+          </p>
+          <a
+            href="/docs/program-icons"
+            class="text-primary mt-4 inline-flex items-center gap-1 text-sm font-medium hover:underline"
+            >Learn more<span class="sr-only"> about program icons</span>
+            <ArrowRight size={14} aria-hidden="true" /></a
+          >
+        </div>
+        <div
+          class="border-line flex items-center border-t md:border-t-0 md:border-l"
+        >
+          <ThemedImage
+            light="/screenshots/program-icons-hover-light.webp"
+            dark="/screenshots/program-icons-hover-dark.webp"
+            alt="A Claude Code tab on hover, showing the Vite, esbuild and Bun logos before its full-permissions badge, with its card open listing the session name, usage left this week and the programs it is running"
+            width={1220}
+            height={620}
+          />
+        </div>
+      </article>
     </div>
   </section>
 
@@ -288,24 +326,24 @@ const faqs = [
       <div
         class="mx-auto flex w-full max-w-md items-end justify-center gap-4 sm:gap-8 md:max-w-none"
       >
-        <img
-          src="/screenshots/companion-ios-dark.webp"
-          alt="The Agent Terminal companion on an iPhone, showing a Claude Code tab working through a task in the acme-web project"
-          width="1000"
-          height="2044"
-          loading="lazy"
-          decoding="async"
-          class="h-auto w-1/2 min-w-0 drop-shadow-xl"
-        >
-        <img
-          src="/screenshots/companion-android-dark.webp"
-          alt="The Agent Terminal companion on a Pixel, showing the session switcher with projects and tabs marked running, done or needs you"
-          width="1000"
-          height="2112"
-          loading="lazy"
-          decoding="async"
-          class="h-auto w-[48.4%] min-w-0 drop-shadow-xl"
-        >
+        <div class="w-1/2 min-w-0 drop-shadow-xl">
+          <ThemedImage
+            light="/screenshots/companion-ios-claude-light.webp"
+            dark="/screenshots/companion-ios-claude-dark.webp"
+            alt="The Agent Terminal companion on an iPhone, following a Claude Code tab as it adds and runs a test for a checkout page"
+            width={1000}
+            height={2044}
+          />
+        </div>
+        <div class="w-[48.4%] min-w-0 drop-shadow-xl">
+          <ThemedImage
+            light="/screenshots/companion-android-sessions-light.webp"
+            dark="/screenshots/companion-android-sessions-dark.webp"
+            alt="The Agent Terminal companion on a Pixel, listing projects and tabs with the Claude Code, npm, Neovim, Go, Vim, tmux, Git, Codex, FFmpeg and Python logos"
+            width={1000}
+            height={2112}
+          />
+        </div>
       </div>
     </div>
   </section>

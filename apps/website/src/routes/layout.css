@@ -151,6 +151,10 @@
 .prose-tokens img {
   @apply border-line rounded-lg border;
 }
+/* A phone already drawn inside its device frame needs no border of its own. */
+.prose-tokens img[src*='-framed@'] {
+  @apply rounded-none border-0;
+}
 .prose-tokens table {
   @apply text-sm;
 }

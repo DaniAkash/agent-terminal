@@ -137,6 +137,24 @@ How a tab comes back running what it was running. See [usage](agent-usage.md).
     assert.ok(result.html.includes('<kbd>Cmd</kbd>'))
   })
 
+  test('shows a theme-specific image only in its theme, as GitHub does', () => {
+    const result = renderMarkdown(
+      '![Sidebar](../../../static/screenshots/sidebar-dark.webp#gh-dark-mode-only)\n![Sidebar](../../../static/screenshots/sidebar-light.webp#gh-light-mode-only)',
+      'doc',
+    )
+    assert.ok(
+      result.html.includes(
+        '<img src="/screenshots/sidebar-dark.webp" alt="Sidebar" class="hidden dark:block"',
+      ),
+    )
+    assert.ok(
+      result.html.includes(
+        '<img src="/screenshots/sidebar-light.webp" alt="Sidebar" class="dark:hidden"',
+      ),
+    )
+    assert.ok(!result.html.includes('gh-dark-mode-only'))
+  })
+
   test('shows raw HTML in release notes as text', () => {
     const result = renderMarkdown(
       '<script>alert(1)</script>\n\n### Features',

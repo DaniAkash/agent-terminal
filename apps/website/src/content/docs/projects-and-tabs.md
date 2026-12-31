@@ -24,7 +24,7 @@ A tab's icon shows what it is running:
 
 Hover a row, or reach it with the keyboard, to see the other programs the tab is running. Those are the tools an agent is using or whatever a dev server started. The row shows up to three of them and a count, and the hover card names up to five.
 
-A command has to run for a couple of seconds before it gets an icon, so quick ones like `git status` never flash in the sidebar. A program without an icon in the catalogue keeps the running dot. Programs show no status of their own unless they report one: see [Program status](program-status.md).
+A command has to run for a couple of seconds before it gets an icon, so quick ones like `git status` never flash in the sidebar. A program without an icon in the catalogue keeps the running dot. Programs show no status of their own unless they report one: see [Program status](program-status.md). [Program icons](program-icons.md) shows each of these with screenshots, along with the hover card, the switcher and the phone.
 
 ## Move tabs and projects
 
