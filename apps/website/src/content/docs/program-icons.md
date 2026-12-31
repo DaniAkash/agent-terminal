@@ -19,15 +19,16 @@ A program's logo carries no status of its own. A program that reports its progre
 
 The program you started first keeps the icon. Whatever it starts afterwards counts as another program in the same tab: the Vite server behind `npm run dev`, or the tests and searches an agent runs while it works.
 
-Hover a tab, or move to it with the keyboard, to see those other programs next to its name.
+Hover a tab, or move to it with the keyboard, to see those other programs next to its name, with its card open.
 
-![A Claude Code tab on hover, showing the Vite, Bun and Go logos before its full-permissions badge.](../../../static/screenshots/program-icons/hover-stack-dark@2x.webp#gh-dark-mode-only)
-![A Claude Code tab on hover, showing the Vite, Bun and Go logos before its full-permissions badge.](../../../static/screenshots/program-icons/hover-stack-light@2x.webp#gh-light-mode-only)
+| At a glance | On hover |
+| --- | --- |
+| ![The sidebar with Claude Code tabs that are working, waiting and done, and tabs marked with program logos.](../../../static/screenshots/program-icons/glance-dark@2x.webp#gh-dark-mode-only)![The sidebar with Claude Code tabs that are working, waiting and done, and tabs marked with program logos.](../../../static/screenshots/program-icons/glance-light@2x.webp#gh-light-mode-only) | ![A Claude Code tab on hover with the Vite, esbuild and Bun logos, and its card open.](../../../static/screenshots/program-icons/hover-dark@2x.webp#gh-dark-mode-only)![A Claude Code tab on hover with the Vite, esbuild and Bun logos, and its card open.](../../../static/screenshots/program-icons/hover-light@2x.webp#gh-light-mode-only) |
+
+![A Claude Code tab on hover, showing the Vite, esbuild and Bun logos before its full-permissions badge.](../../../static/screenshots/program-icons/hover-stack-dark@2x.webp#gh-dark-mode-only)
+![A Claude Code tab on hover, showing the Vite, esbuild and Bun logos before its full-permissions badge.](../../../static/screenshots/program-icons/hover-stack-light@2x.webp#gh-light-mode-only)
 
 The row shows up to three of them, then a count for the rest.
-
-![A tab named stack on hover, showing three program logos and +2.](../../../static/screenshots/program-icons/overflow-dark@2x.webp#gh-dark-mode-only)
-![A tab named stack on hover, showing three program logos and +2.](../../../static/screenshots/program-icons/overflow-light@2x.webp#gh-light-mode-only)
 
 A tab started with all permissions keeps its 🤘 at the end of the row, after the program logos, so the warning never moves or hides.
 
@@ -43,7 +44,8 @@ Rest the pointer on a tab to open its card. Under **Running**, the card names up
 
 ⌘P lists your recent tabs with the same icons. The companion app shows each tab's icon in the session list and at the top of the tab, on iPhone and Android. The phone shows the main icon only; the other programs a tab runs are listed on the desktop.
 
-![The companion's session list on an iPhone and a Pixel, with the Claude Code mark and the npm, Neovim, Go, Vim, tmux and Git logos.](../../../static/screenshots/program-icons/companion-sessions-dark-framed@2x.webp)
+![The companion's session list on an iPhone and a Pixel, with the Claude Code marks and the npm, Neovim, Go, Vim, tmux, Git and Codex logos.](../../../static/screenshots/program-icons/companion-sessions-dark-framed@2x.webp#gh-dark-mode-only)
+![The companion's session list on an iPhone and a Pixel, with the Claude Code marks and the npm, Neovim, Go, Vim, tmux, Git and Codex logos.](../../../static/screenshots/program-icons/companion-sessions-light-framed@2x.webp#gh-light-mode-only)
 
 ## Which programs have icons
 
